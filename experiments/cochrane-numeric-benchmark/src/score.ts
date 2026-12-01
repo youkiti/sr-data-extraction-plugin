@@ -7,7 +7,7 @@ import { listCostUsd, reportCostUsd } from './cost';
 import { MODELS } from './config';
 
 // extraction-benchmark-real/src/metrics.ts の decimalText をそのまま移植。
-function decimalText(value: string | null): string | null {
+export function decimalText(value: string | null): string | null {
   if (value === null) return null;
   let text = value.trim().replace(/(?<=\d)[·⋅](?=\d)/g, '.').replace(/^−/, '-');
   const sign = /^[+-]/.test(text) ? text[0]! : '';

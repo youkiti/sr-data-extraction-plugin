@@ -111,3 +111,16 @@ K と各 chunk の依頼内容を入力ハッシュに含める。K を変える
 - 費用はサブスクリプション経由で算出できず、トークン数だけを記録する。監視単価は 0、採点の費用 2 欄は null とし、`costNote: subscription_not_computable` を付ける。全経路で台帳の `measured`・`measured_failure` の試行だけの入出力トークン数を研究あたりで集計し、推定試行数は `tokensUnmeasuredAttempts` に分ける。取得できた run の思考トークン数も平均する。
 
 終了コード 0・時間切れなし・失敗ターンなし・最後のターン終了イベントが `turn.completed`・最終メッセージが空でない場合に成功とする。回復した途中の error イベント数は `sentSettings.codexRecoveredErrors` に保存する。
+
+## 探索的解析（査読対応、2026-12-01）
+
+保存済みの run と採点結果だけから、図由来値の本文・和差による説明可能性、設定選択に使った pilot 10研究を除いた感度と対応差、未返却値と出力上限・棄却・脚注、誤値（4_other）の細分類を集計する。API 呼び出しは行わず、既存の採点定義を再利用する。解析に先立ち、3モデルの primary・micro・誤り内訳・ブートストラップ区間が保存済み summary と一致することを確認し、不一致なら終了コード1で停止する。
+
+```bash
+npm run analyses -- --source upstream
+npm run analyses -- --source scores
+```
+
+既定の `upstream` は `COCHRANE_BENCH_ROOT`、文字層、gold lock、再裁定ラベルを必要とし、入力ハッシュとプロンプト版数を検証する。`BENCH_STUDIES` は設定できない。`scores` は上流データなしで values.jsonl の順序から項目番号を復元し、run の利用可能な候補と保存状態を照合する。不一致は件数を JSON に残して停止する。このモードの解析1・解析4・解析3の脚注集計は `status: needs_upstream` となる。
+
+入力の既定ラベルは `--main-label a-v1-20261125`、`--sol-label sol-med-v1-20261126`、`--smoke-label smoke`。pilot は `--pilot outputs/pilot-seed20261126-n10.json` で変更できる。出力は既定で `outputs/analyses-20261201/analyses.json` と `analyses.md`（`--out <dir>` で変更）。相対パスはハーネスのフォルダを基準とする。JSON は全集計と本文の文脈標本を含むため、従来の outputs と同じく git に含めない。Markdown は解析ごとの要約表と誤値細分類の優先規則を含む。

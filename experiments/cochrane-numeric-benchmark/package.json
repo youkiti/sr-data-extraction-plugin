@@ -13,7 +13,8 @@
     "lock-gold": "tsx src/lockGold.ts",
     "recheck-list": "tsx src/recheckList.ts",
     "recheck-readers": "tsx src/recheckReadersCli.ts",
-    "score": "tsx src/scoreCli.ts"
+    "score": "tsx src/scoreCli.ts",
+    "analyses": "tsx src/analysesCli.ts"
   },
   "devDependencies": {
     "dotenv": "^18.0.10",
