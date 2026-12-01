@@ -11,7 +11,7 @@ import { metrics, scoreValues, sensitivity, type ScoredValue } from './score';
 import { bootstrap } from './bootstrap';
 import { safeError } from './cost';
 import type { RunRecord } from './runner';
-import { ANALYSIS_MODELS, WRONG_RULES, breakdown, compareReproduction, figureAnalysis, footnoteCounts,
+import { ANALYSIS_MODELS, WRONG_RULES, breakdown, compareInputHashes, compareReproduction, figureAnalysis, footnoteCounts,
   notReturnedAnalysis, pilotAnalysis, reconstructRows, itemIndexMismatches, smokeCounts, wrongValueAnalysis, type SavedValue } from './analyses';
 
 interface Summary {
@@ -110,8 +110,8 @@ try {
     const saved = await jsonLines<SavedValue>(resolve(`outputs/scores-${label}/values.jsonl`));
     if (set) {
       const manifest = await readJson<InputManifest>(path.join(dir, '_inputs.json'));
-      const mismatches = Object.keys(set.hashes).filter((key) => manifest.hashes[key] !== set!.hashes[key]).length;
-      if (mismatches) throw new Error(`入力ハッシュの不一致: ${label}、${mismatches} 件`);
+      const diff = compareInputHashes(set.hashes, manifest.hashes);
+      if (diff.missing || diff.extra || diff.different) throw new Error(`入力ハッシュの不一致: ${label}、欠落 ${diff.missing} 件、余分 ${diff.extra} 件、相違 ${diff.different} 件`);
     }
     const models = label === labels.main ? ANALYSIS_MODELS.slice(0, 2) : ANALYSIS_MODELS.slice(2);
     for (const model of models) {
@@ -147,6 +147,10 @@ try {
     labels, pilotFile: resolve(opts.pilot!), scoredAt: new Date().toISOString() };
   if (Object.values(reproduction).some((row) => !row.passed)) {
     await writeJson(path.join(out, 'analyses.json'), { inputs, reproduction });
+    const lines = ['# 探索的解析の再現失敗', '', '保存済み結果の再現または項目番号の検証に失敗しました。詳細は analyses.json を確認してください。', '',
+      '| モデル | 指標の不一致 | 項目番号の不一致 |', '|---|---:|---:|'];
+    for (const [model, row] of Object.entries(reproduction)) lines.push(`| ${model} | ${row.mismatches.length} | ${row.itemIndexMismatches ?? '対象外'} |`);
+    await writeFile(path.join(out, 'analyses.md'), lines.join('\n') + '\n', 'utf8');
     throw new Error('保存済み結果の再現または項目番号の検証が失敗しました。analyses.json を確認してください');
   }
   const pilot = await readJson<{ selected: { studyKey: string }[] }>(resolve(opts.pilot!));

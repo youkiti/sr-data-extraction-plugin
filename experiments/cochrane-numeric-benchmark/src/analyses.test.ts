@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { breakdown, compareReproduction, decimalPlaces, distribution, excludePilot, figureAnalysis, footnoteCounts,
+import { breakdown, compareInputHashes, compareReproduction, decimalPlaces, distribution, excludePilot, figureAnalysis, footnoteCounts,
   notReturnedAnalysis, numericOccurrences, quartileBin, reconstructRows, itemIndexMismatches,
   smokeCounts, sumOrDifference, wrongValueAnalysis, wrongValueRule, type SavedValue } from './analyses';
 import { scoreValues, type ScoredValue } from './score';
@@ -25,10 +25,27 @@ const saved = (overrides: Partial<SavedValue> = {}): SavedValue => ({ model: 'mo
 
 test('数値トークンは最大一致し、符号・範囲・桁区切り・中点を扱う', () => {
   for (const text of ['2015', '15.3']) assert.equal(numericOccurrences('15', documents(text)).length, 0);
-  for (const [text, gold] of [['1·5', '1.5'], ['1⋅5', '1.5'], ['−3.2', '-3.2'], ['−3.2', '3.2'], ['10-12', '12'], ['1,234', '1234'], ['1,234', '234']]) {
+  for (const [text, gold] of [['−3.2', '3.2'], ['1,234', '234'], ['(−3.2', '3.2'], [' -3.2', '3.2']]) {
+    assert.equal(numericOccurrences(gold!, documents(text!)).length, 0);
+  }
+  for (const [text, gold] of [['1·5', '1.5'], ['1⋅5', '1.5'], ['−3.2', '-3.2'], ['-3.2', '-3.2'], ['(−3.2', '-3.2'],
+    [' -3.2', '-3.2'], [' +3.2', '3.2'], ['10-12', '10'], ['10-12', '12'], ['IL-6', '6'], ['1,234', '1234']]) {
     assert.equal(numericOccurrences(gold!, documents(text!)).length, 1);
   }
   assert.equal(numericOccurrences('2', documents('2 2 2')).length, 3);
+});
+test('入力ハッシュは対象キーだけを双方向で比較する', () => {
+  const expected = { 'textlayer/a': 'a', 'upstream/data/raw/b': 'b', 'x/numeric_tasks/c': 'c' };
+  assert.deepEqual(compareInputHashes(expected, expected), { missing: 0, extra: 0, different: 0 });
+  for (const key of Object.keys(expected)) {
+    const reduced: Record<string, string> = { ...expected };
+    delete reduced[key];
+    assert.deepEqual(compareInputHashes(reduced, expected), { missing: 1, extra: 0, different: 0 });
+    assert.deepEqual(compareInputHashes(expected, reduced), { missing: 0, extra: 1, different: 0 });
+    assert.deepEqual(compareInputHashes({ ...expected, [key]: '別ハッシュ' }, expected), { missing: 0, extra: 0, different: 1 });
+  }
+  assert.deepEqual(compareInputHashes({ ...expected, 'request/a': 'a', 'request/b': 'b', 'other/a': 'a' },
+    { ...expected, 'request/a': '異なる値', 'request/c': 'c', 'other/b': 'b' }), { missing: 0, extra: 0, different: 0 });
 });
 test('和・差は同研究の別々の2行を使い、対象自身を含めない', () => {
   const target = value({ gold: '7' });
@@ -143,6 +160,19 @@ test('未返却の割合は失敗を除外し、出力上限と棄却要素を�
   assert.equal(result.outputTokens.min, 18000);
   assert.equal(notReturnedAnalysis(rows.slice(0, 1), [run([], { model: 'gemini-3.8-flash', tokensOut: 60000 })], []).outputLimits[0]!.limit, 65536);
   assert.equal(notReturnedAnalysis(rows.slice(0, 1), [run([], { model: 'gpt-6.2-sol' })], []).outputLimits[0]!.limit, null);
+});
+test('出力トークンは実測のみを使い上限失敗試行は台帳から数える', () => {
+  const runs = [run([], { tokensOut: 100 }),
+    run([], { runId: 'failed', costBasis: 'measured_failure', tokensOut: 19000, outcome: 'request_failed' }),
+    run([], { runId: 'estimated', costBasis: 'estimated_output_limit', tokensOut: 65536, outcome: 'request_failed' })];
+  const rows = scoreValues([value()], new Map([[runs[0]!.studyKey, runs[0]!]]));
+  const ledger = [{ runId: 'estimated', model: runs[0]!.model, failureClass: 'output_limit' }] as LedgerEntry[];
+  const result = notReturnedAnalysis(rows, runs, ledger);
+  assert.deepEqual(result.outputTokens, distribution([100, 19000]));
+  assert.equal(result.unmeasuredTokenRuns, 1);
+  assert.deepEqual(result.outputLimits.map((row) => row.nearLimit), [false, true, false]);
+  assert.equal(result.nearLimitRuns, 1);
+  assert.equal(result.outputLimitAttempts, 1);
 });
 test('smoke は値付き候補と明示的な未報告のみ返却に数える', () => {
   const rows = [value(), value({ field: 'experimental_sd', valueKind: 'sd' }), value({ itemIndex: 2, rowId: 'r2' })];

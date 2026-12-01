@@ -44,6 +44,13 @@ export function breakdown(rows: ScoredValue[]): Record<string, number> {
   for (const row of rows) if (row.errorCategory) result[row.errorCategory] = (result[row.errorCategory] ?? 0) + 1;
   return result;
 }
+export function compareInputHashes(actual: Record<string, string>, expected: Record<string, string>) {
+  const isInput = (key: string) => key.startsWith('textlayer/') || key.startsWith('upstream/data/raw/') || key.includes('/numeric_tasks/');
+  const a = new Set(Object.keys(actual).filter(isInput)), b = new Set(Object.keys(expected).filter(isInput));
+  return { missing: [...b].filter((key) => !a.has(key)).length,
+    extra: [...a].filter((key) => !b.has(key)).length,
+    different: [...a].filter((key) => b.has(key) && actual[key] !== expected[key]).length };
+}
 export function compareReproduction(actual: unknown, expected: unknown, key = ''): { path: string; actual: unknown; expected: unknown }[] {
   if (typeof actual === 'number' && typeof expected === 'number' && Number.isFinite(actual) && Number.isFinite(expected) && Math.abs(actual - expected) <= 1e-12) return [];
   if (actual === expected) return [];
@@ -103,17 +110,19 @@ export function notReturnedAnalysis(rows: ScoredValue[], runs: RunRecord[], ledg
       pooledProportion: denominator ? eligible.reduce((sum, study) => sum + study.notReturned, 0) / denominator : null,
       meanProportion: eligible.length ? eligible.reduce((sum, study) => sum + study.proportion!, 0) / eligible.length : null };
   });
+  const hasMeasuredTokens = (run: RunRecord) => (run.costBasis === 'measured' || run.costBasis === 'measured_failure') && typeof run.tokensOut === 'number' && Number.isFinite(run.tokensOut);
   const limits = runs.map((run) => {
     const settings = run.sentSettings as { maxOutputTokens?: unknown } | null;
     const limit = run.model === 'gemini-3.8-flash' ? 65536 : run.model === 'gpt-6.2-sol' ? null : typeof settings?.maxOutputTokens === 'number' ? settings.maxOutputTokens : null;
     return { studyKey: run.studyKey, limit, source: run.model === 'gemini-3.8-flash' ? 'harness assumption (src/cost.ts)' : limit === null ? '未送信' : 'run.sentSettings.maxOutputTokens',
-      nearLimit: limit !== null && typeof run.tokensOut === 'number' && run.tokensOut >= 0.9 * limit };
+      nearLimit: limit !== null && hasMeasuredTokens(run) && run.tokensOut >= 0.9 * limit };
   });
   const ids = new Set(runs.map((run) => run.runId));
   return { requestedValues: distribution(requested), cutPoints: cuts, studies, bins,
     notReturnedProportions: distribution(studies.flatMap((study) => study.proportion === null ? [] : [study.proportion])),
     excludedRuns: studies.filter((study) => study.outcome !== 'ok').length,
-    outputTokens: distribution(runs.flatMap((run) => typeof run.tokensOut === 'number' && Number.isFinite(run.tokensOut) ? [run.tokensOut] : [])),
+    outputTokens: distribution(runs.filter(hasMeasuredTokens).map((run) => run.tokensOut)),
+    unmeasuredTokenRuns: runs.filter((run) => !hasMeasuredTokens(run)).length,
     outputLimits: limits, nearLimitRuns: limits.filter((entry) => entry.nearLimit).length,
     outputLimitAttempts: ledger.filter((entry) => ids.has(entry.runId) && entry.model === runs[0]?.model && entry.failureClass === 'output_limit').length,
     everyValueReturned: studies.filter((study) => study.outcome === 'ok' && study.notReturned === 0).length,
@@ -137,10 +146,9 @@ const parsedNumber = (text: string | null) => {
 export function numericOccurrences(gold: string, documents: UsableDocument[]) {
   const occurrences: { pmcid: string; page: number; index: number; text: string; token: string }[] = [];
   for (const document of documents) for (const page of document.pages) {
-    for (const match of page.text.matchAll(/[+\-−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:[.·⋅]\d+)?|[.·⋅]\d+/g)) {
+    for (const match of page.text.matchAll(/(?:(?<![\p{L}\p{N}.·⋅])[+\-−])?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:[.·⋅]\d+)?|[.·⋅]\d+)/gu)) {
       const token = match[0];
-      const candidates = [token, ...(/^[+\-−]/.test(token) ? [token.slice(1)] : []), ...(token.includes(',') ? token.split(',') : [])];
-      if (candidates.some((candidate) => matchesGold(candidate, gold))) occurrences.push({ pmcid: document.pmcid, page: page.page, index: match.index!, text: page.text, token });
+      if (matchesGold(token, gold)) occurrences.push({ pmcid: document.pmcid, page: page.page, index: match.index!, text: page.text, token });
     }
   }
   return occurrences;
