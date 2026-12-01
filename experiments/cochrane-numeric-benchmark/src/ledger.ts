@@ -17,6 +17,9 @@ export interface LedgerEntry {
   guardCostUsd: number;
   costBasis: CostBasis;
   elapsedMs: number;
+  chunk?: number | null;
+  chunkCount?: number | null;
+  finishReason?: string | null;
   httpStatus?: number | null;
   failureClass?: FailureClass | null;
 }
@@ -31,7 +34,8 @@ export function parseLedger(raw: string, warn: (message: string) => void = conso
       const entry = JSON.parse(line) as LedgerEntry;
       if (!entry || typeof entry.runId !== 'string' || !Number.isFinite(entry.guardCostUsd) ||
           !Number.isFinite(entry.tokensIn) || !Number.isFinite(entry.tokensOut)) throw new Error('レジャの形が不正です');
-      entries.push({ ...entry, httpStatus: entry.httpStatus ?? null, failureClass: entry.failureClass ?? null });
+      entries.push({ ...entry, chunk: entry.chunk ?? null, chunkCount: entry.chunkCount ?? null,
+        finishReason: entry.finishReason ?? null, httpStatus: entry.httpStatus ?? null, failureClass: entry.failureClass ?? null });
     } catch {
       if (index === last && !raw.endsWith('\n')) { warn('費用レジャの途中で切れた最終行を無視しました'); return; }
       throw new Error(`費用レジャの ${index + 1} 行目が壊れています`);

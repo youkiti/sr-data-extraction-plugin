@@ -31,6 +31,7 @@ task gold が trim 後に空の値は参照行の検索・整合性検査・採�
 | `BENCH_TIERS` | cc-by / cc-by-nc の部分集合。既定は両方 |
 | `BENCH_STUDIES` | `cc-by/REV1/S1` 形式の研究キーの部分集合 |
 | `BENCH_RUN_LABEL` | 出力の版。既定 a-v1。英数字・_・- のみ |
+| `BENCH_OUTCOMES_PER_REQUEST` | 正の整数 K で outcome を最大 K 件ずつ送る。未指定・空は従来の 1 研究 1 依頼 |
 | `BENCH_DRY_RUN` | 1 なら API 呼び出し・ファイル書き込みなし |
 | `BENCH_COST_LIMIT_USD` | 実行時に必須の正数。既定値なし |
 | `BENCH_COST_PAUSE_USD` | 正かつ上限以下。既定は上限 × 0.875 |
@@ -64,7 +65,17 @@ task gold が trim 後に空の値は参照行の検索・整合性検査・採�
 
 正確度で本文なしの正答に数えるのは明示的な not_reported のみ。not_returned は別件数にする。応答時間は台帳の全試行の依頼単位と、従来の応答が得られた run 単位を明示的な別名で保存する。台帳には HTTP status と失敗分類も記録し、集計に分類別試行数・再試行数を含める。再チェック済み件数とラベル遷移は tier 別に、relabelled は層別にも保存する。
 
-本番との差は **1 研究の全項目を一つの依頼で送ること**（本番は分割する）。temperature・応答スキーマは本番を使い、出力上限や reasoning effort を上書きしない。入力は文字層だけなので図にだけある値の抽出には限界がある。
+本番の planner は、このスキーマの全 8 フィールド（すべて outcome_result）を予算超過でも一つのバッチにまとめる。既定の 1 研究 1 依頼は本番と同じ。temperature・応答スキーマは本番を使い、出力上限や reasoning effort を上書きしない。入力は文字層だけなので図にだけある値の抽出には限界がある。
+
+## outcome の分割送信（計画外の感度解析）
+
+`BENCH_OUTCOMES_PER_REQUEST=K` で、研究内の項目順を保って最大 K outcome ずつ順番に送信する。本番の分割方法を再現する設定ではなく、計画外の感度解析である。outcome ID は研究全体の o1, o2, … を維持し、各依頼にはその outcome に必要なフィールドの和集合を渡す。dry run は予定する依頼の総数を `requests: N` として表示する。
+
+各 chunk の確定結果を `outputs/runs-<label>/_chunks/<runId>.c<chunk>.json` に保存する。chunk は 0 始まりで、再開時は保存済みを再利用し、残りだけ送る。試行番号と最大 4 回の上限は chunk ごとに数える。研究の run JSON があれば従来どおりスキップする。
+
+全 chunk の確定後、成功 chunk の項目と全 chunk の rejected を研究単位に連結し、試行数・時間・トークン数・費用を合算する。cachedTokensIn と thoughtsTokens は一つでも null なら集約値も null とする。どれか一つの chunk が失敗したら研究全体を run 失敗として採点する。研究の run に `requests` と chunk ごとの要約 `chunks` を残し、rawText は null とする。`outOfChunkItems` は、返された outcome_result のうち、その chunk に依頼した outcome ID の外にある項目数である。これらの項目は除かず保持する。台帳と chunk の `finishReason` は、応答取得時に completed、失敗時にプロバイダの failureKind または既存の失敗分類を記録する。
+
+K と各 chunk の依頼内容を入力ハッシュに含める。K を変えるとき、および分割の有無を切り替えるときは新しい `BENCH_RUN_LABEL` が必要。未指定時の依頼内容とハッシュは従来のままである。
 
 ## 保存と公開
 

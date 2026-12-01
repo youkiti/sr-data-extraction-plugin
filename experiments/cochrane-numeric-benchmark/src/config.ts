@@ -82,3 +82,11 @@ export function codexTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
   return value;
 }
 export const selectedTiers = () => readSubset('BENCH_TIERS', TIERS);
+
+export function outcomesPerRequest(env: NodeJS.ProcessEnv = process.env): number | null {
+  const raw = env.BENCH_OUTCOMES_PER_REQUEST?.trim();
+  if (!raw) return null;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error('BENCH_OUTCOMES_PER_REQUEST は正の整数で指定してください');
+  return value;
+}

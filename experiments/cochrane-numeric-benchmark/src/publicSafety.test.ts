@@ -10,7 +10,7 @@ const safe = new Set([
   'cochrane-numeric-benchmark', 'extraction-benchmark-real', 'EXTRACT_DATA_PROMPT_VERSION',
   'EXTRACT_DATA_TEMPERATURE', 'REPORT_FALLBACK_PRICING', 'buildExtractDataSystemPrompt',
   'buildExtractDataUserContent', 'extractDataResponseSchema', 'parseExtractDataResponse',
-  'ExtractDataOutcomeListEntry', 'answerRateNotInDocuments', 'BENCH_COST_LIMIT_USD',
+  'ExtractDataOutcomeListEntry', 'answerRateNotInDocuments', 'BENCH_COST_LIMIT_USD', 'BENCH_OUTCOMES_PER_REQUEST',
   'experimental_intervention',
   'notReturnedNotInDocuments', 'elapsedMsSuccessfulRunMedian', 'elapsedMsSuccessfulRunMean',
   'elapsedMsPerRequestMedian', 'recheck-labels.jsonl',
