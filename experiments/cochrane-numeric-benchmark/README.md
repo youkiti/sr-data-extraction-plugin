@@ -72,6 +72,7 @@ task gold が trim 後に空の値は参照行の検索・整合性検査・採�
 `BENCH_OUTCOMES_PER_REQUEST=K` で、研究内の項目順を保って最大 K outcome ずつ順番に送信する。本番の分割方法を再現する設定ではなく、計画外の感度解析である。outcome ID は研究全体の o1, o2, … を維持し、各依頼にはその outcome に必要なフィールドの和集合を渡す。dry run は予定する依頼の総数を `requests: N` として表示する。
 
 各 chunk の確定結果を `outputs/runs-<label>/_chunks/<runId>.c<chunk>.json` に保存する。chunk は 0 始まりで、再開時は保存済みを再利用し、残りだけ送る。試行番号と最大 4 回の上限は chunk ごとに数える。研究の run JSON があれば従来どおりスキップする。
+chunk ファイルは同じディレクトリの一時ファイルから原子的に保存し、読み取り時に JSON または必須の形式が不正なら `_corrupt-*.bak` に退避して台帳から再開する。
 
 全 chunk の確定後、成功 chunk の項目と全 chunk の rejected を研究単位に連結し、試行数・時間・トークン数・費用を合算する。cachedTokensIn と thoughtsTokens は一つでも null なら集約値も null とする。どれか一つの chunk が失敗したら研究全体を run 失敗として採点する。研究の run に `requests` と chunk ごとの要約 `chunks` を残し、rawText は null とする。`outOfChunkItems` は、返された outcome_result のうち、その chunk に依頼した outcome ID の外にある項目数である。これらの項目は除かず保持する。台帳と chunk の `finishReason` は、応答取得時に completed、失敗時にプロバイダの failureKind または既存の失敗分類を記録する。
 

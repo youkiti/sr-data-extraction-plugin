@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import type { RejectedAiItem } from '../../../src/features/extraction/validateAiOutput';
 import { planRun } from '../../../src/features/extraction/planRun';
 import type { DocumentRecord } from '../../../src/domain/document';
 import { outcomesPerRequest } from './config';
 import { buildFields, buildOutcomeList, FIELD_ORDER, chunkSchemaInput } from './schema';
 import { buildStudyRequest, buildStudyRequests } from './prompt';
-import { chunkResumeDecision, mergeChunks, type ChunkRecord } from './chunk';
+import { chunkResumeDecision, mergeChunks, readChunk, writeJsonAtomic, type ChunkRecord } from './chunk';
 import { parseLedger, type LedgerEntry } from './ledger';
 import { requestHashes, runIdFor } from './resume';
 import { sha256, type EvaluationSet } from './io';
@@ -29,6 +32,78 @@ function record(chunk: number, overrides: Partial<ChunkRecord> = {}): ChunkRecor
     outcome: 'ok', error: null, items: [], rejected: [], rawText: 'response', chunk,
     outcomeIds: [`o${chunk + 1}`], finishReason: 'completed', ...overrides };
 }
+
+test('破損 chunk は退避して未保存扱いにし、台帳から再開する', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'cochrane-test-'));
+  try {
+    const invalid = ['{', 'null', '[]', '{}', JSON.stringify({ ...record(0), outcome: 'unknown' }),
+      JSON.stringify({ ...record(0), items: {} }), JSON.stringify({ ...record(0), chunk: '0' })];
+    for (const [index, text] of invalid.entries()) {
+      const name = `run.c${index}.json`;
+      const file = path.join(dir, name);
+      await writeFile(file, text, 'utf8');
+      assert.equal(await readChunk(file), null);
+      assert.equal(await readChunk(file), null);
+      const backups = (await readdir(dir)).filter((entry) => entry.startsWith('_corrupt-') && entry.endsWith(`__${name}.bak`));
+      assert.equal(backups.length, 1);
+      assert.equal(await readFile(path.join(dir, backups[0]!), 'utf8'), text);
+    }
+    assert.deepEqual(chunkResumeDecision('run', 0, [{ ...line, chunk: 0 }],
+      await readChunk(path.join(dir, 'run.c0.json')) !== null), { kind: 'execute', attempt: 2 });
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('dry run の破損 chunk 読み取りはファイルを移動せず、一時ファイルは読まない', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'cochrane-test-'));
+  try {
+    const file = path.join(dir, 'run.c0.json');
+    for (const text of ['{', '{}']) {
+      await writeFile(file, text, 'utf8');
+      assert.equal(await readChunk(file, false), null);
+      assert.deepEqual(await readdir(dir), ['run.c0.json']);
+      assert.equal(await readFile(file, 'utf8'), text);
+    }
+    for (const outcome of ['ok', 'format_error', 'request_failed'] as const) {
+      const saved = record(0, { outcome });
+      await writeJsonAtomic(file, saved);
+      assert.deepEqual(await readChunk(file), saved);
+      assert.deepEqual(await readChunk(file, false), saved);
+    }
+    const missing = path.join(dir, 'run.c1.json');
+    await writeFile(`${missing}.tmp-1-1`, JSON.stringify(record(1)), 'utf8');
+    assert.equal(await readChunk(missing), null);
+    assert.equal(await readChunk(missing, false), null);
+    assert.deepEqual((await readdir(dir)).sort(), ['run.c0.json', 'run.c1.json.tmp-1-1']);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('原子的な保存は確定ファイルだけを残し、既存の結果を置き換える', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'cochrane-test-'));
+  try {
+    const folder = path.join(dir, '_chunks');
+    const file = path.join(folder, 'run.c0.json');
+    await writeJsonAtomic(file, record(0));
+    assert.deepEqual(await readdir(folder), ['run.c0.json']);
+    const saved = record(0, { attempts: 3 });
+    await writeJsonAtomic(file, saved);
+    assert.deepEqual(await readdir(folder), ['run.c0.json']);
+    assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), saved);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('費用根拠は全 chunk が同じなら維持し、混在時は最初の非 measured を採る', () => {
+  const bases = ['measured', 'estimated_input_tokens', 'measured_failure', 'estimated_output_limit', 'estimated_input_only'] as const;
+  for (const costBasis of bases) {
+    const merged = mergeChunks([record(0, { costBasis }), record(1, { costBasis })]);
+    assert.equal(merged.costBasis, costBasis);
+    assert.deepEqual(merged.chunks?.map((entry) => entry.costBasis), [costBasis, costBasis]);
+  }
+  for (const values of [bases, ['estimated_input_only', 'measured', 'measured_failure'] as const]) {
+    const merged = mergeChunks(values.map((costBasis, i) => record(i, { costBasis })));
+    assert.equal(merged.costBasis, values.find((costBasis) => costBasis !== 'measured'));
+    assert.deepEqual(merged.chunks?.map((entry) => entry.costBasis), [...values]);
+  }
+});
 
 test('本番 planner は全 outcome_result フィールドを長文でも一つのバッチに保つ', () => {
   const fields = buildFields(items);
