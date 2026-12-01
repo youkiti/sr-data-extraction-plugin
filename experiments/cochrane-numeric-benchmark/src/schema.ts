@@ -29,8 +29,8 @@ export function cleanFootnotes(text: string): string {
     return Number.isInteger(n) && n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : match;
   }).replace(/\s+/g, ' ').trim();
 }
-export function buildOutcomeList(items: TaskItem[]): ExtractDataOutcomeListEntry[] {
-  return items.map((item, i) => ({ outcomeId: `o${i + 1}`,
+export function buildOutcomeList(items: TaskItem[], offset = 0): ExtractDataOutcomeListEntry[] {
+  return items.map((item, i) => ({ outcomeId: `o${offset + i + 1}`,
     outcomeLabel: (item.analysis_name ?? '') + (item.subgroup?.trim() ? ` - ${item.subgroup}` : ''),
     description: [
       item.analysis_group_name?.trim() ? `Comparison: ${item.analysis_group_name}` : '',
@@ -54,4 +54,8 @@ export function protocolContext(context: ReviewContext | null): string | null {
 }
 export function schemaInput(study: Study) {
   return { fields: buildFields(study.items), outcomeList: buildOutcomeList(study.items), protocolContext: protocolContext(study.context) };
+}
+
+export function chunkSchemaInput(study: Study, slice: TaskItem[], offset: number) {
+  return { fields: buildFields(slice), outcomeList: buildOutcomeList(slice, offset), protocolContext: protocolContext(study.context) };
 }

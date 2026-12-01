@@ -3,11 +3,11 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { EXTRACT_DATA_PROMPT_VERSION } from '../../../src/features/extraction/skills/extractData';
-import { repoRoot, runsDir, TIERS, EXPECTED_SHA256_PREFIX, selectedModels, codexEffort, type Tier } from './config';
+import { repoRoot, runsDir, TIERS, EXPECTED_SHA256_PREFIX, selectedModels, codexEffort, outcomesPerRequest, type Tier } from './config';
 import type { LedgerEntry } from './ledger';
 import type { EvaluationSet } from './io';
 import { readOptional, writeJson, fileHash, goldFile, refDir, sha256 } from './io';
-import { buildStudyRequest } from './prompt';
+import { buildStudyRequest, buildStudyRequests } from './prompt';
 import { RETRY_MAX_ATTEMPTS } from './retry';
 
 export type RunState = { kind: 'missing' } | { kind: 'corrupt' } |
@@ -65,7 +65,14 @@ export async function plannedHashes(set: EvaluationSet, root: string): Promise<R
 }
 export function requestHashes(set: EvaluationSet): Record<string, string> {
   const hashes: Record<string, string> = {};
+  const k = outcomesPerRequest();
   for (const model of selectedModels()) for (const study of set.studies) {
+    if (k !== null) {
+      const chunks = buildStudyRequests(study, set.documents.get(study.studyKey)!, k);
+      hashes[`request/${runIdFor(model.id, study.studyKey)}`] = sha256(JSON.stringify({ outcomesPerRequest: k, chunks,
+        ...('keyEnv' in model ? {} : { codex: { reasoningEffort: codexEffort() } }) }));
+      continue;
+    }
     const { messages, chatOptions } = buildStudyRequest(study, set.documents.get(study.studyKey)!);
     hashes[`request/${runIdFor(model.id, study.studyKey)}`] = 'keyEnv' in model
       ? sha256(JSON.stringify({ messages, chatOptions }))
