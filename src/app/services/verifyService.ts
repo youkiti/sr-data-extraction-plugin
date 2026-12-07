@@ -465,7 +465,11 @@ export async function openVerifyStudy(
     conflictMessage: null,
   });
   // 前の study の PDF を破棄してから読み込む（pdfjs のメモリ解放）
-  await previous?.disposePdf?.();
+  try {
+    await previous?.disposePdf?.();
+  } catch {
+    // メモリ解放の失敗は新しい研究の表示に影響しないため、読み込みを続ける。
+  }
   try {
     try {
       await checkVisibility();

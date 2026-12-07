@@ -1192,6 +1192,24 @@ describe('openVerifyStudy', () => {
     await next;
   });
 
+  test('前の PDF の破棄が失敗しても新しい研究の読み込みを完了する', async () => {
+    const store = makeSwitchingStore();
+    const deps = makeDeps();
+    await openVerifyStudy(store, deps, 'study-doc-1');
+    const disposePdf = jest.fn().mockRejectedValue(new Error('PDF 破棄失敗'));
+    store.getState().verify.verification!.disposePdf = disposePdf;
+
+    await openVerifyStudy(store, deps, 'study-doc-2');
+
+    expect(disposePdf).toHaveBeenCalledTimes(1);
+    expect(store.getState().verify).toMatchObject({
+      selectedStudyId: 'study-doc-2',
+      verifyLoading: false,
+      verifyError: null,
+    });
+    expect(store.getState().verify.verification?.documents[0]?.document.documentId).toBe('doc-2');
+  });
+
   test.each([true, false])('先の読み込みが後から成功しても上書きせず PDF を破棄する（破棄関数あり: %s）', async (hasDispose) => {
     const store = makeSwitchingStore();
     const disposePdf = jest.fn().mockResolvedValue(undefined);
