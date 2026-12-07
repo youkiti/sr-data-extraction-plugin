@@ -80,6 +80,7 @@ interface CapturedWrites {
   uploadCount: number;
   /** アップロードした Drive ファイルのファイル名（multipart メタデータから抽出。R セットの 8 ファイル検証用） */
   uploadedFileNames: string[];
+  uploadedBodies: string[];
   /** ensureChildFolder の POST 作成ボディから拾ったフォルダ名（rset_{timestamp}/ の命名検証用） */
   createdFolderNames: string[];
 }
@@ -88,11 +89,12 @@ interface CapturedWrites {
  * Sheets / Drive の stub を配線する。
  * unverifiedStudy = true で doc-1 の human 行 mortality_pct を空セル（未検証）にする
  */
-async function setupRoutes(page: Page, options: { unverifiedStudy?: boolean; aiStudies?: boolean } = {}): Promise<CapturedWrites> {
+async function setupRoutes(page: Page, options: { unverifiedStudy?: boolean; aiStudies?: boolean; evidenceRows?: string[][] } = {}): Promise<CapturedWrites> {
   const captured: CapturedWrites = {
     exportLogBodies: [],
     uploadCount: 0,
     uploadedFileNames: [],
+    uploadedBodies: [],
     createdFolderNames: [],
   };
   // StudyData の 1 列目は study_id（v0.10）。study-1 の確定 annotator 行
@@ -117,7 +119,7 @@ async function setupRoutes(page: Page, options: { unverifiedStudy?: boolean; aiS
       } else if (url.includes('/values/ResultsData')) {
         await route.fulfill({ json: { values: [RESULTS_DATA_HEADERS] } });
       } else if (url.includes('/values/Evidence')) {
-        await route.fulfill({ json: { values: [EVIDENCE_HEADERS, EVIDENCE_ROW_1, EVIDENCE_ROW_2] } });
+        await route.fulfill({ json: { values: [EVIDENCE_HEADERS, ...(options.evidenceRows ?? [EVIDENCE_ROW_1, EVIDENCE_ROW_2])] } });
       } else if (url.includes('values:batchGet') && url.includes('Decisions')) {
         await route.fulfill({ json: { valueRanges: [{ values: [SHEET_HEADERS.Decisions] }] } });
       } else if (url.includes('/values/Decisions')) {
@@ -144,6 +146,7 @@ async function setupRoutes(page: Page, options: { unverifiedStudy?: boolean; aiS
     if (url.includes('/upload/drive/v3/files')) {
       captured.uploadCount++;
       const body = route.request().postData() ?? '';
+      captured.uploadedBodies.push(body);
       const nameMatch = /"name":"([^"]+)"/.exec(body);
       if (nameMatch?.[1] !== undefined) {
         captured.uploadedFileNames.push(nameMatch[1]);
@@ -244,12 +247,13 @@ test('形式選択 + サマリ + プレビュー → 生成で Drive 保存 + Ex
   await expect(preview.locator('tbody')).toContainText('Smith 2020');
 
   // 形式切替: audit はプレビュー列と未検証セル数（判定 0 件セル = ev-2 の 1 件）が追随する。
-  // 列数 39 = 従来 28 列 + 複数引用の quotes_json 1 列 + 節の見出しの section 1 列
+  // 列数 40 = 従来 28 列 + 複数引用の quotes_json 1 列 + 節の見出しの section 1 列
   //   + 判定時の記録と再特定の出所 5 列（issue #384）+ 裁定の出所 2 列（issue #385）
   //   + 判定と run の版 2 列（issue #490）
+  //   + 計算記録 1 列
   await formats.locator('input[value=audit]').check();
   await expect(preview.locator('thead th').first()).toHaveText('study_label');
-  await expect(preview.locator('thead th')).toHaveCount(39);
+  await expect(preview.locator('thead th')).toHaveCount(40);
   // 列の多い表でも、幅 1280px で左メニューが潰れず、ページに横スクロールが出ない（表は枠内で横スクロールする）
   await expect(page.locator('.app__sidebar')).toHaveJSProperty('offsetWidth', 220);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
@@ -446,13 +450,47 @@ test.describe('独立した使用量 CSV', () => {
   });
 });
 
-test('根拠の表のプレビューは study_label を先頭に 17 列を表示する', async ({ page }) => {
+test('根拠の表のプレビューは study_label を先頭に 19 列を表示する', async ({ page }) => {
   await setupRoutes(page);
   await initApp(page, '#/export');
   await page.locator('#export-format input[value=evidence_quotes]').check();
   const headers = page.locator('#export-preview thead th');
-  await expect(headers).toHaveCount(17);
+  await expect(headers).toHaveCount(19);
   await expect(headers.first()).toHaveText('study_label');
+  await expect(headers.nth(17)).toHaveText('derivation_formula');
+  await expect(headers.nth(18)).toHaveText('derivation_input');
+});
+
+test('監査の計算記録と根拠の表の計算入力をプレビューできる', async ({ page }) => {
+  const derivation = { derivationId: '00000000-0000-4000-8000-000000000465', formula: 'v1+v2', inputs: [
+    { id: 'v1', label: '介入群', value: '5' }, { id: 'v2', label: '対照群', value: '7' },
+  ] };
+  const evidenceRows = derivation.inputs.map((input, i) => EVIDENCE_HEADERS.map((header) => ({
+    evidence_id: `input-${i}`, run_id: 'run-1', study_id: 'study-1', field_id: 'f-total',
+    document_id: 'doc-1', entity_key: '-', value: '12', not_reported: 'FALSE',
+    quote: `n = ${input.value}`, page: '1', confidence: 'high', anchor_status: 'exact',
+    quote_seq: String(i + 1), derivation: JSON.stringify(derivation),
+  } as Record<string, string>)[header] ?? ''));
+  const captured = await setupRoutes(page, { evidenceRows });
+  await initApp(page, '#/export');
+  await page.locator('#export-format input[value=audit]').check();
+  await expect(page.locator('#export-preview thead th').last()).toHaveText('derivation');
+  const json = await page.locator('#export-preview tbody tr').first().locator('td').last().textContent();
+  const expected = { formula: 'v1+v2', inputs: derivation.inputs.map((input, i) => ({
+    ...input, quote: `n = ${input.value}`, document_id: 'doc-1', page: 1,
+    evidence_id: `input-${i}`, anchor_status: 'exact',
+  })) };
+  expect(JSON.parse(json!)).toEqual(expected);
+  await page.locator('#export-generate').click();
+  await expect.poll(() => captured.uploadedBodies.length).toBe(1);
+  expect(captured.uploadedBodies[0]).toContain(',derivation\r\n');
+  expect(captured.uploadedBodies[0]).toContain(JSON.stringify(expected).replace(/"/g, '""'));
+  await page.locator('#export-format input[value=evidence_quotes]').check();
+  await expect(page.locator('#export-preview tbody')).toContainText('v1 介入群: 5');
+  await expect(page.locator('#export-preview tbody')).toContainText('v2 対照群: 7');
+  await page.locator('#export-generate').click();
+  await expect.poll(() => captured.uploadedBodies.length).toBe(2);
+  expect(captured.uploadedBodies[1]).toContain(',derivation_formula,derivation_input\r\n');
 });
 
 

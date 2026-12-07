@@ -251,7 +251,7 @@ describe('loadExportData', () => {
     expect(exportState.built?.results_long.format).toBe('results_long');
     expect(exportState.built?.audit.format).toBe('audit');
     expect(exportState.loadError).toBeNull();
-    expect(exportState.built?.evidence_quotes.header).toHaveLength(17);
+    expect(exportState.built?.evidence_quotes.header).toHaveLength(19);
     expect(getSheetTitles).toHaveBeenCalled();
     // R セット（issue #60）: 8 ファイルが構築され、素材（rSetMaterials）も再生成用に保持される
     expect(exportState.rSetMaterials).not.toBeNull();

@@ -7,6 +7,7 @@ import type { Evidence } from '../../domain/evidence';
 import type { RunAuditInfo } from '../../domain/extractionRun';
 import type { SchemaField } from '../../domain/schemaField';
 import { bundleEvidence, type EvidenceBundle } from '../verification/evidenceBundles';
+import { derivedCellView } from '../verification/derivedCell';
 import { cellKeyOf } from '../verification/cellState';
 import { isEntityInstanceDeclaration } from '../verification/instanceDeclarations';
 import { buildCsv, CSV_BOM } from './csvEncode';
@@ -51,6 +52,7 @@ export const AUDIT_HEADER = [
   'adopted_ai_accept',
   'app_version',
   'run_app_version',
+  'derivation',
 ] as const;
 
 /**
@@ -92,6 +94,22 @@ export function buildAuditCsv(
   fields: readonly SchemaField[],
 ): AuditCsvResult {
   const fieldById = new Map(fields.map((field) => [field.fieldId, field]));
+  const derivationJson = (evidence: Evidence | null, field: SchemaField): string => {
+    if (evidence === null) return '';
+    if (evidence.derivationBroken === true) return 'broken';
+    if (evidence.derivation == null) return '';
+    const rows = evidences.filter((row) => row.studyId === evidence.studyId
+      && row.runId === evidence.runId && row.derivation?.derivationId === evidence.derivation!.derivationId);
+    const bundle = bundleEvidence(rows).get(cellKeyOf(evidence.fieldId, evidence.entityKey))!;
+    const view = derivedCellView({ ...bundle, evidence }, field.dataType);
+    if (view.kind !== 'ok') return 'broken';
+    return JSON.stringify({ formula: view.derivation.formula,
+      inputs: view.derivation.inputs.map((input, index) => {
+        const row = bundle.quotes[index]!;
+        return { ...input, quote: row.quote, document_id: row.documentId, page: row.page,
+          evidence_id: row.evidenceId, anchor_status: row.anchorStatus };
+      }) });
+  };
   const runById = new Map(runs.map((run) => [run.runId, run]));
   // run の新旧比較キー。run 不明 / started_at 未記録は最古扱い（'' は ISO8601 より常に小さい）
   const startedAtOf = (runId: string): string => runById.get(runId)?.startedAt ?? '';
@@ -246,6 +264,8 @@ export function buildAuditCsv(
             decision.appVersion ?? '',
             attached === null || !runById.has(attached.evidence.runId) ? AUDIT_MISSING_TOKEN
               : runById.get(attached.evidence.runId)!.extensionVersion ?? '',
+            derivationJson(decision.seenEvidenceIds == null
+              ? attached === null ? null : attached.evidence : representative ?? null, field),
           ],
         });
       });
@@ -295,6 +315,7 @@ export function buildAuditCsv(
           AUDIT_MISSING_TOKEN,
           AUDIT_MISSING_TOKEN,
           run === undefined ? AUDIT_MISSING_TOKEN : run.extensionVersion ?? '',
+          derivationJson(representative, field),
         ],
       });
     }
