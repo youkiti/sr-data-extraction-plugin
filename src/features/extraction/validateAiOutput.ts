@@ -148,7 +148,7 @@ function extractNumbers(text: string, signed = false): number[] {
   // 符号つきの照合では、英数字・小数点・閉じ括弧の直後の + / - を符号と読まない
   // （範囲の「5-10」を 5 と -10 に分けて、入力 10 を「引用に無い」とする誤りを防ぐ）
   const tokens = signed
-    ? normalized.replace(/−/g, '-').match(/(?:(?<![\w.)])[+-])?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)/g) ?? []
+    ? normalized.replace(/−/g, '-').match(/(?:(?<![\w.)])[+-])?(?:\d+(?:\.\d+)?[eE][+-]?\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)/g) ?? []
     : normalized.match(NUMBER_TOKEN_RE) ?? [];
   return tokens.map((token) => Number.parseFloat(token.replace(/,/g, '')));
 }

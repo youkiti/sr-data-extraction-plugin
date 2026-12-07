@@ -45,6 +45,19 @@ test('計算記録は見た根拠の run と計算 ID の全入力から再構�
     [field('f1', 'total', 1)]).csv.endsWith(escaped)).toBe(true);
 });
 
+test('計算入力の索引は同じ run と計算 ID でも別の study を混ぜない', () => {
+  const derivation = { derivationId: 'calc', formula: 'v1+v2', inputs: [
+    { id: 'v1', label: '介入群', value: '56' }, { id: 'v2', label: '対照群', value: '56' },
+  ] };
+  const rows = [1, 2].map((quoteSeq) => evidence(`e${quoteSeq}`, 'r', 'd1', 'f1', '-', {
+    derivation, quoteSeq, value: '112',
+  }));
+  const output = (items: Evidence[]) => buildAuditCsv([study('d1', 'study')], [], items,
+    [run('r', 1, 't1')], [field('f1', 'total', 1)]).csv;
+  const unrelated = rows.map((row) => ({ ...row, studyId: 'other', quote: 'Other study' }));
+  expect(output([...unrelated, ...rows])).toBe(output(rows));
+});
+
 test('引用 JSON は選択 run の束を昇順に添付し、通常は空・根拠なしは欠損にする', () => {
   const first = evidence('first', 'new', 'd1', 'f1', '-', { quoteSeq: 1, quoteTheme: 'テーマ,一', section: 'Methods' });
   const second = evidence('second', 'new', 'd1', 'f1', '-', { quoteSeq: 2, documentId: 'other', anchorStatus: 'failed' });

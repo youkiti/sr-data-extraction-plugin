@@ -129,6 +129,7 @@ describe('計算値の検証', () => {
     ['−5', '5', true], ['5', '−5', true], ['−5', '−5', false], ['+5', '+5', false], ['1,234·5', '1,234·5', false],
     // 範囲・式の中のハイフンは符号として読まない
     ['10', 'range 5-10', false], ['10', '(5)-10', false], ['−10', 'change of −10 (SD 3)', false],
+    ['3', 'P = 1e-3', true], ['0.001', 'P = 1e-3', false],
   ])(
     '引用中の符号も比較する: %s / %s', (value, quote, mismatch) => {
       const result = run([derived({ value: value === '1,234·5' ? '1234.5' : value,

@@ -61,6 +61,14 @@ test('計算入力の失敗・破損を区別し、引用編集を隠し、画�
   expect(independent.querySelector('.verify__badge--calculated, .verify__derivation, .verify__quote, .verify__unanchored-warning')).toBeNull();
 });
 
+test('ページ不明の未照合計算入力にはジャンプボタンを出さない', () => {
+  const evidence = makeEvidence({ anchorStatus: null, page: null, quoteSeq: 1,
+    derivation: { derivationId: 'calc', formula: 'v1', inputs: [{ id: 'v1', label: '人数', value: '2' }] },
+  });
+  const root = renderCell(makeCell({ evidence, quotes: [evidence] }), makeModel(), makeHandlers());
+  expect(root.querySelector('.verify__quote-jump')).toBeNull();
+});
+
 test('引用位置が壊れている計算記録は入力名の代わりに従来の見出しへ戻す', () => {
   const evidence = makeEvidence({ derivation: { derivationId: 'calc', formula: 'v1', inputs: [] }, quoteSeq: 1 });
   const root = renderCell(makeCell({ evidence, quotes: [evidence] }), makeModel(), makeHandlers());

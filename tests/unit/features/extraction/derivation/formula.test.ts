@@ -6,6 +6,7 @@ describe('計算式', () => {
     ['−2×3÷2', -3], ['sqrt(9)', 3], ['round(2.5)', 3], ['round(-2.5)', -3],
     ['round(-1.25,1)', -1.3], ['round(1.234, 2)', 1.23], ['round(0.1,10)', 0.1],
     ['round(-1.005,2)', -1.01], ['round(0.0000001,10)', 0.0000001],
+    ['round((0.3-0.1)*2.5)', 1],
     ['  .5 + 0.5 ', 1], ['1000000000000000', 1e15],
   ])('%s', (formula, result) => {
     expect(evaluateDerivation(formula, [])).toMatchObject({ ok: true, result });
@@ -34,13 +35,19 @@ describe('計算式', () => {
       .toEqual({ ok: false, error: 'value_out_of_range' });
     expect(evaluateDerivation('-v1', [{ id: 'v1', value: '2' }])).toMatchObject({ result: -2 });
   });
+  test('入力の中間演算の誤差を丸め前に揃える', () => {
+    expect(evaluateDerivation('round((v1-v2)*v3)', [
+      { id: 'v1', value: '0.3' }, { id: 'v2', value: '0.1' }, { id: 'v3', value: '2.5' },
+    ])).toMatchObject({ ok: true, result: 1 });
+  });
   test.each([
     ['２３．５０％', 23.5, 2], ['1,234.00', 1234, 2], ['−1·25', -1.25, 2],
     ['+2・5', 2.5, 1], ['.5', 0.5, 1], ['12', 12, 0],
+    ['1,234', 1234, 0], ['12,345.6', 12345.6, 1], ['-1,234%', -1234, 0],
   ])('数値 %s', (text, value, decimals) => {
     expect(parseSingleNumber(text)).toEqual({ value, decimals });
   });
-  test.each(['<0.01', '1-2', '95% CI 1.2-3.4', '1e2', '', '9'.repeat(400)])('非数値 %s', (text) => {
+  test.each(['<0.01', '1-2', '95% CI 1.2-3.4', '1e2', '', '9'.repeat(400), '1,25', '1,2'])('非数値 %s', (text) => {
     expect(parseSingleNumber(text)).toBeNull();
   });
   test('整数と記載小数桁の比較', () => {

@@ -30,6 +30,7 @@ export function derivedCellView(bundle: EvidenceBundle, dataType: FieldDataType)
   if (derivation == null || evidence.derivationBroken === true
     || quotes.length !== derivation.inputs.length
     || quotes.some((row, index) => row.derivationBroken === true
+      || row.quote === null || row.quote.trim() === ''
       || row.runId !== evidence.runId || row.quoteSeq !== index + 1
       || row.derivation == null || signature(row.derivation) !== signature(derivation))) {
     return { kind: 'broken' };
@@ -45,7 +46,7 @@ export function derivedCellView(bundle: EvidenceBundle, dataType: FieldDataType)
     }),
     comparison: evaluation.ok ? compareDerivedValue(evaluation.result, evidence.value ?? '', dataType) : 'mismatch',
     anyInputFailed: quotes.some((row) => row.anchorStatus === 'failed'),
-    anyInputUnchecked: quotes.some((row) => row.quote !== null && row.quote.trim() !== '' && row.anchorStatus === null),
+    anyInputUnchecked: quotes.some((row) => row.anchorStatus === null),
   };
 }
 

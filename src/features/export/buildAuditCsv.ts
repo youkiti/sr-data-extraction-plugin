@@ -94,12 +94,21 @@ export function buildAuditCsv(
   fields: readonly SchemaField[],
 ): AuditCsvResult {
   const fieldById = new Map(fields.map((field) => [field.fieldId, field]));
+  const derivationKey = (evidence: Evidence): string =>
+    JSON.stringify([evidence.studyId, evidence.runId, evidence.derivation!.derivationId]);
+  const derivationRows = new Map<string, Evidence[]>();
+  for (const evidence of evidences) {
+    if (evidence.derivation == null) continue;
+    const key = derivationKey(evidence);
+    const rows = derivationRows.get(key);
+    if (rows === undefined) derivationRows.set(key, [evidence]);
+    else rows.push(evidence);
+  }
   const derivationJson = (evidence: Evidence | null, field: SchemaField): string => {
     if (evidence === null) return '';
     if (evidence.derivationBroken === true) return 'broken';
     if (evidence.derivation == null) return '';
-    const rows = evidences.filter((row) => row.studyId === evidence.studyId
-      && row.runId === evidence.runId && row.derivation?.derivationId === evidence.derivation!.derivationId);
+    const rows = derivationRows.get(derivationKey(evidence))!;
     const bundle = bundleEvidence(rows).get(cellKeyOf(evidence.fieldId, evidence.entityKey))!;
     const view = derivedCellView({ ...bundle, evidence }, field.dataType);
     if (view.kind !== 'ok') return 'broken';

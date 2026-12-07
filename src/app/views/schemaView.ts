@@ -1727,6 +1727,7 @@ function redraftItemSummary(row: {
 function redraftAttrLabel(key: RedraftComparedKey): string {
   const keys: Partial<Record<RedraftComparedKey, MessageKey>> = {
     multiSelect: 'schema.multiSelect',
+    allowDerivation: 'schema.allowDerivation',
     unit: 'schema.headUnit',
     allowedValues: 'schema.colAllowedValues',
     required: 'schema.headRequired',

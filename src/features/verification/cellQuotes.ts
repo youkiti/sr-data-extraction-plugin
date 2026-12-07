@@ -66,8 +66,10 @@ export function resolveCellQuotes(
   bundle: EvidenceBundle | null,
   snapshot: QuoteSnapshot | null,
   evidenceById: ReadonlyMap<string, Evidence>,
+  options: { calculatedOverridesSnapshot?: boolean } = {},
 ): ResolvedCellQuotes {
-  if (snapshot === null || snapshot.kind === 'reset' || (bundle !== null && isCalculatedCell(bundle))) {
+  if (snapshot === null || snapshot.kind === 'reset'
+    || (options.calculatedOverridesSnapshot !== false && bundle !== null && isCalculatedCell(bundle))) {
     return { quotes: aiCellQuotes(bundle), edited: false, newerAiAvailable: false,
       baseRunId: bundle?.evidence.runId ?? null };
   }

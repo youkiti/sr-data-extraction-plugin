@@ -1657,6 +1657,19 @@ describe('renderSchemaView', () => {
       expect(view.querySelector('#schema-redraft-protected')).toBeNull();
     });
 
+    test('計算許可の変更は日本語の属性名で表示する', () => {
+      const { ctx } = makeCtx();
+      // AI の再ドラフトは計算の許可を現行版から引き継ぐので、差が出る「前の版に戻す」の差分で確かめる
+      const diff = buildRevertDiff(
+        [makeField({ fieldId: 'f-1', fieldName: 'total', dataType: 'integer', allowDerivation: false })],
+        [makeField({ fieldId: 'f-1', fieldName: 'total', dataType: 'integer', allowDerivation: true })],
+      );
+      const view = renderSchemaView(makeState({ versions: [makeVersion(1)],
+        redraft: { diff, selection: defaultRedraftSelection(diff) } }), ctx);
+      expect(view.querySelector('.schema__redraft-changes')?.textContent)
+        .toContain('本文の数値から計算してよい');
+    });
+
     test('反映 / キャンセルのボタンが配線されている', () => {
       const { view, callbacks } = renderReview();
       (view.querySelector('#schema-redraft-apply') as HTMLButtonElement).click();

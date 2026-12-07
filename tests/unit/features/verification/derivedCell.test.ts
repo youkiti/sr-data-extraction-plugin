@@ -97,10 +97,12 @@ test.each([null, 'exact', 'failed'] as const)('画像入力は未照合、いず
   const view = derivedCellView(b, 'integer');
   expect(view).toMatchObject({ anyInputFailed: anchorStatus === 'failed', anyInputUnchecked: anchorStatus === null });
   expect(calculatedAcceptReason(view)).toBe(anchorStatus === 'failed' ? 'derivation' : anchorStatus === null ? 'unchecked' : null);
-  b.quotes[1]!.quote = null;
-  expect(derivedCellView(b, 'integer')).toMatchObject({ anyInputUnchecked: false });
-  b.quotes[1]!.quote = ' ';
-  expect(derivedCellView(b, 'integer')).toMatchObject({ anyInputUnchecked: false });
+});
+
+test.each([null, '', ' \t\n'])('入力引用が空なら壊れた計算記録として扱う: %p', (quote) => {
+  const b = bundle();
+  b.quotes[1]!.quote = quote;
+  expect(derivedCellView(b, 'integer')).toEqual({ kind: 'broken' });
 });
 
 test.each([false, true])('通常は全件失敗、計算値はいずれか失敗で集計する: %s', (calculated) => {

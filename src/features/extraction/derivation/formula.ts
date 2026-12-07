@@ -14,7 +14,12 @@ export type ParsedFormula = { ok: true; ast: Node; usedIds: string[]; constants:
 
 /** 単独の報告数値だけを受け付ける。% は値を変換せず、式側で /100 する。 */
 export function parseSingleNumber(text: string): { value: number; decimals: number } | null {
-  const normalized = normalizeText(text).replace(/−/g, '-').replace(/[·・]/g, '.').replace(/,/g, '');
+  let normalized = normalizeText(text).replace(/−/g, '-').replace(/[·・]/g, '.');
+  if (normalized.includes(',')) {
+    const numericPart = normalized.replace(/^[+-]/, '').replace(/%$/, '');
+    if (!/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(numericPart)) return null;
+    normalized = normalized.replace(/,/g, '');
+  }
   const match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))%?$/.exec(normalized);
   if (match === null) return null;
   const numberText = match[1] as string;
@@ -130,7 +135,7 @@ export function evaluateDerivation(
           if (value < 0) throw 'negative_sqrt';
           result = Math.sqrt(value);
         } else {
-          const [mantissa, exponent = '0'] = String(Math.abs(value)).split('e');
+          const [mantissa, exponent = '0'] = String(Math.abs(Number(value.toPrecision(12)))).split('e');
           const shifted = Number(`${mantissa}e${Number(exponent) + node.digits}`);
           // 丸めは正負とも半端がちょうど半分ならゼロから遠ざける。
           result = Math.sign(value) * Math.round(shifted) / 10 ** node.digits;

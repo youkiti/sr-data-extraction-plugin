@@ -594,7 +594,7 @@ function renderSingleQuote(
       className: 'verify__quote-section', text: t('verify.quoteSection', { section: evidence.section }),
     }));
   }
-  if (anchored || (evidence.derivation != null && evidence.anchorStatus === null)) {
+  if (anchored || (evidence.derivation != null && evidence.anchorStatus === null && evidence.page !== null)) {
     const jumpButton = el('button', {
       className: 'verify__quote-jump',
       text: t(evidence.quoteSeq === null ? 'verify.jumpToHighlight' : 'verify.quoteJump'),
