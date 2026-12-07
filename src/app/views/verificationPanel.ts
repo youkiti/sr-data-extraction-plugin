@@ -1807,7 +1807,7 @@ export function createVerificationPanel(
   /** 保存中はセル単位で操作を止め、失敗したスナップショットだけを取り消す。 */
   async function saveQuotes(cellKey: string, quotes: readonly CellQuote[] | null): Promise<void> {
     const cell = findCell(cellKey);
-    if (panelMode !== 'independent' && cell.evidence !== null && isCalculatedCell({ evidence: cell.evidence, quotes: cell.quotes })) return;
+    if (panelMode !== 'independent' && cell?.evidence != null && isCalculatedCell({ evidence: cell.evidence, quotes: cell.quotes })) return;
     if (quoteSaving.has(cellKey)) return;
     const resolved = quoteEdit.get(cellKey);
     const [fieldId, entityKey] = JSON.parse(cellKey) as [string, string];

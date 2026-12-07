@@ -20,7 +20,9 @@ import { setUiLanguage } from '../../../../src/lib/i18n';
 import { SQ_TRANSLATIONS_JA } from '../../../../src/lib/rob/sqTranslationsJa';
 
 test.each([
-  ['integer', 'v1/2', '1', 'mismatch'], ['float', 'v1/2', '1', 'match'],
+  ['integer', 'v1/2', '1', 'mismatch'], ['float', 'v1/2', '1.2', 'match'],
+  // 1.2 を有効数字 1 桁の 1 に丸めた値は、粗すぎる丸めとして不一致にする
+  ['float', 'v1/2', '1', 'mismatch'],
   ['float', 'v1/2', '1.00', 'mismatch'], ['integer', 'v1', '2', 'match'],
   ['float', 'v1', 'text', 'mismatch'], ['float', 'v1/0', '2', 'error'],
 ] as const)('計算セルの型別比較・再計算表示: %s %s %s', (dataType, formula, value, comparison) => {

@@ -137,6 +137,19 @@ describe('計算セルの確認と入力引用', () => {
     panel.dispose();
   });
 
+  test('現在タブにないセルの引用リセットも例外なく保存する', async () => {
+    const spy = jest.spyOn(verificationFormModule, 'renderVerificationForm');
+    const onQuoteSetSave = jest.fn().mockResolvedValue(undefined);
+    const { panel } = await createPanel({ fields: [makeField()], evidence: calculatedRows() }, { onQuoteSetSave });
+    const handlers = spy.mock.calls.at(-1)![1];
+    expect(() => handlers.onQuoteReset!(JSON.stringify(['f_missing', '-']))).not.toThrow();
+    await flush();
+    expect(onQuoteSetSave).toHaveBeenCalledTimes(1);
+    expect(onQuoteSetSave).toHaveBeenCalledWith([expect.objectContaining({ fieldId: 'f_missing', entityKey: '-' })]);
+    panel.dispose();
+    spy.mockRestore();
+  });
+
   test('計算セルへの古い引用編集ハンドラも保存を行わない', async () => {
     const spy = jest.spyOn(verificationFormModule, 'renderVerificationForm');
     const onQuoteSetSave = jest.fn();

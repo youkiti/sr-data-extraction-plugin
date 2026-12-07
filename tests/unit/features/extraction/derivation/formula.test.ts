@@ -50,6 +50,17 @@ describe('計算式', () => {
   test.each(['<0.01', '1-2', '95% CI 1.2-3.4', '1e2', '', '9'.repeat(400), '1,25', '1,2'])('非数値 %s', (text) => {
     expect(parseSingleNumber(text)).toBeNull();
   });
+  test.each([
+    [14.55, '15', 'mismatch'], [14.55, '14.6', 'match'],
+    [14.55, '14.55', 'match'], [14.55, '14.5', 'match'],
+    [15, '15', 'match'], [15, '15.0', 'match'],
+    [8.48528137423857, '8.49', 'match'], [8.48528137423857, '8.5', 'mismatch'],
+    [0.30000000000000004, '0.3', 'match'], [0.3, '0', 'mismatch'],
+    [24.5, '25', 'match'], [0, '0', 'match'],
+  ] as const)('計算結果 %s と表記 %s の丸めの粗さを比較する', (result, text, expected) => {
+    expect(compareDerivedValue(result, text, 'float')).toBe(expected);
+  });
+
   test('整数と記載小数桁の比較', () => {
     expect(compareDerivedValue(23.6, '24', 'integer')).toBe('mismatch');
     expect(compareDerivedValue(24, '24', 'integer')).toBe('match');

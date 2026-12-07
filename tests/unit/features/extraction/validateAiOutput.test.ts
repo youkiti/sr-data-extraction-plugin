@@ -97,7 +97,7 @@ describe('計算値の検証', () => {
   });
 
   test.each([
-    { not_reported: true }, { value: null }, { derivation: 'broken' },
+    { value: null }, { derivation: 'broken' },
     { derivation: { formula: 'v1', inputs: [] } },
     { derivation: { formula: 'v1', inputs: Array.from({ length: 21 }, (_, i) => input(`v${i + 1}`, '1')) } },
     ...['id', 'label', 'value', 'quote'].map((key) => ({ derivation: { formula: 'v1', inputs: [input('v1', '1', { [key]: undefined })] } })),
@@ -113,6 +113,57 @@ describe('計算値の検証', () => {
     const result = run([derived(extra)]);
     expect(result.items).toEqual([]);
     expect(result.rejected[0]!.reason).toBe('invalid_derivation');
+  });
+
+  test.each([
+    { formula: '', inputs: [] }, { formula: '  ', inputs: [] },
+  ])('空の計算記録は直接記載として残す: %p', (derivation) => {
+    const result = run([derived({ derivation, quote: 'Reported 24', document_index: 2 })]);
+    expect(result.rejected).toEqual([]);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ derivation: null, value: '24', quote: 'Reported 24', documentIndex: 2 });
+  });
+
+  test('計算を許可しない項目でも空の計算記録は無視する', () => {
+    const result = run([derived({ field_id: 'f_design', value: 'RCT', quote: 'RCT', document_index: 1,
+      derivation: { formula: '', inputs: [] } })]);
+    expect(result.rejected).toEqual([]);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ fieldId: 'f_design', derivation: null, value: 'RCT' });
+  });
+
+  test.each([
+    { derivation: 'broken' },
+    { value: null },
+    { derivation: { formula: 'v1 +', inputs: [input('v1', '24')] } },
+    { derivation: { formula: 'v1', inputs: [input('v2', '24')] } },
+    { derivation: { formula: 'v1+v2', inputs: [input('v1', '24')] } },
+  ])('壊れた計算記録でも引用のある要素は直接記載として残す: %p', (extra) => {
+    const result = run([derived({ ...extra, quote: 'Reported 24', document_index: 2 })]);
+    expect(result.rejected).toEqual([]);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ derivation: null, quote: 'Reported 24', documentIndex: 2 });
+  });
+
+  test.each([
+    { derivation: { formula: '', inputs: [] }, value: null },
+    { derivation: 'broken', value: null },
+    { value: null },
+    { derivation: { formula: 'v1 +', inputs: [input('v1', '24')] } },
+    {},
+  ])('空または不正な計算記録でも未報告の要素は残す: %p', (extra: Record<string, unknown>) => {
+    const result = run([derived({ ...extra, not_reported: true })]);
+    expect(result.rejected).toEqual([]);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ derivation: null, notReported: true, value: extra.value === null ? null : '24',
+      confidence: extra.value === null ? 'high' : 'low',
+      forcedLowReasons: extra.value === null ? [] : ['value_with_not_reported', 'missing_quote'] });
+  });
+
+  test('計算記録を無視した後も直接記載の文書番号を検証する', () => {
+    const result = run([derived({ derivation: 'broken', quote: 'Reported 24' })]);
+    expect(result.items).toEqual([]);
+    expect(result.rejected[0]!.reason).toBe('invalid_document_index');
   });
 
   test.each([

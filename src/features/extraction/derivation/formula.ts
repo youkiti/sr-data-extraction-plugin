@@ -181,5 +181,17 @@ export function compareDerivedValue(result: number, valueText: string, dataType:
   if (dataType === 'integer') {
     return Math.abs(result - Math.round(result)) <= 1e-9 && Math.round(result) === value.value ? 'match' : 'mismatch';
   }
-  return Math.abs(result - value.value) <= 0.5 * 10 ** -value.decimals + 1e-9 ? 'match' : 'mismatch';
+  // 演算誤差を除いた自然な小数桁を探し、丸めの粗さを指数で比較する。
+  const naturalDecimals = Math.min(11, ...Array.from({ length: 11 }, (_, digits) => digits)
+    .filter((digits) => Math.abs(result - Math.round(result * 10 ** digits) / 10 ** digits)
+      <= 1e-9 * Math.max(1, Math.abs(result))));
+  let maxResolutionExponent = -naturalDecimals;
+  if (result !== 0) {
+    const exponent = Math.floor(Math.log10(Math.abs(result)));
+    maxResolutionExponent = Math.max(
+      Math.min(1 - naturalDecimals, exponent - 1), exponent - 2, -naturalDecimals,
+    );
+  }
+  return -value.decimals <= maxResolutionExponent
+    && Math.abs(result - value.value) <= 0.5 * 10 ** -value.decimals + 1e-9 ? 'match' : 'mismatch';
 }

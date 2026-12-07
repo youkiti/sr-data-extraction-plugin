@@ -327,7 +327,10 @@ export function validateAiOutput(
       }
       entityKey = parsed.data.entity_key;
     }
-    if (parsed.data.derivation != null) {
+    const emptyDerivation = z.object({
+      formula: z.string().trim().length(0), inputs: z.array(z.unknown()).length(0),
+    }).safeParse(parsed.data.derivation).success;
+    if (parsed.data.derivation != null && !emptyDerivation) {
       const reject = (reason: RejectReason): void => {
         rejected.push({ index, reason, detail: '計算記録が項目の設定または入力・式の規則と整合しません', raw: element });
       };
@@ -344,41 +347,43 @@ export function validateAiOutput(
       });
       const record = z.object({ formula: z.string(), inputs: z.array(inputSchema).min(1).max(20) })
         .safeParse(parsed.data.derivation);
-      if (!record.success || parsed.data.not_reported || parsed.data.value === null) {
-        reject('invalid_derivation');
-        return;
-      }
-      const { formula, inputs } = record.data;
-      const expression = parseFormula(formula);
-      if (!expression.ok || inputs.some((input, i) => input.id !== `v${i + 1}`
-        || !expression.usedIds.includes(input.id))
-        || expression.usedIds.some((id) => !inputs.some((input) => input.id === id))) {
-        reject('invalid_derivation');
-        return;
-      }
-      const forcedLowReasons: ForcedLowReason[] = [];
-      const evaluated = evaluateDerivation(formula, inputs);
-      if (!evaluated.ok || compareDerivedValue(evaluated.result, parsed.data.value, field.dataType) !== 'match') {
-        forcedLowReasons.push('derivation_mismatch');
-      }
-      if (inputs.some((input) => {
-        const number = parseSingleNumber(input.value);
-        return number === null || !extractNumbers(input.quote, true).includes(number.value);
-      })) forcedLowReasons.push('input_not_in_quote');
-      const derivation: Derivation = {
-        derivationId: uuid(), formula,
-        inputs: inputs.map(({ id, label, value }) => ({ id, label, value })),
-      };
-      inputs.forEach((input, i) => {
-        items.push({
-          fieldId: field.fieldId, entityKey, value: parsed.data.value, notReported: false,
-          quote: input.quote, quoteTheme: null, quoteSeq: i + 1, section: input.section,
-          page: input.page, documentIndex: input.document_index,
-          confidence: forcedLowReasons.length > 0 ? 'low' : parsed.data.confidence,
-          forcedLowReasons, box: null, derivation,
+      const expression = parseFormula(record.success ? record.data.formula : '');
+      if (!record.success || parsed.data.not_reported || parsed.data.value === null
+        || !expression.ok
+        || record.data.inputs.some((input, i) => input.id !== `v${i + 1}`
+          || !expression.usedIds.includes(input.id))
+        || expression.usedIds.some((id) => !record.data.inputs.some((input) => input.id === id))) {
+        // 引用または未報告があれば、計算記録だけを外して通常の検証へ進む。
+        if (parsed.data.quote === null && !parsed.data.not_reported) {
+          reject('invalid_derivation');
+          return;
+        }
+      } else {
+        const { formula, inputs } = record.data;
+        const forcedLowReasons: ForcedLowReason[] = [];
+        const evaluated = evaluateDerivation(formula, inputs);
+        if (!evaluated.ok || compareDerivedValue(evaluated.result, parsed.data.value, field.dataType) !== 'match') {
+          forcedLowReasons.push('derivation_mismatch');
+        }
+        if (inputs.some((input) => {
+          const number = parseSingleNumber(input.value);
+          return number === null || !extractNumbers(input.quote, true).includes(number.value);
+        })) forcedLowReasons.push('input_not_in_quote');
+        const derivation: Derivation = {
+          derivationId: uuid(), formula,
+          inputs: inputs.map(({ id, label, value }) => ({ id, label, value })),
+        };
+        inputs.forEach((input, i) => {
+          items.push({
+            fieldId: field.fieldId, entityKey, value: parsed.data.value, notReported: false,
+            quote: input.quote, quoteTheme: null, quoteSeq: i + 1, section: input.section,
+            page: input.page, documentIndex: input.document_index,
+            confidence: forcedLowReasons.length > 0 ? 'low' : parsed.data.confidence,
+            forcedLowReasons, box: null, derivation,
+          });
         });
-      });
-      return;
+        return;
+      }
     }
     // document_index（v0.10）: quote があるのに欠落・範囲外なら破棄（field_id 不明と同じ扱い）
     const documentIndex = resolveDocumentIndex(
