@@ -151,6 +151,7 @@ export const SHEET_HEADERS: Record<SheetTabName, readonly string[]> = {
     'multi_select',
     'exclusive_values',
     'free_text_values',
+    'allow_derivation',
   ],
   ExtractionRuns: [
     'run_id',

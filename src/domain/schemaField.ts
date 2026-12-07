@@ -43,4 +43,6 @@ export interface SchemaField {
   /** 複数引用の上限（text のみ 2〜20）。null は通常の 1 引用 */
   maxQuotes: number | null;
   multiSelect: MultiSelectConfig | null;
+  /** undefined は true（旧行）。integer / float のみで有効 */
+  allowDerivation?: boolean;
 }

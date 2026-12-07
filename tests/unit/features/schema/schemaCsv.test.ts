@@ -34,6 +34,15 @@ function makeField(overrides: Partial<SchemaField> = {}): SchemaField {
 
 const makeDecoder = (label: string, options?: { fatal?: boolean }) => new NodeTextDecoder(label, options);
 
+test('CSV の計算許可は false と未指定を区別する', () => {
+  expect(parseSchemaCsv(serializeSchemaCsv([makeField({ allowDerivation: false })]))[0]?.allowDerivation).toBe(false);
+  const header = 'section,field_name,field_label,entity_level,data_type,extraction_instruction';
+  const row = 'methods,test,Test,study,float,Report';
+  expect(parseSchemaCsv(header + '\n' + row)[0]?.allowDerivation).toBeUndefined();
+  expect(parseSchemaCsv(header + ',allow_derivation\n' + row + ',')[0]?.allowDerivation).toBeUndefined();
+  expect(() => parseSchemaCsv(header + ',allow_derivation\n' + row + ',bad')).toThrow();
+});
+
 function expectImportError(text: string, message: string): void {
   let caught: unknown;
   try {
@@ -72,9 +81,9 @@ describe('serializeSchemaCsv', () => {
     expect(csv.startsWith('﻿')).toBe(true);
     const lines = csv.slice(1).split('\r\n');
     expect(lines[0]).toBe(SCHEMA_CSV_COLUMNS.join(','));
-    expect(lines[1]).toBe('methods,study_design,研究デザイン,study,text,,,TRUE,Report the design.,,,,FALSE,,');
+    expect(lines[1]).toBe('methods,study_design,研究デザイン,study,text,,,TRUE,Report the design.,,,,FALSE,,,TRUE');
     expect(lines[2]).toBe(
-      'methods,symptoms,"症状, 複数",study,enum,mg,a|b|none,FALSE,Report the design.,a,"メモ ""引用""",3,TRUE,none,b',
+      'methods,symptoms,"症状, 複数",study,enum,mg,a|b|none,FALSE,Report the design.,a,"メモ ""引用""",3,TRUE,none,b,TRUE',
     );
     expect(lines[3]).toBe('');
   });
@@ -98,17 +107,17 @@ describe('serializeSchemaCsv', () => {
       {
         fieldId: null, section: 'methods', fieldName: 'study_design', fieldLabel: '研究デザイン', entityLevel: 'study',
         dataType: 'text', unit: null, allowedValues: null, required: true, extractionInstruction: 'Report the design.',
-        example: null, aiGenerated: false, note: null, maxQuotes: null, multiSelect: false, exclusiveValues: null, freeTextValues: null,
+        allowDerivation: true, example: null, aiGenerated: false, note: null, maxQuotes: null, multiSelect: false, exclusiveValues: null, freeTextValues: null,
       },
       {
         fieldId: null, section: 'methods', fieldName: 'symptoms', fieldLabel: '研究デザイン', entityLevel: 'study',
         dataType: 'enum', unit: null, allowedValues: 'a|b|none', required: true, extractionInstruction: 'Report the design.',
-        example: null, aiGenerated: false, note: '改行\nあり', maxQuotes: null, multiSelect: true, exclusiveValues: 'none', freeTextValues: null,
+        allowDerivation: true, example: null, aiGenerated: false, note: '改行\nあり', maxQuotes: null, multiSelect: true, exclusiveValues: 'none', freeTextValues: null,
       },
       {
         fieldId: null, section: 'methods', fieldName: 'quotes', fieldLabel: '研究デザイン', entityLevel: 'study',
         dataType: 'text', unit: null, allowedValues: null, required: false, extractionInstruction: 'Report the design.',
-        example: null, aiGenerated: false, note: null, maxQuotes: 2, multiSelect: false, exclusiveValues: null, freeTextValues: null,
+        allowDerivation: true, example: null, aiGenerated: false, note: null, maxQuotes: 2, multiSelect: false, exclusiveValues: null, freeTextValues: null,
       },
     ]);
   });

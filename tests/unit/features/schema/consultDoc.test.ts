@@ -41,6 +41,15 @@ function base(overrides: Partial<SchemaConsultDocInput> = {}): SchemaConsultDocI
 
 const labels = new Map([['study-1', 'Smith 2020']]);
 
+test.each([false, true, undefined])('相談用文書に数値項目の計算許可 %p を載せる', (allowDerivation) => {
+  for (const dataType of ['integer', 'float'] as const) {
+    const html = buildSchemaConsultDocHtml(base({ fields: [makeField({ dataType, allowDerivation })] }));
+    expect(html).toContain(`本文の数値から計算してよい: ${allowDerivation !== false}`);
+  }
+  expect(buildSchemaConsultDocHtml(base({ fields: [makeField({ dataType: 'text' })] })))
+    .not.toContain('本文の数値から計算してよい');
+});
+
 describe('escapeHtml', () => {
   test('HTML 特殊文字をすべて置換する', () => {
     expect(escapeHtml(`<a href="x">&'</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;');

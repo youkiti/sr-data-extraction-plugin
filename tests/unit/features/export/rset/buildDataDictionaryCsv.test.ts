@@ -52,6 +52,7 @@ describe('buildDataDictionaryCsv', () => {
       '',
       '120',
       '1',
+      'true',
     ]);
     expect(records[2]).toEqual([
       'f-2',
@@ -70,6 +71,7 @@ describe('buildDataDictionaryCsv', () => {
       '',
       '',
       '1',
+      'true',
     ]);
   });
 });
@@ -77,6 +79,11 @@ describe('buildDataDictionaryCsv', () => {
 test('最大引用件数をデータ辞書へ出力する', () => {
   const records = parseCsv(buildDataDictionaryCsv([makeField({ maxQuotes: 12 })]).csv);
   expect(records[1]?.[DATA_DICTIONARY_HEADER.indexOf('max_quotes')]).toBe('12');
+});
+
+test('計算禁止をデータ辞書へ出力する', () => {
+  const records = parseCsv(buildDataDictionaryCsv([makeField({ allowDerivation: false })]).csv);
+  expect(records[1]?.[DATA_DICTIONARY_HEADER.indexOf('allow_derivation')]).toBe('false');
 });
 
 

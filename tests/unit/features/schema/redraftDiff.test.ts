@@ -19,6 +19,7 @@ import { validateEditorRows } from '../../../../src/features/schema/validateFiel
 function makeField(overrides: Partial<SchemaField> = {}): SchemaField {
   return {
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
     schemaVersion: 1,
     fieldId: 'f-1',
@@ -42,6 +43,7 @@ function makeField(overrides: Partial<SchemaField> = {}): SchemaField {
 function makeRow(overrides: Partial<SchemaEditorRow> = {}): SchemaEditorRow {
   return {
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: false,
     exclusiveValues: null,
     freeTextValues: null,
@@ -61,6 +63,21 @@ function makeRow(overrides: Partial<SchemaEditorRow> = {}): SchemaEditorRow {
     ...overrides,
   };
 }
+
+test('再ドラフト・復元・旧形式のマージで計算禁止を保持する', () => {
+  const current = makeField({ allowDerivation: false });
+  const drafted = buildRedraftDiff([current], [makeRow({ fieldLabel: '変更' })]);
+  expect(applyRedraftDiff(drafted, defaultRedraftSelection(drafted))[0]?.allowDerivation).toBe(false);
+  const old = makeRow({ allowDerivation: undefined, fieldLabel: '変更' });
+  const imported = buildImportDiff([current], [old, makeRow({ fieldName: 'new', allowDerivation: undefined })]);
+  expect(applyImportDiff(imported, defaultRedraftSelection(imported)).map((row) => row.allowDerivation)).toEqual([false, true]);
+  const explicit = buildImportDiff([makeField()], [makeRow({ allowDerivation: false })]);
+  expect(explicit.changed[0]?.changes).toContainEqual({ key: 'allowDerivation', before: 'true', after: 'false' });
+  const reverted = buildRevertDiff([makeField()], [current]);
+  expect(applyRevertDiff(reverted, defaultRevertSelection(reverted), [current])[0]?.allowDerivation).toBe(false);
+  const legacy = buildImportDiff([makeField({ allowDerivation: undefined })], [makeRow({ allowDerivation: undefined })]);
+  expect(applyImportDiff(legacy, defaultRedraftSelection(legacy))[0]?.allowDerivation).toBe(true);
+});
 
 describe('buildRedraftDiff', () => {
   test('current にのみ存在する項目は removed、drafted にのみ存在する項目は added', () => {
@@ -99,6 +116,7 @@ describe('buildRedraftDiff', () => {
     });
     const row = makeRow({
       maxQuotes: null,
+    allowDerivation: true,
       multiSelect: false,
       fieldName: field.fieldName,
       section: 'outcomes',

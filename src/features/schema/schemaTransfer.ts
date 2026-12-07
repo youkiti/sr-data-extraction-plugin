@@ -53,6 +53,7 @@ export interface SchemaExportField {
   example: string | null;
   note: string | null;
   maxQuotes: number | null;
+  allowDerivation?: boolean;
   multiSelect: { exclusiveValues: string[]; freeTextValues: string[] } | null;
 }
 
@@ -109,6 +110,7 @@ export function serializeSchemaExport(fields: readonly SchemaField[], source: Sc
           example: field.example,
           note: field.note,
           maxQuotes: field.maxQuotes,
+          allowDerivation: field.allowDerivation !== false,
           multiSelect: config === null
             ? null
             : { exclusiveValues: [...config.exclusiveValues], freeTextValues: [...config.freeTextValues] },
@@ -153,6 +155,9 @@ function toEditorRow(raw: unknown): SchemaEditorRow | string {
   if (raw.maxQuotes !== null && !Number.isInteger(raw.maxQuotes)) {
     return 'maxQuotes';
   }
+  if (raw.allowDerivation !== undefined && typeof raw.allowDerivation !== 'boolean') {
+    return 'allowDerivation';
+  }
   const multiSelect = raw.multiSelect;
   if (
     multiSelect !== null &&
@@ -175,6 +180,7 @@ function toEditorRow(raw: unknown): SchemaEditorRow | string {
     aiGenerated: false,
     note: raw.note as string | null,
     maxQuotes: raw.maxQuotes as number | null,
+    allowDerivation: raw.allowDerivation as boolean | undefined,
     multiSelect: multiSelect !== null,
     exclusiveValues: multiSelect === null ? null : (multiSelect.exclusiveValues as string[]).join('|') || null,
     freeTextValues: multiSelect === null ? null : (multiSelect.freeTextValues as string[]).join('|') || null,

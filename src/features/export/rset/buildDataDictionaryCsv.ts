@@ -23,6 +23,7 @@ export const DATA_DICTIONARY_HEADER = [
   'free_text_values',
   'example',
   'schema_version',
+  'allow_derivation',
 ] as const;
 
 export interface DataDictionaryBuildResult {
@@ -49,6 +50,7 @@ export function buildDataDictionaryCsv(fields: readonly SchemaField[]): DataDict
     multiSelectConfigOf(field)?.freeTextValues.join('|') ?? '',
     field.example ?? '',
     String(field.schemaVersion),
+    String(field.allowDerivation !== false),
   ]);
   return { csv: buildCsv(DATA_DICTIONARY_HEADER, rows), rowCount: rows.length };
 }

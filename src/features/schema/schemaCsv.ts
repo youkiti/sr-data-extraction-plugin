@@ -28,6 +28,7 @@ export const SCHEMA_CSV_COLUMNS = [
   'multi_select',
   'exclusive_values',
   'free_text_values',
+  'allow_derivation',
 ] as const;
 
 type SchemaCsvColumn = (typeof SCHEMA_CSV_COLUMNS)[number];
@@ -65,6 +66,7 @@ export function serializeSchemaCsv(fields: readonly SchemaField[]): string {
         extraction_instruction: field.extractionInstruction,
         example: field.example ?? '',
         note: field.note ?? '',
+        allow_derivation: field.allowDerivation === false ? 'FALSE' : 'TRUE',
         max_quotes: field.maxQuotes === null ? '' : String(field.maxQuotes),
         multi_select: config === null ? 'FALSE' : 'TRUE',
         exclusive_values: config === null ? '' : config.exclusiveValues.join('|'),
@@ -155,6 +157,10 @@ function toEditorRow(cells: readonly string[], positions: Map<SchemaCsvColumn, n
   if (multiSelect === null) {
     throw invalidValue(row, 'multi_select', cell('multi_select').trim(), 'TRUE / FALSE');
   }
+  const allowDerivation = cell('allow_derivation').trim() === '' ? undefined : parseBool(cell('allow_derivation'));
+  if (allowDerivation === null) {
+    throw invalidValue(row, 'allow_derivation', cell('allow_derivation'), 'TRUE / FALSE');
+  }
   const maxQuotesText = cell('max_quotes').trim();
   if (maxQuotesText !== '' && !/^\d+$/.test(maxQuotesText)) {
     throw invalidValue(row, 'max_quotes', maxQuotesText, '1, 2, 3 …');
@@ -173,6 +179,7 @@ function toEditorRow(cells: readonly string[], positions: Map<SchemaCsvColumn, n
     example: optional(cell('example')),
     aiGenerated: false,
     note: optional(cell('note')),
+    allowDerivation,
     maxQuotes: maxQuotesText === '' ? null : Number(maxQuotesText),
     multiSelect,
     exclusiveValues: multiSelect ? optional(cell('exclusive_values')) : null,

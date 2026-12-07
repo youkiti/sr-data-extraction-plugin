@@ -4,6 +4,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
 [
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "low|high|insufficient_information",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -23,6 +24,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "rob_domain",
@@ -42,6 +44,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "low|high|insufficient_information",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -61,6 +64,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "rob_domain",
@@ -80,6 +84,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -99,6 +104,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -118,6 +124,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -137,6 +144,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -156,6 +164,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -175,6 +184,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -194,6 +204,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -213,6 +224,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -232,6 +244,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -251,6 +264,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -270,6 +284,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -289,6 +304,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -308,6 +324,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -327,6 +344,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -346,6 +364,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -365,6 +384,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -384,6 +404,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -403,6 +424,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -422,6 +444,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -441,6 +464,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": "y|py|pn|n|ni|na",
     "dataType": "enum",
     "entityLevel": "rob_domain",
@@ -460,6 +484,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "study",
@@ -483,6 +508,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "study",
@@ -502,6 +528,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "study",
@@ -521,6 +548,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "study",
@@ -540,6 +568,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "study",
@@ -559,6 +588,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "study",
@@ -578,6 +608,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "outcome_result",
@@ -597,6 +628,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "outcome_result",
@@ -616,6 +648,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "outcome_result",
@@ -635,6 +668,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "outcome_result",
@@ -654,6 +688,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "outcome_result",
@@ -673,6 +708,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "outcome_result",
@@ -692,6 +728,7 @@ exports[`robTemplates QUADAS-3（issue #61 PR3 = issue #88） Phase 3 flow 項�
   },
   {
     "aiGenerated": false,
+    "allowDerivation": true,
     "allowedValues": null,
     "dataType": "text",
     "entityLevel": "outcome_result",
