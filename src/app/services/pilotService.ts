@@ -540,10 +540,15 @@ export async function loadPilotRun(
   }
 }
 
+/** store ごとの検証データ束の読み込みの通し番号（後から始めた読み込みだけを画面へ反映する） */
+const verifyLoadSeq = new WeakMap<Store, number>();
+
 /**
  * 埋め込み検証 UI のデータ束を読み込む（study 切替を含む。v0.10 フェーズ 3 = study 単位）。
  * study 配下の全文書を連結して開き、根拠クリックで出所 PDF へ切替わる。
- * PDF の読み込み失敗は verifyError にせず pdfError として持ち、フォーム側の検証は続行できる
+ * PDF の読み込み失敗は verifyError にせず pdfError として持ち、フォーム側の検証は続行できる。
+ * 読み込み中の表示は最初の await より前に出す。前の study のパネルが PDF の破棄や Studies の解決を
+ * 待つ間も操作できると、その間の操作（レイアウトの切替など）が新しいパネルで失われるため
  */
 export async function loadPilotVerification(
   store: Store,
@@ -557,14 +562,10 @@ export async function loadPilotVerification(
   if (!project || run === null || runFields === null || evidence === null) {
     return;
   }
-  const selection = await resolveStudies(store, deps, project.spreadsheetId);
-  const item = selection.find((candidate) => candidate.study.studyId === studyId);
-  if (item === undefined) {
-    patchPilot(store, { verifyError: t('pilot.errStudyNotFound', { id: studyId }) });
-    return;
-  }
-  // 前の study の PDF を破棄してから読み込む（pdfjs のメモリ解放）
-  await store.getState().pilot.verification?.disposePdf?.();
+  const seq = (verifyLoadSeq.get(store) ?? 0) + 1;
+  verifyLoadSeq.set(store, seq);
+  const isStale = (): boolean => verifyLoadSeq.get(store) !== seq;
+  const previous = state.pilot.verification;
   patchPilot(store, {
     verifyLoading: true,
     verifyError: null,
@@ -576,7 +577,14 @@ export async function loadPilotVerification(
     resultsRowUpdatedAt: {},
     conflictMessage: null,
   });
+  // 前の study の PDF を破棄してから読み込む（pdfjs のメモリ解放）
+  await previous?.disposePdf?.();
   try {
+    const selection = await resolveStudies(store, deps, project.spreadsheetId);
+    const item = selection.find((candidate) => candidate.study.studyId === studyId);
+    if (item === undefined) {
+      throw new Error(t('pilot.errStudyNotFound', { id: studyId }));
+    }
     const outcomeList = state.pilot.outcomeList === undefined
       ? await readCurrentOutcomeList(project.spreadsheetId, deps.google)
       : state.pilot.outcomeList;
@@ -610,6 +618,11 @@ export async function loadPilotVerification(
       && (hasOutcomeKeys(bundle.allDecisions) || (allEvidence !== undefined
         ? hasOutcomeKeys(allEvidence)
         : previousRequired ?? hasOutcomeKeys(await readEvidenceRows(project.spreadsheetId, deps.google))));
+    if (isStale()) {
+      // 読み込み中に別の study へ切り替えられた。古い束は表示せずに捨てる
+      await bundle.verification.disposePdf?.();
+      return;
+    }
     patchPilot(store, {
       verifyLoading: false,
       verification: bundle.verification,
@@ -620,6 +633,9 @@ export async function loadPilotVerification(
       resultsRowUpdatedAt: bundle.resultsRowUpdatedAt,
     });
   } catch (err) {
+    if (isStale()) {
+      return;
+    }
     patchPilot(store, { verifyLoading: false, verifyError: toMessage(err) });
     await loadPilotMatrix(store, deps);
   }

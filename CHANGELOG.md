@@ -20,6 +20,11 @@ This is the public changelog of this extension. Any change that can alter AI out
 - Claude Haiku 5.5（`claude-haiku-5-5`）の単価を足し、モデルの選択肢に出して費用の概算を表示するようにしました。入力 0.10 / 出力 0.50 / キャッシュ読み出し 0.01 USD per 1M、入力が 10 万トークンを超える依頼は全体を 0.50 / 2.50 / 0.05 で数えます。費用の概算に、この長い入力の段を数える仕組みを足しました（2026-11-25、PR #572）。  
   Added Claude Haiku 5.5 (`claude-haiku-5-5`) pricing and model selection with estimated costs. Rates are input 0.10 / output 0.50 / cache read 0.01 USD per 1M; requests exceeding 100,000 input tokens use 0.50 / 2.50 / 0.05 for the whole request. Cost estimation now supports this long-context tier (2026-11-25, PR #572).
 
+### その他の変更 / Other changes
+
+- パイロットの検証で研究を切り替えたとき、読み込み中の表示をすぐに出すようにしました。これまでは切り替えの直後に前の研究の画面が少しの間残り、その間の操作（リスト表示への切り替えなど）が新しい研究の画面で失われることがありました。読み込み中にさらに別の研究へ切り替えたときも、最後に選んだ研究だけを表示します（2026-12-07、PR #594）。  
+  When switching studies in pilot verification, the loading indicator now appears immediately. Previously the previous study's panel stayed on screen briefly after the switch, and actions taken during that time (such as switching to the list layout) could be lost on the new study's panel. If you switch to another study while one is loading, only the study selected last is shown (2026-12-07, PR #594).
+
 ## v0.36.2（2026-11-24）
 
 ### AI の結果に影響する変更 / Changes that affect AI output
