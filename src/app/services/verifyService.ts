@@ -409,9 +409,15 @@ export async function loadVerifyTargets(
   }
 }
 
+/** store ごとの検証データ束の読み込みの通し番号（後から始めた読み込みだけを画面へ反映する） */
+const verifyLoadSeq = new WeakMap<Store, number>();
+
 /**
  * study を選択して検証データ束を読み込む（?study= 直リンク / セレクタ切替の両方が通る経路）。
  * 存在しない study_id は verifyError にして一覧から選び直せる状態を保つ
+ * 読み込み中の表示は最初の await より前に出す。前の study のパネルが待機中も操作できると、
+ * その間の操作（レイアウトの切替など）が新しいパネルで失われるため。
+ * 読み込みが重なったときは、最後に選んだ研究だけを画面へ反映する。
  */
 export async function openVerifyStudy(
   store: Store,
@@ -421,7 +427,8 @@ export async function openVerifyStudy(
   const state = store.getState();
   const project = state.currentProject;
   const targets = state.verify.targets;
-  if (!project || targets === null || state.verify.verifyLoading) {
+  if (!project || targets === null
+    || (state.verify.verifyLoading && state.verify.selectedStudyId === studyId)) {
     return;
   }
   const target = targets.find((candidate) => candidate.study.studyId === studyId);
@@ -429,6 +436,10 @@ export async function openVerifyStudy(
     patchVerify(store, { verifyError: `study ${studyId} が見つかりません` });
     return;
   }
+  const seq = (verifyLoadSeq.get(store) ?? 0) + 1;
+  verifyLoadSeq.set(store, seq);
+  const isStale = (): boolean => verifyLoadSeq.get(store) !== seq;
+  const previous = state.verify.verification;
   const checkVisibility = async (): Promise<void> => {
     if ((store.getState().role.role ?? 'owner') === 'owner') return;
     await requireReviewSets(store, deps);
@@ -442,18 +453,6 @@ export async function openVerifyStudy(
     )
       throw new Error(`study ${studyId} が見つかりません`);
   };
-  try {
-    await checkVisibility();
-  } catch (error) {
-    patchVerify(store, {
-      selectedStudyId: null,
-      verification: null,
-      verifyError: toMessage(error),
-    });
-    return;
-  }
-  // 前の study の PDF を破棄してから読み込む（pdfjs のメモリ解放）
-  await state.verify.verification?.disposePdf?.();
   patchVerify(store, {
     verifyLoading: true,
     verifyError: null,
@@ -465,7 +464,20 @@ export async function openVerifyStudy(
     resultsRowUpdatedAt: {},
     conflictMessage: null,
   });
+  // 前の study の PDF を破棄してから読み込む（pdfjs のメモリ解放）
   try {
+    await previous?.disposePdf?.();
+  } catch {
+    // メモリ解放の失敗は新しい研究の表示に影響しないため、読み込みを続ける。
+  }
+  try {
+    try {
+      await checkVisibility();
+    } catch (error) {
+      if (isStale()) return;
+      patchVerify(store, { selectedStudyId: null, verification: null });
+      throw error;
+    }
     const bundle = await loadVerificationBundle(
       {
         spreadsheetId: project.spreadsheetId,
@@ -488,8 +500,14 @@ export async function openVerifyStudy(
       await checkVisibility();
     } catch (error) {
       await bundle.verification.disposePdf?.();
-      patchVerify(store, { selectedStudyId: null });
+      if (isStale()) return;
+      patchVerify(store, { selectedStudyId: null, verification: null });
       throw error;
+    }
+    if (isStale()) {
+      // 後から選んだ study を上書きせず、使わなくなった PDF を破棄する
+      await bundle.verification.disposePdf?.();
+      return;
     }
     patchVerify(store, {
       verifyLoading: false,
@@ -501,6 +519,7 @@ export async function openVerifyStudy(
       resultsRowUpdatedAt: bundle.resultsRowUpdatedAt,
     });
   } catch (err) {
+    if (isStale()) return;
     patchVerify(store, { verifyLoading: false, verifyError: toMessage(err) });
   }
 }

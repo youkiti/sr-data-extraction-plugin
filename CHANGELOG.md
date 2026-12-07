@@ -28,6 +28,10 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 - 表のデザインの計算許可スイッチ、検証画面の計算値・式・入力引用の表示、audit.csv の derivation 列と evidence_quotes.csv の derivation_formula / derivation_input 列を追加しました（2026-12-07、issue #592）。  
   Added the schema editor calculation switch, calculated values with formulas and input quotes in verification, the derivation column in audit.csv, and derivation_formula / derivation_input columns in evidence_quotes.csv (2026-12-07, issue #592).
+- パイロットの検証で研究を切り替えたとき、読み込み中の表示をすぐに出すようにしました。これまでは切り替えの直後に前の研究の画面が少しの間残り、その間の操作（リスト表示への切り替えなど）が新しい研究の画面で失われることがありました。読み込み中にさらに別の研究へ切り替えたときも、最後に選んだ研究だけを表示します（2026-12-07、PR #594）。  
+  When switching studies in pilot verification, the loading indicator now appears immediately. Previously the previous study's panel stayed on screen briefly after the switch, and actions taken during that time (such as switching to the list layout) could be lost on the new study's panel. If you switch to another study while one is loading, only the study selected last is shown (2026-12-07, PR #594).
+- 検証画面（#/verify）で研究を切り替えたときも、読み込み中の表示をすぐに出すようにしました。これまでは前の研究の画面が少しの間残り、その間の操作が新しい研究の画面で失われることがありました。また、読み込み中に別の研究を選び直すと選び直しが無視され、URL と表示がずれていましたが、最後に選んだ研究を表示するようにしました（2026-12-07、PR #595）。  
+  On the verification screen (#/verify), the loading indicator now also appears immediately when switching studies. Previously the previous study's panel stayed on screen briefly, and actions taken during that time could be lost on the new study's panel. Selecting another study while one was loading used to be ignored, leaving the URL and the display out of sync; the study selected last is now shown (2026-12-07, PR #595).
 
 ## v0.36.2（2026-11-24）
 
