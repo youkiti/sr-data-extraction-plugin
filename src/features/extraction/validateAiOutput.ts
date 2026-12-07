@@ -327,14 +327,16 @@ export function validateAiOutput(
       }
       entityKey = parsed.data.entity_key;
     }
-    const emptyDerivation = z.object({
+    const hasQuoteOrNotReported = parsed.data.quote !== null || parsed.data.not_reported;
+    const calculationAllowed = derivationAllowed(field);
+    const ignoreDerivation = (!calculationAllowed && hasQuoteOrNotReported) || z.object({
       formula: z.string().trim().length(0), inputs: z.array(z.unknown()).length(0),
     }).safeParse(parsed.data.derivation).success;
-    if (parsed.data.derivation != null && !emptyDerivation) {
+    if (parsed.data.derivation != null && !ignoreDerivation) {
       const reject = (reason: RejectReason): void => {
         rejected.push({ index, reason, detail: '計算記録が項目の設定または入力・式の規則と整合しません', raw: element });
       };
-      if (!derivationAllowed(field)) {
+      if (!calculationAllowed) {
         reject('derivation_not_allowed');
         return;
       }
@@ -354,7 +356,7 @@ export function validateAiOutput(
           || !expression.usedIds.includes(input.id))
         || expression.usedIds.some((id) => !record.data.inputs.some((input) => input.id === id))) {
         // 引用または未報告があれば、計算記録だけを外して通常の検証へ進む。
-        if (parsed.data.quote === null && !parsed.data.not_reported) {
+        if (!hasQuoteOrNotReported) {
           reject('invalid_derivation');
           return;
         }

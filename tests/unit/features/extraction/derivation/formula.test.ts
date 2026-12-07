@@ -57,6 +57,8 @@ describe('計算式', () => {
     [8.48528137423857, '8.49', 'match'], [8.48528137423857, '8.5', 'mismatch'],
     [0.30000000000000004, '0.3', 'match'], [0.3, '0', 'mismatch'],
     [24.5, '25', 'match'], [0, '0', 'match'],
+    [9.996, '10.0', 'match'], [9.996, '10', 'mismatch'], [9.996, '10.00', 'match'],
+    [0.9996, '1.00', 'match'], [99.96, '100', 'match'],
   ] as const)('計算結果 %s と表記 %s の丸めの粗さを比較する', (result, text, expected) => {
     expect(compareDerivedValue(result, text, 'float')).toBe(expected);
   });

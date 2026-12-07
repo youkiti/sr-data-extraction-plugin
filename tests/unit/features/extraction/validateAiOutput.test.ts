@@ -97,6 +97,24 @@ describe('計算値の検証', () => {
   });
 
   test.each([
+    ['f_design', false], ['f_total_n', true],
+  ] as const)('計算を許可しない項目でも引用・未報告があれば計算記録だけを外す: %s', (fieldId, disabled) => {
+    const fields = disabled ? FIELDS.map((f) => ({ ...f, allowDerivation: false })) : FIELDS;
+    for (const derivation of [derived().derivation, 'broken']) {
+      for (const notReported of [false, true]) {
+        const value = notReported ? null : fieldId === 'f_design' ? 'RCT' : '24';
+        const quote = notReported ? null : `Reported ${value}`;
+        const result = run([derived({ field_id: fieldId, value, quote, not_reported: notReported,
+          document_index: notReported ? null : 2, derivation })], fields);
+        expect(result.rejected).toEqual([]);
+        expect(result.items).toHaveLength(1);
+        expect(result.items[0]).toMatchObject({ fieldId, derivation: null, value, quote, notReported,
+          confidence: 'high', forcedLowReasons: [] });
+      }
+    }
+  });
+
+  test.each([
     { value: null }, { derivation: 'broken' },
     { derivation: { formula: 'v1', inputs: [] } },
     { derivation: { formula: 'v1', inputs: Array.from({ length: 21 }, (_, i) => input(`v${i + 1}`, '1')) } },

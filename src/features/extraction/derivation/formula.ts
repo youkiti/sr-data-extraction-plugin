@@ -186,8 +186,9 @@ export function compareDerivedValue(result: number, valueText: string, dataType:
     .filter((digits) => Math.abs(result - Math.round(result * 10 ** digits) / 10 ** digits)
       <= 1e-9 * Math.max(1, Math.abs(result))));
   let maxResolutionExponent = -naturalDecimals;
-  if (result !== 0) {
-    const exponent = Math.floor(Math.log10(Math.abs(result)));
+  const magnitude = Math.max(Math.abs(result), Math.abs(value.value));
+  if (magnitude !== 0) {
+    const exponent = Math.floor(Math.log10(magnitude));
     maxResolutionExponent = Math.max(
       Math.min(1 - naturalDecimals, exponent - 1), exponent - 2, -naturalDecimals,
     );
