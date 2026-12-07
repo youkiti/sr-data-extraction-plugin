@@ -432,9 +432,10 @@ export function validateAiOutput(
   }
   const removed = new Set<ValidatedAiItem>();
   for (const cell of cells.values()) {
+    const stated = cell.some((item) => item.derivation === null && !item.notReported && item.value !== null && item.quote !== null);
+    if (stated) cell.filter((item) => item.notReported).forEach((item) => removed.add(item));
     const derived = cell.find((item) => item.derivation !== null);
     if (derived === undefined) continue;
-    const stated = cell.some((item) => item.derivation === null && item.value !== null && item.quote !== null);
     cell.forEach((item) => {
       if (stated ? item.derivation !== null : item.derivation !== derived.derivation) removed.add(item);
     });

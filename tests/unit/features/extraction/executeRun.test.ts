@@ -648,7 +648,8 @@ describe('executeRun の入力検証', () => {
 describe('executeRun の正常系', () => {
   test('プロンプト構築 → 構造化出力要求 → Evidence 生成・追記まで貫通する', async () => {
     const { provider, calls } = providerOf([
-      chatResponse([DESIGN_ITEM, ARM_ITEM, NOT_REPORTED_ITEM], {
+      // 未報告の行は直接記載と別のセルに置く（同じセルなら直接記載が優先され捨てられる）
+      chatResponse([DESIGN_ITEM, ARM_ITEM, { ...NOT_REPORTED_ITEM, field_id: 'f_n', entity_key: 'arm:2' }], {
         tokensIn: 100,
         tokensOut: 50,
         cachedTokensIn: null,
@@ -737,8 +738,8 @@ describe('executeRun の正常系', () => {
         runId: 'run-1',
         studyId: 'd1',
         documentId: 'd1',
-        fieldId: 'f_design',
-        entityKey: '-',
+        fieldId: 'f_n',
+        entityKey: 'arm:2',
         value: null,
         notReported: true,
         quote: null,

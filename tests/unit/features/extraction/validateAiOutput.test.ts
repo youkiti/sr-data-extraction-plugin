@@ -219,6 +219,41 @@ describe('計算値の検証', () => {
     }
   });
 
+  test.each([false, true])('単一値のセルは応答順によらず引用付き直接記載を未報告より優先する（未報告が先: %s）', (notReportedFirst) => {
+    const stated = derived({ quote: 'Reported 24', document_index: 2, derivation: null });
+    const notReported = derived({ not_reported: true, value: null, derivation: null });
+    const result = run(notReportedFirst ? [notReported, stated] : [stated, notReported]);
+    expect(result.rejected).toEqual([]);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ value: '24', quote: 'Reported 24', notReported: false, derivation: null });
+  });
+
+  test('単一値のセルに未報告が二件だけなら両方残す', () => {
+    const result = run([derived({ not_reported: true, value: null, derivation: null }),
+      derived({ not_reported: true, value: null, derivation: null })]);
+    expect(result.rejected).toEqual([]);
+    expect(result.items).toHaveLength(2);
+    expect(result.items.every((item) => item.notReported && item.value === null && item.derivation === null)).toBe(true);
+  });
+
+  test('引用なしの値と未報告が混在するセルは両方残す', () => {
+    const result = run([derived({ derivation: null }),
+      derived({ not_reported: true, value: null, derivation: null })]);
+    expect(result.rejected).toEqual([]);
+    expect(result.items.map((item) => [item.value, item.quote, item.notReported])).toEqual([
+      ['24', null, false], [null, null, true],
+    ]);
+  });
+
+  test.each([false, true])('値と引用があっても未報告の要素は計算値より優先しない（未報告が先: %s）', (notReportedFirst) => {
+    const notReported = derived({ not_reported: true, value: '24', quote: 'Reported 24', document_index: 2, derivation: null });
+    const result = run(notReportedFirst ? [notReported, derived()] : [derived(), notReported]);
+    expect(result.rejected).toEqual([]);
+    expect(result.items).toHaveLength(2);
+    expect(result.items.every((item) => item.value === '24' && !item.notReported && item.derivation !== null
+      && item.derivation === result.items[0]!.derivation)).toBe(true);
+  });
+
   test('計算値が未報告・引用なしの値より優先し、複数計算は最初だけ残す', () => {
     const result = run([derived({ not_reported: true, value: null, derivation: null }),
       derived(), derived({ value: '999', derivation: null }), derived({ value: '999' })]);
@@ -700,6 +735,13 @@ describe('複数の引用', () => {
     expect(result.items.map((i) => [i.value, i.quoteTheme, i.quoteSeq]))
       .toEqual([['内容', null, 1], ['内容', null, 2]]);
     expect(validateAiOutput([item({ theme: '', value: ' ' })], [field], 1).items[0]?.value).toBeNull();
+  });
+  test('引用の無い値と未報告が混在するセルは未報告を除く', () => {
+    const result = validateAiOutput([
+      item({ not_reported: true, value: null, quote: null }), item({ quote: null }),
+    ], [field], 1);
+    expect(result.items.map((i) => [i.value, i.notReported, i.quoteSeq])).toEqual([['第一', false, 1]]);
+    expect(result.rejected).toEqual([]);
   });
   test('未報告だけなら先頭だけを残して通常行にする', () => {
     const result = validateAiOutput([item({ not_reported: true }), item({ not_reported: true })], [field], 1);
