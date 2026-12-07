@@ -12,6 +12,7 @@
 //   （呼び出しは extractionService.ts / relocateQuoteService.ts の責務）
 // - quote_theme / quote_seq / section は appendEvidenceRows が必要な幅までだけ追加する
 import type { AnchorStatus } from '../../domain/anchor';
+import { parseDerivationCell, serializeDerivation } from '../../domain/derivation';
 import type { Confidence, Evidence, EvidenceBbox } from '../../domain/evidence';
 import { SHEET_HEADERS } from '../../domain/sheetsSchema';
 import { withApiErrorLogging } from '../../lib/diagnostics/apiErrorLog';
@@ -56,6 +57,7 @@ export function evidenceToRow(evidence: Evidence): (string | number | boolean | 
     evidence.sourceLogId ?? null,
     evidence.sourceModel ?? null,
     evidence.sourcePromptVersion ?? null,
+    evidence.derivation == null ? null : serializeDerivation(evidence.derivation),
   ];
 }
 
@@ -75,7 +77,8 @@ export async function appendEvidenceRows(
     'evidence_append',
     { studyId: evidence[0]?.studyId ?? null, documentId: evidence[0]?.documentId ?? null },
     async () => {
-      const width = evidence.some((item) => item.sourceLogId != null || item.sourceModel != null || item.sourcePromptVersion != null) ? SHEET_HEADERS.Evidence.length
+      const width = evidence.some((item) => item.derivation != null) ? SHEET_HEADERS.Evidence.length
+        : evidence.some((item) => item.sourceLogId != null || item.sourceModel != null || item.sourcePromptVersion != null) ? 24
         : evidence.some((item) => item.section !== null) ? 21
         : evidence.some((item) => item.quoteSeq !== null) ? 20 : 18;
       if (width > 18) await ensureEvidenceQuoteColumns(spreadsheetId, deps, width);
@@ -316,6 +319,7 @@ export async function readEvidenceRows(
   validateExtendedHeaderColumns(header, 'Evidence のヘッダ');
   return values.slice(1).map((raw, i) => {
     const context = `Evidence ${i + 2} 行目`;
+    const derivation = parseDerivationCell(cellAt(raw, 24));
     const { bboxPage, bbox } = parseBboxCells(
       cellAt(raw, 12),
       cellAt(raw, 13),
@@ -325,6 +329,8 @@ export async function readEvidenceRows(
       context,
     );
     return {
+      derivation: derivation.kind === 'ok' ? derivation.derivation : null,
+      ...(derivation.kind === 'broken' ? { derivationBroken: true } : {}),
       evidenceId: cellAt(raw, 0),
       runId: cellAt(raw, 1),
       studyId: cellAt(raw, 2),

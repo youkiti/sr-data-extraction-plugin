@@ -1,6 +1,7 @@
 // Evidence タブに対応する型（requirements.md §3.2）。AI 根拠・追記型。
 // ハイライト表示（§5）と audit.csv の素材。ai annotator 行の値はここから転記される
 import type { AnchorStatus } from './anchor';
+import type { Derivation } from './derivation';
 
 /** プロンプトで自己申告させる確信度 */
 export type Confidence = 'high' | 'medium' | 'low';
@@ -24,6 +25,9 @@ export interface EvidenceBbox {
  * 16 タブ中このタブだけが document_id を持ち続ける（quote は特定 PDF の中にあるため。§3.2）
  */
 export interface Evidence {
+  derivation?: Derivation | null;
+  /** 非空だが解釈できない計算記録。直接記載値と区別する。 */
+  derivationBroken?: boolean;
   evidenceId: string;
   runId: string;
   studyId: string;

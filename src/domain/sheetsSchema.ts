@@ -235,6 +235,7 @@ export const SHEET_HEADERS: Record<SheetTabName, readonly string[]> = {
     'source_log_id',
     'source_model',
     'source_prompt_version',
+    'derivation',
   ],
   Decisions: [
     'decided_at',

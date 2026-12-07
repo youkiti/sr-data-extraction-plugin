@@ -58,6 +58,118 @@ function runOne(element: Record<string, unknown>, documentCount = 1) {
   );
 }
 
+describe('計算値の検証', () => {
+  const input = (id: string, value: string, extra: Record<string, unknown> = {}) => ({
+    id, label: `input ${id}`, value, quote: `Reported ${value}`, page: 2,
+    section: ' Results ', document_index: 1, ...extra,
+  });
+  const derived = (extra: Record<string, unknown> = {}) => ({
+    field_id: 'f_total_n', entity_key: '-', value: '24', not_reported: false,
+    quote: null, page: null, section: null, document_index: null, confidence: 'high',
+    derivation: { formula: 'round(v1/100*v2)', inputs: [input('v1', '23.5%'), input('v2', '102')] },
+    ...extra,
+  });
+  const run = (elements: unknown[], fields = FIELDS) => {
+    let count = 0;
+    return validateAiOutput(elements, fields, 2, () => `00000000-0000-4000-8000-${String(++count).padStart(12, '0')}`);
+  };
+
+  test('全入力へ展開し、セル内では同じ記録、別セルでは異なる UUID を使う', () => {
+    const result = run([derived(), derived({ field_id: 'f_arm_n', entity_key: 'arm:1' })]);
+    expect(result.rejected).toEqual([]);
+    expect(result.items).toHaveLength(4);
+    expect(result.items.slice(0, 2).map((item) => [item.quoteSeq, item.quote, item.page, item.section, item.documentIndex]))
+      .toEqual([[1, 'Reported 23.5%', 2, 'Results', 1], [2, 'Reported 102', 2, 'Results', 1]]);
+    const first = result.items[0]!;
+    expect(first).toMatchObject({ value: '24', notReported: false, quoteTheme: null, box: null, confidence: 'high', forcedLowReasons: [] });
+    expect(first.derivation).toEqual({ derivationId: '00000000-0000-4000-8000-000000000001',
+      formula: 'round(v1/100*v2)', inputs: [{ id: 'v1', label: 'input v1', value: '23.5%' }, { id: 'v2', label: 'input v2', value: '102' }] });
+    expect(result.items[1]!.derivation).toBe(first.derivation);
+    expect(result.items[2]!.derivation!.derivationId).not.toBe(first.derivation!.derivationId);
+  });
+
+  test.each([
+    { field_id: 'f_design' },
+    { field_id: 'f_total_n', disabled: true },
+  ])('計算を許可しない項目は破棄: %p', ({ disabled, ...extra }) => {
+    const fields = disabled ? FIELDS.map((f) => ({ ...f, allowDerivation: false })) : FIELDS;
+    expect(run([derived(extra)], fields).rejected[0]!.reason).toBe('derivation_not_allowed');
+  });
+
+  test.each([
+    { not_reported: true }, { value: null }, { derivation: 'broken' },
+    { derivation: { formula: 'v1', inputs: [] } },
+    { derivation: { formula: 'v1', inputs: Array.from({ length: 21 }, (_, i) => input(`v${i + 1}`, '1')) } },
+    ...['id', 'label', 'value', 'quote'].map((key) => ({ derivation: { formula: 'v1', inputs: [input('v1', '1', { [key]: undefined })] } })),
+    { derivation: { formula: 'v1', inputs: [input('v2', '1')] } },
+    { derivation: { formula: 'v1', inputs: [input('v1', '1', { document_index: 0 })] } },
+    { derivation: { formula: 'v1', inputs: [input('v1', '1', { document_index: 3 })] } },
+    { derivation: { formula: 'v1', inputs: [input('v1', '1', { document_index: undefined })] } },
+    { derivation: { formula: 'v1 +', inputs: [input('v1', '1')] } },
+    { derivation: { formula: 'v1', inputs: [input('v1', '1'), input('v2', '2')] } },
+    { derivation: { formula: 'v1+v2', inputs: [input('v1', '1')] } },
+    { derivation: { formula: 'v1', inputs: [input('v1', ' ', { quote: ' ' })] } },
+  ])('不正な計算記録は部分失敗: %p', (extra) => {
+    const result = run([derived(extra)]);
+    expect(result.items).toEqual([]);
+    expect(result.rejected[0]!.reason).toBe('invalid_derivation');
+  });
+
+  test.each([
+    ['v1', '23.6', '24'], ['v1', '24', 'abc'], ['v1/0', '24', '24'], ['v1', '<24', '24'],
+  ])('評価不能・不一致を低信頼で残す: %s %s %s', (formula, value, output) => {
+    const result = run([derived({ value: output, derivation: { formula, inputs: [input('v1', value)] } })]);
+    expect(result.rejected).toEqual([]);
+    expect(result.items[0]).toMatchObject({ confidence: 'low', forcedLowReasons: expect.arrayContaining(['derivation_mismatch']) });
+    expect(result.items[0]!.forcedLowReasons).not.toContain('missing_quote');
+    expect(result.items[0]!.forcedLowReasons).not.toContain('number_not_in_quote');
+  });
+
+  test.each([
+    ['−5', '5', true], ['5', '−5', true], ['−5', '−5', false], ['+5', '+5', false], ['1,234·5', '1,234·5', false],
+    // 範囲・式の中のハイフンは符号として読まない
+    ['10', 'range 5-10', false], ['10', '(5)-10', false], ['−10', 'change of −10 (SD 3)', false],
+  ])(
+    '引用中の符号も比較する: %s / %s', (value, quote, mismatch) => {
+      const result = run([derived({ value: value === '1,234·5' ? '1234.5' : value,
+        field_id: 'f_mean_change', entity_key: 'outcome:x',
+        derivation: { formula: 'v1', inputs: [input('v1', value, { quote, page: 'bad', section: undefined })] } })]);
+      expect(result.items[0]!.forcedLowReasons.includes('input_not_in_quote')).toBe(mismatch);
+      expect(result.items[0]).toMatchObject({ page: null, section: null });
+    },
+  );
+
+  test('直接記載値と引用があると計算値を除き、直接記載側の挙動を保持する', () => {
+    const stated = derived({ value: '25', quote: 'Reported 25', document_index: 2, derivation: null });
+    for (const elements of [[derived(), stated], [stated, derived()]]) {
+      const result = run(elements);
+      expect(result.rejected).toEqual([]);
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0]).toMatchObject({ value: '25', derivation: null, documentIndex: 2 });
+    }
+  });
+
+  test('計算値が未報告・引用なしの値より優先し、複数計算は最初だけ残す', () => {
+    const result = run([derived({ not_reported: true, value: null, derivation: null }),
+      derived(), derived({ value: '999', derivation: null }), derived({ value: '999' })]);
+    expect(result.rejected).toEqual([]);
+    expect(result.items).toHaveLength(2);
+    expect(result.items.every((item) => item.value === '24' && item.derivation === result.items[0]!.derivation)).toBe(true);
+  });
+
+  test('max_quotes と併存しても入力を切り詰めず、引用の空白を保存する', () => {
+    const result = run([derived({ confidence: undefined, derivation: { formula: 'v1', inputs: [input('v1', '24', { quote: '  24  ', section: null })] } })],
+      FIELDS.map((field) => ({ ...field, maxQuotes: 1 })));
+    expect(result.items[0]).toMatchObject({ value: '24', quote: '  24  ', quoteTheme: null, quoteSeq: 1, confidence: null });
+  });
+
+  test('数字のない入力引用は低信頼にし、既定の UUID 生成も利用できる', () => {
+    const result = validateAiOutput([derived({ derivation: { formula: 'v1', inputs: [input('v1', '24', { quote: 'no number' })] } })], FIELDS, 1);
+    expect(result.items[0]!.forcedLowReasons).toEqual(['input_not_in_quote']);
+    expect(result.items[0]!.derivation!.derivationId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});
+
 describe('validateAiOutput', () => {
   describe('応答全体の形式', () => {
     it.each([null, {}, 'text', 42])('配列でない応答 %p は AiOutputFormatError', (raw) => {
@@ -82,6 +194,7 @@ describe('validateAiOutput', () => {
 
     it('矛盾のない要素は自己申告 confidence を保持する（field_name 補助キーは無視）', () => {
       expect(result.items[0]).toEqual({
+        derivation: null,
         quoteTheme: null,
         quoteSeq: null,
         section: null,

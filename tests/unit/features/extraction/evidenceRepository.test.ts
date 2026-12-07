@@ -16,6 +16,7 @@ const BBOX_ONLY_HEADER = SHEET_HEADERS.Evidence.slice(0, 17);
 
 function makeEvidence(overrides: Partial<Evidence> = {}): Evidence {
   return {
+    derivation: null,
     quoteTheme: null,
     quoteSeq: null,
     section: null,
@@ -80,6 +81,7 @@ describe('evidenceToRow', () => {
       null,
       null,
       null,
+      null,
     ]);
   });
 
@@ -103,6 +105,7 @@ describe('evidenceToRow', () => {
       null,
       null,
       'ev-original',
+      null,
       null,
       null,
       null,
@@ -133,6 +136,7 @@ describe('evidenceToRow', () => {
       '-',
       null,
       true,
+      null,
       null,
       null,
       null,
@@ -185,11 +189,31 @@ describe('evidenceToRow', () => {
       null,
       null,
       null,
+      null,
     ]);
   });
 });
 
 describe('appendEvidenceRows', () => {
+  test('計算記録があるときだけ末尾ヘッダを拡張し、JSON と破損状態を読み戻す', async () => {
+    const derivation = { derivationId: '00000000-0000-4000-8000-000000000001',
+      formula: 'v1', inputs: [{ id: 'v1', label: 'n', value: '120' }] };
+    const d = deps();
+    d.fetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ valueRanges: [{ values: [SHEET_HEADERS.Evidence.slice(0, 24)] }] }) });
+    const item = makeEvidence({ derivation, quoteSeq: 1 });
+    await appendEvidenceRows('sid', [item], d);
+    const put = d.fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
+    expect(JSON.parse(put?.[1].body as string).values[0]).toEqual(SHEET_HEADERS.Evidence);
+    expect(evidenceToRow(item)[24]).toBe(JSON.stringify(derivation));
+    const row = evidenceToRow(item).map((value) => String(value ?? ''));
+    const bad = [...row];
+    bad[24] = '{broken';
+    d.fetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ values: [SHEET_HEADERS.Evidence, row, bad] }) });
+    const rows = await readEvidenceRows('sid', d);
+    expect(rows[0]).toEqual(item);
+    expect(rows[1]).toMatchObject({ derivation: null, derivationBroken: true });
+  });
+
   test('Evidence タブへ 1 回の :append でまとめて追記する', async () => {
     const d = deps();
     await appendEvidenceRows('sid', [makeEvidence(), makeEvidence({ evidenceId: 'ev-2' })], d);
@@ -555,7 +579,7 @@ describe('複数引用の Evidence 列', () => {
     const d = quoteDeps([[SHEET_HEADERS.Evidence.slice(0, 21)]]);
     await appendEvidenceRows('sid', [item], d);
     const put = d.fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
-    expect(JSON.parse(put?.[1].body as string).values[0]).toEqual(SHEET_HEADERS.Evidence);
+    expect(JSON.parse(put?.[1].body as string).values[0]).toEqual(SHEET_HEADERS.Evidence.slice(0, 24));
     const row = evidenceToRow(item).map((v) => String(v ?? ''));
     d.fetch.mockResolvedValue({ ok: true, status: 200,
       json: async () => ({ values: [SHEET_HEADERS.Evidence, row] }),

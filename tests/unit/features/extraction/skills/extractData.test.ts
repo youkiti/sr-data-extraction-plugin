@@ -14,6 +14,8 @@ import {
   parseExtractDataResponse,
   EXTRACT_DATA_ARM_COMPLETENESS_RULE,
   EXTRACT_DATA_OUTCOME_SOURCE_RULE,
+  EXTRACT_DATA_DERIVED_VALUES_RULE,
+  hasDerivableField,
   EXTRACT_DATA_PROMPT_VERSION,
   EXTRACT_DATA_RESPONSE_SCHEMA,
   EXTRACT_DATA_SKILL_NAME,
@@ -57,6 +59,20 @@ const ARM_FIELD = makeField({
   fieldName: 'sample_size_arm',
   entityLevel: 'arm',
   dataType: 'integer',
+});
+
+test('計算規則と応答キーは許可した数値項目があるバッチだけに出す', () => {
+  const documents: ExtractDataDocument[] = [{ role: 'article', filename: 'a.pdf', mode: 'text', pages: [{ page: 1, text: 'n=24' }] }];
+  const allowed = buildExtractDataUserPrompt({ fields: [ARM_FIELD], documents });
+  expect(hasDerivableField([ARM_FIELD])).toBe(true);
+  expect(allowed).toContain('  derivation: allowed');
+  expect(allowed).toContain(EXTRACT_DATA_DERIVED_VALUES_RULE);
+  expect(allowed).toContain('"derivation": {');
+  const disabled = buildExtractDataUserPrompt({ fields: [{ ...ARM_FIELD, allowDerivation: false }, STUDY_FIELD], documents });
+  expect(disabled).not.toContain('derivation: allowed');
+  expect(disabled).not.toContain('## Derived values');
+  expect(disabled).not.toContain('"derivation":');
+  expect(extractDataResponseSchema()).toBe(EXTRACT_DATA_RESPONSE_SCHEMA);
 });
 
 const OUTCOME_FIELD = makeField({
@@ -218,7 +234,7 @@ describe('extract-data skill 定数', () => {
   it('skill 名とプロンプト版数を公開する（LLMApiLog 記録用）', () => {
     expect(EXTRACT_DATA_SKILL_NAME).toBe('extract-data');
     // 一覧がある場合だけアウトカムの id と抽出のヒントを載せる。
-    expect(EXTRACT_DATA_PROMPT_VERSION).toBe(17);
+    expect(EXTRACT_DATA_PROMPT_VERSION).toBe(18);
   });
 
   it('システムプロンプトに verbatim quote の規約（300 文字上限）と document_index の規約を含む', () => {
