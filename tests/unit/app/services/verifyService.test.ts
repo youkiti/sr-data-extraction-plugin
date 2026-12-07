@@ -22,6 +22,7 @@ import {
   syncVerifyTargetProgress,
 } from '../../../../src/app/services/verifyService';
 import { relocateQuote } from '../../../../src/app/services/relocateQuoteService';
+import * as verificationService from '../../../../src/app/services/verificationService';
 import {
   resultsCellKeyOf,
   type QueuedDecisionWrite,
@@ -1125,15 +1126,153 @@ describe('openVerifyStudy', () => {
     expect(readAllDecisionsMock).not.toHaveBeenCalled();
   });
 
-  test('プロジェクト未選択・一覧未読込・読込中はスキップする', async () => {
+  test('プロジェクト未選択・一覧未読込・同じ研究の読込中はスキップする', async () => {
     await openVerifyStudy(makeStore({ withProject: false }), makeDeps(), 'study-doc-1');
     await openVerifyStudy(makeStore({}), makeDeps(), 'study-doc-1');
     await openVerifyStudy(
-      makeStore({ verify: { targets: [makeTarget()], verifyLoading: true } }),
+      makeStore({ verify: { targets: [makeTarget()], verifyLoading: true, selectedStudyId: 'study-doc-1' } }),
       makeDeps(),
       'study-doc-1',
     );
     expect(readAllDecisionsMock).not.toHaveBeenCalled();
+  });
+
+  function makeSwitchingStore(): Store {
+    return makeStore({
+      documents: [makeDocument(), makeDocument({ documentId: 'doc-2' })],
+      verify: {
+        targets: [makeTarget(), makeTarget({
+          study: makeStudy({ studyId: 'study-doc-2' }),
+          documents: [makeDocument({ documentId: 'doc-2' })],
+        })],
+      },
+    });
+  }
+
+  async function startHeldLoad(store: Store): Promise<{
+    first: Promise<void>;
+    release: (rows: Decision[]) => void;
+    fail: (error: Error) => void;
+  }> {
+    const started = deferred();
+    let release!: (rows: Decision[]) => void;
+    let fail!: (error: Error) => void;
+    readAllDecisionsMock.mockImplementationOnce(() => {
+      started.resolve();
+      return new Promise<Decision[]>((resolve, reject) => {
+        release = resolve;
+        fail = reject;
+      });
+    });
+    const first = openVerifyStudy(store, makeDeps(), 'study-doc-1');
+    await started.promise;
+    return { first, release, fail };
+  }
+
+  test('研究の切替直後、最初の await 前に読み込み中にして前のパネルを外す', async () => {
+    const store = makeSwitchingStore();
+    const deps = makeDeps();
+    await openVerifyStudy(store, deps, 'study-doc-1');
+    const gate = deferred();
+    const disposePdf = jest.fn(() => gate.promise);
+    store.getState().verify.verification!.disposePdf = disposePdf;
+    const next = openVerifyStudy(store, deps, 'study-doc-2');
+    expect(store.getState().verify).toMatchObject({
+      verifyLoading: true,
+      verifyError: null,
+      selectedStudyId: 'study-doc-2',
+      verification: null,
+      studyValues: null,
+      studyRowUpdatedAt: null,
+      resultsRowUpdatedAt: {},
+      conflictMessage: null,
+    });
+    expect(disposePdf).toHaveBeenCalledTimes(1);
+    gate.resolve();
+    await next;
+  });
+
+  test.each([true, false])('先の読み込みが後から成功しても上書きせず PDF を破棄する（破棄関数あり: %s）', async (hasDispose) => {
+    const store = makeSwitchingStore();
+    const disposePdf = jest.fn().mockResolvedValue(undefined);
+    const loadBundle = verificationService.loadVerificationBundle;
+    const spy = jest.spyOn(verificationService, 'loadVerificationBundle')
+      .mockImplementationOnce(async (...args) => {
+        const bundle = await loadBundle(...args);
+        bundle.verification.disposePdf = hasDispose ? disposePdf : undefined;
+        return bundle;
+      });
+    try {
+      const held = await startHeldLoad(store);
+      await openVerifyStudy(store, makeDeps(), 'study-doc-2');
+      const latest = store.getState().verify.verification;
+      held.release([]);
+      await held.first;
+      expect(store.getState().verify.selectedStudyId).toBe('study-doc-2');
+      expect(store.getState().verify.verification).toBe(latest);
+      expect(store.getState().verify.verifyLoading).toBe(false);
+      expect(disposePdf).toHaveBeenCalledTimes(hasDispose ? 1 : 0);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('先の読み込みが後から失敗してもエラーを出さず新しい結果を保つ', async () => {
+    const store = makeSwitchingStore();
+    const held = await startHeldLoad(store);
+    await openVerifyStudy(store, makeDeps(), 'study-doc-2');
+    const latest = store.getState().verify.verification;
+    held.fail(new Error('古い読み込みの失敗'));
+    await held.first;
+    expect(store.getState().verify.selectedStudyId).toBe('study-doc-2');
+    expect(store.getState().verify.verification).toBe(latest);
+    expect(store.getState().verify.verifyError).toBeNull();
+    expect(store.getState().verify.verifyLoading).toBe(false);
+  });
+
+  test('同じ研究の読み込み中は二重に読み込まない', async () => {
+    const store = makeSwitchingStore();
+    const held = await startHeldLoad(store);
+    await openVerifyStudy(store, makeDeps(), 'study-doc-1');
+    expect(readAllDecisionsMock).toHaveBeenCalledTimes(1);
+    expect(store.getState().verify.verifyLoading).toBe(true);
+    held.release([]);
+    await held.first;
+    expect(store.getState().verify.verification?.documents[0]?.document.documentId).toBe('doc-1');
+  });
+
+  test.each(['読込前', '束の組立後'])('古い読み込みの可視性確認が失敗しても新しい結果を保つ: %s', async (phase) => {
+    const store = makeSwitchingStore();
+    store.setState({ role: { ...store.getState().role, role: 'reviewer_independent' } });
+    const started = deferred();
+    let failVisibility!: (error: Error) => void;
+    let first: Promise<void>;
+    let release: () => void;
+    if (phase === '読込前') {
+      getCurrentUserEmailMock.mockImplementationOnce(() => {
+        started.resolve();
+        return new Promise<string>((_resolve, reject) => { failVisibility = reject; });
+      });
+      first = openVerifyStudy(store, makeDeps(), 'study-doc-1');
+      await started.promise;
+      release = () => failVisibility(new Error('担当確認の失敗'));
+    } else {
+      const held = await startHeldLoad(store);
+      first = held.first;
+      release = () => {
+        getCurrentUserEmailMock.mockRejectedValueOnce(new Error('担当確認の失敗'));
+        held.release([]);
+      };
+    }
+    await openVerifyStudy(store, makeDeps(), 'study-doc-2');
+    const latest = store.getState().verify.verification;
+    expect(latest).not.toBeNull();
+    release();
+    await first;
+    expect(store.getState().verify.selectedStudyId).toBe('study-doc-2');
+    expect(store.getState().verify.verification).toBe(latest);
+    expect(store.getState().verify.verifyLoading).toBe(false);
+    expect(store.getState().verify.verifyError).toBeNull();
   });
 
   test('study 切替時は前の PDF を破棄する', async () => {
