@@ -1150,6 +1150,9 @@ export async function bootstrapApp(
         `#/verify?study=${encodeURIComponent(desired)}${entityQuery}`,
       );
     }
+    // 担当セットの確認中に URL の研究が変わったら、後から来た同期に表示を任せる。
+    const current = studyQueryOf(win.location.hash);
+    if (current !== null && current !== desired) return;
     // 読み込み中の再入は openVerifyStudy 側の verifyLoading ガードが弾く
     const alreadyShown =
       desired === verify.selectedStudyId &&
