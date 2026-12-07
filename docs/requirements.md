@@ -1,4 +1,6 @@
-# sr-data-extraction-plugin 要件定義書（v0.55）
+# sr-data-extraction-plugin 要件定義書（v0.56）
+
+- **更新**: 2026-12-07（v0.56: 本文の数値からの計算値を、項目別の許可・式と全入力の引用・再計算検証・監査出力付きで扱う仕様を追加。extract-data プロンプト版数 18・連続アウトカムの SD 抽出指示を変更する設計。issue #592。実装前の仕様）
 
 - **更新**: 2026-11-25（v0.55: 単価表に claude-haiku-5-5 を段付きで足した〔入力 0.10 / 出力 0.50 / キャッシュ読み出し 0.01 USD per 1M、総入力が 10 万トークンを超える依頼は全体を 0.50 / 2.50 / 0.05 で計算〕。画像入力対応表にも追加した）
 
@@ -262,12 +264,15 @@ SR では 1 つの試験（trial）が複数の報告文書を持ちうる（本
 | multi_select | bool | | 2026-10 追加（issue #307）。**複数選択**（当てはまる選択肢をすべて選ぶ）。`data_type = enum` かつ `allowed_values` を持つ項目だけが TRUE にできる。空 = 従来どおり単一選択。`data_type` を増やさず列で表すのは、未知の `data_type` を `text` として読む旧版のビルドで項目の型が変わるのを避けるため。この列と次の 2 列は、複数選択の項目を含む版を確定するときにヘッダ末尾へ追加する（`max_quotes` と同じ方式。`max_quotes` だけを使う版では 16 列止まり）。列が無い・空のシートは全項目 OFF として読む。AI ドラフトは提案しない。再ドラフトの差分承認では、field_name が一致し提案が enum のとき現行項目の設定を引き継ぐ（次の 2 列は提案側の許容値に残っている選択肢だけ）。**旧版の拡張で版を確定し直すと、この 3 列の設定は引き継がれない**（`max_quotes` と同じ既知の制約） |
 | exclusive_values | string | | 2026-10 追加（issue #307）。**ほかの選択肢と同時に選べない選択肢**（`\|` 区切り。例: `NA\|unclear`）。`allowed_values` の部分集合で、`multi_select` が TRUE のときだけ指定できる |
 | free_text_values | string | | 2026-10 追加（issue #307）。**自由記述を付けられる選択肢**（`\|` 区切り。例: `Other`）。`allowed_values` の部分集合で、`multi_select` が TRUE のときだけ指定できる。`exclusive_values` と同じ選択肢は指定できない |
+| allow_derivation | bool | | 2026-12 追加（issue #592。**末尾列**）。本文の報告数値からの計算を許可する。`SchemaField.allowDerivation` に対応し、integer / float のみ有効。空・列なしは true、`FALSE` / `false` は false。保存時は先行する追加列と同じ方式でヘッダ末尾へ拡張する |
 
 > **field_name の予約名**: `StudyData` の固定列名（`STUDY_DATA_FIXED_HEADERS`）は全 entity_level で使えない。`outcome_result` の行に限り、ma.csv のキー列名 `study_id`, `study_label`, `outcome_id`, `outcome_label`, `timepoint`, `timepoint_value`, `timepoint_unit`, `arm_id`, `arm_label`, `rob_tool`, `rob_overall_judgement`, `schema_version` も使えない。`study` の行に限り、tab1.csv のキー列名 `study_id`, `study_label`, `registration_id`, `n_documents`, `schema_version` も使えない（issue #553。`study_id` と `schema_version` は StudyData 固定列でもある）。arm / rob_domain の追加制約は無く、study の `timepoint` は引き続き使える。AI ドラフトは `<name>_reported`（さらに重なれば `_reported_2`, `_reported_3`…）に自動改名する。手入力では改名を求める。ma.csv・tab1.csv のキー列名に限り、現行の確定版に同じ field_id・同じ名前・同じ entity_level で既にある項目はそのまま保存できる（issue #553。StudyData は項目名で列を持ち、改名すると検証済みの値が新しい列へ移らないため。出力は R セットの値列名の規則で `<name>_field` にする）。再ドラフトでは、現行版に同じ名前・同じ entity_level の項目がある提案は改名せず、改名の候補は現行版の項目名も避ける。表のデザインの JSON / CSV の読み込みはキー列名でファイルを拒否せず、エディタで同じ判定をする。StudyData 固定列名は既存の項目でも使えない。両方の予約名に当たる場合は StudyData 固定列のエラーを優先する。
 
 > **複数選択の値の保存形式（issue #307）**: 1 セル 1 文字列のまま、選んだ選択肢を **`allowed_values` の並び順**に `|` でつなぐ（例: `Students|Records themselves`）。自由記述付きは `選択肢: 説明`（例: `Other: Standardized patients`。説明の中の `|` は `/` に、改行は空白に置き換える）。許容値に無い要素は既知の要素の後ろに文字列の昇順で残す（保存は許容値でブロックしない。§4.2）。並び順を固定するので、同じ集合は必ず同じ文字列になり、S12 の一致判定と κ は従来の文字列一致のまま働く（選択肢の集合全体が 1 カテゴリ。部分一致は数えない）。読み書きは `src/domain/multiSelect.ts` に集約する。検証（S5）: `NR` は「未報告」操作で付けるため複数選択の項目の許容値に入れられない／許容値は「自由記述付きの選択肢 + `: `」で始められない（保存形式を一意に読み戻すため）
 
 > **AI 再ドラフト時の field_id 継承（issue #197・2026-07-24）**: プロトコル改訂後に draft-schema skill を再実行して現行版と突き合わせる際（§4.3 参照）、**field_name の一致で既存 field_id を継承する**規約とする。突き合わせは trim 済みの field_name で行い、AI 提案（`field_id` を持たない）と現行項目が同名なら承認時にその項目の `field_id` を引き継ぎ、版をまたいだ改名追跡（`field_id` 一致 = 同一項目）を再ドラフト後も保つ。新規提案（現行に同名が無い）は通常の新規行と同じく確定時に UUID を採番する
+
+> **計算の許可の保持（issue #592）**: `SchemaField.allowDerivation: boolean` は新規項目・AI ドラフト・プリセット・デモで `true` とする。明示した `false` は、新しい版の保存（S6 からアウトカムを追加する際の保存を含む）・確定版から編集へ戻す操作・旧版への復帰・AI 再ドラフトの差分承認（redraftDiff）・シート間移送で保持する。JSON / CSV の読み込みで列が無い場合、一致する現行項目はその値を保持し、新規項目だけ `true` とする。既存行・旧ヘッダ・旧 JSON / CSV の単独読み出しで値が無い場合は `true`、`FALSE` / `false` は `false` と読む。スキーマ CSV 書き出し・シート間移送・再ドラフト差分・項目設定を列挙する相談用ドキュメント（consultDoc）・R セットのデータ辞書にも `max_quotes` と同様に設定を含める。S5 では integer / float の項目だけ「本文の数値から計算してよい」（英語: May be calculated from reported numbers）を表示し、既定 ON とする。他の型では設定を無視し、操作部も出さない。
 
 #### `SchemaOutcomes`（v0.46 新設・20 タブ目・追記型。issue #539）
 
@@ -394,7 +399,7 @@ wide シートはセル単位のメタデータ（quote / anchor_status / 判定
 
 #### `Evidence`（AI 根拠・追記型）
 
-AI 抽出の根拠情報。ハイライト表示（§5）と audit.csv の素材。1 行 = 1 run × 1 study × 1 field × 1 entity_key（+ quote の出所 document）。**例外: `max_quotes` を持つ項目（issue #275）と、全体照合失敗後に分割した断片（issue #294・§5）は 1 セル = 同じ run の複数行**で、`quote_seq`（1, 2, …）で区別する。読み手は「セルの代表行を後勝ちで選び、代表行と同じ run の `quote_seq` 付きの行を `quote_seq` ごとに後勝ちで束ねる」。`quote_seq` を持つ行は「AI で再特定」（relocate-quote skill）の対象外とする（アンカリングに失敗した引用も一覧に残し、「本文内を検索」で手動確認する）。束ねた行は `quote_seq` 昇順に並べ、先頭をセルの代表として値・confidence の表示に使う。`ai` annotator 行（StudyData / ResultsData）の値はここから転記される。**16 タブ中このタブだけが document_id を持ち続ける**（quote は特定の PDF の中に存在するため。§3.2「study と document の分離」）。
+AI 抽出の根拠情報。ハイライト表示（§5）と audit.csv の素材。1 行 = 1 run × 1 study × 1 field × 1 entity_key（+ quote の出所 document）。**例外: `max_quotes` を持つ項目（issue #275）と、全体照合失敗後に分割した断片（issue #294・§5）、計算値（issue #592）は 1 セル = 同じ run の複数行**で、`quote_seq`（1, 2, …）で区別する。計算値は入力数値ごとに 1 行、`quote_seq` = 入力の位置とし、下記の `derivationId` による完全性確認も行う。読み手は「セルの代表行を後勝ちで選び、代表行と同じ run の `quote_seq` 付きの行を `quote_seq` ごとに後勝ちで束ねる」。`quote_seq` を持つ行は「AI で再特定」（relocate-quote skill）の対象外とする（アンカリングに失敗した引用も一覧に残し、「本文内を検索」で手動確認する）。束ねた行は `quote_seq` 昇順に並べ、先頭をセルの代表として値・confidence の表示に使う。`ai` annotator 行（StudyData / ResultsData）の値はここから転記される。**16 タブ中このタブだけが document_id を持ち続ける**（quote は特定の PDF の中に存在するため。§3.2「study と document の分離」）。
 
 | 列 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
@@ -418,6 +423,9 @@ AI 抽出の根拠情報。ハイライト表示（§5）と audit.csv の素材
 | source_log_id | string | | 2026-11 追加（issue #384。**末尾列**）。relocate-quote で再特定した行を作った LLMApiLog の `log_id`。通常の抽出の行は空（モデルとプロンプト版は `ExtractionRuns` にある）。古いヘッダ・行は空として読む |
 | source_model | string | | 同上の行を作ったモデル（応答が返したモデル版。無ければ要求したモデル）。通常の抽出の行は空 |
 | source_prompt_version | int | | 同上の行を作ったプロンプトの版数（`RELOCATE_QUOTE_PROMPT_VERSION`）。通常の抽出の行は空 |
+| derivation | string(json) | | 2026-12 追加（issue #592。**末尾列**、`source_prompt_version` の後）。計算値の `Derivation`（下記）。値を持つ行を初めて書くときに `source_*` 列と同じ方式でヘッダを拡張する。空は null。非空で形式不正なら破損状態として保持し、通常の記載値へ読み替えない |
+
+**計算値の保存（issue #592）**: `Derivation = { derivationId: string, formula: string, inputs: { id: string, label: string, value: string }[] }`。`derivationId` は run 内の計算セルごとに 1 個発行する UUID。`Evidence.derivation` は省略可または null とし、計算セルの全入力行に同じ完全な記録を持たせる。行 k は `inputs[k-1]` の引用と `quote_seq = k` を持ち、入力の識別は `quote_seq` 単独でなく `derivationId` + 入力 id で行う。同じ run・同じ `derivationId` の全 N 入力が揃う場合だけ完全な束（evidenceBundles）とし、欠落は破損扱いにする。形式不正な非空 JSON も区別可能な破損状態（例: `derivationBroken: true`）で保持する。UI は「計算の記録を読めません」と表示し accept 時に警告する。`quote_seq` があるため断片照合（issue #294）は適用せず、relocate-quote の対象外も維持する。スキャン文書由来の入力にはアンカリングも bbox も付けず、ページを開く。relocate-quote・デモ seed・論文への質問パネル・QuoteSets の表示用合成など、他の Evidence 生成経路は `derivation` を設定せず undefined / null を保つ。
 
 分割した断片を採用するときは全体の引用の行を書かず、断片ごとに新しい `evidence_id` を付ける。`bbox` / `bbox_page` / `relocated_from` / `quote_theme` は空。照合の状態は断片ごとの実際の結果（`exact` / `normalized` / `fuzzy`）をそのまま持ち、分割を表す新しい `anchor_status` は足さない。再特定の記録方式と同じく、マッチ品質を失わず既存のハイライト描画・失敗率集計を使うためである。
 
@@ -683,7 +691,7 @@ SR のデータ抽出は「研究 → 群（arm）→ アウトカム × 時点�
 
 > **設計判断（案）**: 二値 / 連続アウトカムのメタ解析入力（2×2 表、mean/SD）を outcome_result 項目のテンプレートとしてプリセット提供する。RevMan 形式の直接出力は P2。
 >
-> **連続アウトカムの散布度代替報告（issue #43・2026-07-11）**: SD が未報告で SE や信頼区間しか載っていない論文、および median + IQR / range で報告する論文（skewed data で頻出）に対応するため、連続テンプレートは mean / SD / n に加えて `outcome_se` / `outcome_ci_lower` / `outcome_ci_upper` / `outcome_ci_level` / `outcome_median` / `outcome_q1` / `outcome_q3` / `outcome_min` / `outcome_max`（いずれも float・required=false）を持つ。報告された統計量を**そのまま**構造化して抽出し（verbatim quote 原則を維持）、SD への換算はツール内では行わず解析段階に委ねる（SE / CI は Cochrane Handbook §6.5.2: SD = SE×√n、SD = √n×(upper−lower)/3.92 等。median 系は Wan 2014 / Luo 2018 / Shi 2020 法の入力素材となる）。`outcome_sd` の抽出指示は「SD そのものが報告されたときだけ抽出・SE / CI / IQR / range からの計算禁止」、`outcome_mean` は「median のみ報告時は `outcome_median` へ」とし、群間差の CI を群別 CI と取り違えないよう抽出指示で明示する。IQR は四分位値（Q1 / Q3）として報告された場合のみ抽出し、幅（IQR = 2.3 等）のみの報告は not_reported とする。
+> **連続アウトカムの散布度代替報告（issue #43・2026-07-11、issue #592・2026-12-07 改訂仕様）**: SD が未報告で SE や信頼区間しか載っていない論文、および median + IQR / range で報告する論文（skewed data で頻出）に対応するため、連続テンプレートは mean / SD / n に加えて `outcome_se` / `outcome_ci_lower` / `outcome_ci_upper` / `outcome_ci_level` / `outcome_median` / `outcome_q1` / `outcome_q3` / `outcome_min` / `outcome_max`（いずれも float・required=false）を持つ。報告された統計量は**そのまま**構造化して抽出する。SD は直接記載を優先し、項目が計算を許可する場合だけ、その群自身の平均の SE または CI と群の n から、全入力の verbatim quote と式を残す計算値として求めてよい（§4.3。Cochrane Handbook §6.5.2.2: SD = SE×√n、平均の 95% CI から SD = √n×(upper−lower)/3.92。後者は n < 60 なら計算しない）。median / IQR / range からの mean / SD 推定（Wan 2014 / Luo 2018 / Shi 2020）は計算値に含めず、引き続き解析段階に委ねる。連続プリセット（outcomeTemplates.ts）の `outcome_sd` の抽出指示を「SD は報告どおり、未報告ならその群自身の平均の SE / CI から追跡可能な計算値として求めてよい。IQR / range / median や群間差の CI は使わない」へ変更する。`outcome_se` はスイッチ ON のままでよいが、抽出指示を「報告値のみ、SE を計算しない」とする（個別指示が一般の計算許可より優先）。`outcome_mean` は「median のみ報告時は `outcome_median` へ」とし、群間差の CI を群別 CI と取り違えないよう抽出指示で明示する。IQR は四分位値（Q1 / Q3）として報告された場合のみ抽出し、幅（IQR = 2.3 等）のみの報告は not_reported とする。
 >
 > **報告単位の捕捉（issue #76・2026-07-13）**: R セット（#60）の設計要望「`reported_unit` の出力」に応えるため、連続テンプレートへ `outcome_unit_reported`（text・required=false）を追加する。論文が測定値をどの単位で報告したか（例: mmHg, mg/dL, points）を原文表記のまま構造化して取るだけの項目で、単位換算そのものは行わない（換算は R + AI 後工程に委ねる本節冒頭の設計判断を踏襲）。`SchemaField.unit`（スキーマ設計者がフィールド定義時に書く期待単位のメモ。`data_dictionary.csv` の `unit` 列）とは別物であり、両者を混同しないことを data dictionary 側の説明（design-r-export.md §4.4）に明記する。二値プリセット（イベント数・例数）は無次元のため対象外。extract-data skill のプロンプト本文・版数は変更しない（項目追加は `extraction_instruction` 内で完結する既存パターンを踏襲）。
 >
@@ -733,6 +741,10 @@ S6 は上部に合格基準カードを持つ（owner の入力・確認・追�
 
 ### 4.2 検証画面（S8）の要件
 
+- **計算値の検証（issue #592・実装前の仕様）**: S8 と S6 の埋め込み検証パネルの一覧・フォーカス両モードで、AI 値の横に「計算値」（Calculated）バッジを出す。式・入力値を代入した式・再計算結果を表示する（例: `式: round(v1/100*v2) = round(23.5/100*102) = 24`）。不一致・評価不能・いずれかの入力 quote のアンカリング失敗・記録の破損は警告し、一致状態と見分けられる表示にする。破損時は「計算の記録を読めません」。入力ごとに `v1 label: value` を見出しとした verbatim quote と「ハイライトへ」を表示し、スキャン文書ではハイライトなしで該当文書のページを開く。計算セルには QuoteSets の追加・削除・並べ替え・リセットを出さない（以下の一般の引用編集規則の例外）。警告があるセルの accept は既存の照合失敗時の警告パターンで確認を求める。スキャン文書の照合なしに対する既存の accept 警告も維持する。判定は他のセルと同じ accept / edit / reject / not_reported、明示操作が必須で、人の欄を事前入力しない。human_independent には計算バッジ・式・AI の入力引用・計算警告を出さない。S12 の表示変更は対象外だが、判定行が evidence id を参照するため audit.csv から来歴を復元できる。
+
+- **計算値の統計（issue #592）**: パイロットのマトリクスと AI 対人の比較では、計算セルはいずれか 1 入力でも `anchor_status = failed` なら引用照合失敗と数える（通常の複数引用で全件失敗時のみ失敗とする規則の例外）。画像文書の入力の `anchor_status = null` は従来どおり失敗に数えない。S9 の anchor 失敗率は引用単位を維持し、各入力を 1 quote として数える。計算セルは未報告に数えない。
+
 - **検証の単位は study**: 画面上部のセレクタ・URL クエリ（`?study=`）・進捗チップはすべて study 単位
 - **2 ペイン構成**: 左 = PDF.js ビューア（ページ送り、ズーム、テキスト検索）、右 = 抽出フォーム（section ごとにグループ化、entity タブで arm / outcome を切替）
 - **複数文書ビューア（v0.10）**: 左ペイン上部に study 内の文書切替タブ（`document_role` バッジ + filename）。手動切替に加え、項目フォーカス / ハイライトジャンプ時は**対応 Evidence の出所文書（`Evidence.document_id`）へ自動で切り替えて**からハイライトへスクロールする。登録と論文の記載を突き合わせる selective reporting の確認が文書タブの往復でできることを狙う
@@ -757,6 +769,19 @@ S6 は上部に合格基準カードを持つ（owner の入力・確認・追�
 - **独立入力モード（v0.11・`annotator_type = human_independent`）**: `reviewer_independent` ロール向けに AI 出力を一切見せない入力モードをパネルに追加する。quote・ハイライト・「他 n 箇所に一致」・AI 値のプレフィル・anchor failed バナーは描画せず、PDF ビューア（ページ送り / ズーム / テキスト検索）とフィールドラベル + `extraction_instruction`（スキーマ由来のため表示可）のみを残す。操作は `入力`（値を直接入力 → `edit`）/ `not_reported` / `undo` の 3 種（`accept` / `reject` は AI 値が無いため出さない）。群構成・outcome_result インスタンスも AI ドラフトを見せず自分で確定する。対象一覧は `Evidence` 非依存（`Studies` × 最新確定スキーマ）とし、AI 抽出の実施状況自体も盲検対象として見せない（詳細は [docs/design-independent-dual-review.md](design-independent-dual-review.md) §5）
 
 ### 4.3 AI 抽出（extract-data skill）の要件
+
+**計算値の決定経緯（issue #592・2026-12-07、実装前の仕様）**: オーナー決定は、任意の算術計算（四則演算・平方根・丸め）の許可、項目別スイッチの既定 ON、median / IQR / range からの mean / SD 推定を対象外として解析段階へ残すこと、および保守方針の例外としての承認。integer / float のみを対象にすること、プロンプト版数を 17 → 18 とすること、式は数値の転記でなく入力 id を参照すること、計算セルに QuoteSets の編集を提供しないことは **実装時の設計判断**（オーナー決定ではない）とする。ベンチマークは後続作業とする。
+
+- **計算値（issue #592・プロンプト版数 18）**: どの文書にも値そのものが無い場合に限り、`integer` / `float` かつ `allowDerivation = true` の項目を計算してよい。直接記載された値を常に優先し、項目固有の抽出指示に計算禁止があればそれを優先する。推測・憶測は禁止し、必要な入力が未報告なら `not_reported` とする。
+  - **プロンプト**: バッチ共通の system prompt は「推論・推測をしない。計算は `derivation: allowed` の項目について項目群とともに渡す Derived values 規則に従う場合のみ」とし、未報告規則を維持する。system prompt にバッチ固有の条件を入れず prefix キャッシュを保つ。該当項目の field block にだけ `  derivation: allowed` を加え、該当項目が 1 つ以上あるバッチだけ suffix に `## Derived values` を加える。`document_index` の null は未報告のほか計算値にも許可する（出所は `derivation.inputs`）。
+  - **入力の適合性**: 同じ study・arm・outcome・timepoint・解析対象集団の報告数値だけを使い、結果が一意に決まる場合だけ計算する。丸められた割合だけがあり同じ解析対象集団の分母が無い場合など、曖昧な計算はしない。仮定・典型値・他の研究の値は使わない。例: 同じ群の割合と解析 n から `round(v1/100*v2)` でイベント数、重複しない群の n の和で総 n、その群自身の平均の SE と n から `v1*sqrt(v2)` で SD。その群自身の平均の 95% CI と n からは `sqrt(v1)*(v3-v2)/3.92` で SD を計算できるが、Cochrane Handbook §6.5.2.2 の小標本での t 値の注意に従い n < 60 では計算しない。median / IQR / range から mean / SD を推定せず、群間差の CI から群別 SD を計算しない。
+  - **応答形式**: 計算要素は `value` に計算結果、`quote` / `page` / `section` / `document_index` に null、`derivation` に `{ formula, inputs }` を返す。各入力は `{ id, label, value, quote, page, section, document_index }` とし、`value` は原文どおりの数値文字列、`quote` は通常と同じ verbatim・300 文字以内、出所文書は 1 始まり連番。id は配列順に `v1`, `v2`, …、式は入力 id を参照し全入力を使う。非計算要素は `derivation: null`。出力形式の説明と response JSON schema に `derivation`（object または null）を加えるのは対象項目を含むバッチのみとし、`requestBox` による `box_2d` の条件追加とは独立にする。入れ子のオブジェクトの全プロパティを `required` に列挙し `additionalProperties: false` として OpenAI strict に対応する。GeminiProvider.toGeminiSchema / AnthropicProvider.toAnthropicSchema でも変換可能とし、requestBox × derivation の 4 通りを両方でテストする。
+  - **部分失敗にする検証**: 非 null の derivation を厳密に検証する。数値型以外または許可 OFF は `derivation_not_allowed`。`not_reported = true`・value が null・入力 0 件または 20 件超・入力の id / label / value / quote の欠落・id が配列順の `v1..vN` でない・入力の document_index が `1..documentCount` 外・式の構文不正・未使用の入力 id は `invalid_derivation` として要素を破棄し `partial_failure` にする。
+  - **保持して low にする検証**: 再計算と AI 値の不一致、ゼロ除算等の評価不能、AI 値が数値でない場合は `derivation_mismatch`、入力の符号込みの数値がその入力の quote に無い場合は `input_not_in_quote` で `confidence = low` を強制する。数値照合ヘルパーを符号比較に対応させるが、既存の `number_not_in_quote` の挙動は変えない。計算要素には既存の `missing_quote` / `number_not_in_quote` を適用しない。
+  - **セル内の解決**: 同じ応答の `field_id × entity_key` で、値と quote のある非計算要素があれば計算要素を捨てる。それが無ければ有効な計算要素を未報告要素・quote 無しの値より優先し、後二者を捨てる。計算要素が複数あれば先頭だけ残す。これらの整理は `partial_failure` にしない。有効な計算要素を入力ごとに検証済み item へ展開し、`quoteSeq = 1..N`、quote / page / section / documentIndex は各入力のもの、`quoteTheme = null`、value は全行で AI 値、derivation は全行で完全な記録とする。
+  - **純粋な式評価器**: `eval` / `Function` を使わず、再帰下降法と単項マイナスに対応する。式は最大 500 文字。トークンは小数（桁区切り・指数表記なし）、`v1..v20`、数値定数、`+ - * / ( )`、Unicode の `×`（U+00D7）/ `÷`（U+00F7）/ `−`（U+2212）、`sqrt(x)`、`round(x)` / `round(x, d)`（d は 0..10 の整数）。round は半端がちょうど半分ならゼロから遠ざかる方向に丸め、負の半整数もテストする。構文不正・未知の識別子・非数値入力・ゼロ除算・負数の平方根・非有限値・絶対値 > 1e15 はエラー。解析結果は `{ result, usedIds, unusedIds, constants }` またはエラーとする。
+  - **数値の読み方と比較**: 入力 value と AI 値は validateAiOutput と同じ NFKC・中点小数・桁区切りカンマ除去で正規化し、U+2212 を含む先頭の符号を保持した単一数値だけを認める。末尾 % は許すが 100 で割らない（式で `/100` を書く）。`<0.01`・範囲・`95% CI 1.2-3.4` はエラー。integer は結果が整数から 1e-9 以内かつ AI 値に等しいこと（必要なら式で round を使う）。float は AI 値の表記小数桁数 d（末尾の 0 を含む）に対し `|result - value| <= 0.5 × 10^-d + 1e-9`。比較結果は `match` / `mismatch` / `not_numeric` とする。
+  - **見積もりと対象外**: Derived values 節はエクスポートする定数とし、planRun は同じ条件でその長さを入力見積もりに加える。計算可能な要素ごとに最大 3 入力・各 300 文字の quote を仮定した出力見積もりを加え、バッチ分割と費用概算の過少計上を防ぐ。experiments/ のベンチマーク用プロンプト・schema builder の追従、S12 の表示変更、既存の JSON モード fallback の object 包み応答対応は後続作業。ベンチマークの既存ビルド・テストの通過は維持する。
 
 初回の draft-schema は `{ fields: [...], outcomes: [...] }` を返し、項目とともにアウトカムの一覧の案もエディタに入れる（プロンプト版数 5）。
 一覧の単位と空配列にする条件は §3.3 に従い、主な時点は `|` 区切りの参考値として時点を固定しない。
@@ -837,6 +862,9 @@ Methods 文案（英日 × 単一 / 二重）には現行の基準・確定日�
 | consensus_source / adopted_ai_accept | `Decisions` | 2026-11 追加（issue #385。**末尾列**）。裁定の出所と採った値の AI accept 由来。記録なしは空、プレースホルダ行は `.` |
 | evidence_source_log_id / evidence_source_model / evidence_source_prompt_version | `Evidence` | 2026-11 追加（issue #384。**末尾列**）。添付した代表 Evidence の `source_log_id` / `source_model` / `source_prompt_version`（再特定で作った行だけ値がある）。添付 Evidence が無ければ `.` |
 | app_version / run_app_version | `Decisions.app_version` / `ExtractionRuns.extension_version` | CSV の末尾に追加。判定を追記した版と、添付 Evidence の抽出を実行した版。旧行は空欄、対応レコードなしは `.` |
+| derivation | `Evidence` | 2026-12 追加（issue #592。**末尾列**）。判定時の `seen_evidence_ids` があればその根拠、無ければ従来の代表 Evidence を選ぶ。計算セルなら同じ run の `derivationId` の全行から `{ formula, inputs: [{ id, label, value, quote, document_id, page, evidence_id, anchor_status }] }` を再構成した JSON。再構成できなければ文字列 `broken`。計算セル以外は空文字。1 行 = 1 判定イベントの粒度は変えない |
+
+**計算値の引用一覧出力（issue #592）**: `evidence_quotes.csv` の上記列の末尾に `derivation_formula` と `derivation_input`（`v1 label: value`）を加える。計算セルは入力ごとの引用を 1 行として出し、計算値以外の 2 列は空とする。`study_wide.csv` と `results_long.csv` は変更しない。
 
 **結合規則**:
 
