@@ -2573,6 +2573,22 @@ section.documents__tiab {
   margin-top: 12px;
 }
 
+.verify__badge--calculated {
+  border: 1px solid currentcolor;
+  padding: 2px 6px;
+}
+
+.verify__derivation {
+  padding: 4px 10px;
+  border-left: 3px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+
+.verify__derivation--warning {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
 .verify__quote-unanchored {
   color: var(--color-danger);
   margin-right: 8px;

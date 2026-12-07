@@ -4,6 +4,7 @@ import type { AnnotatorType } from '../../domain/annotation';
 import type { Evidence } from '../../domain/evidence';
 import type { CellQuote, QuoteSetRow, ResolvedCellQuotes } from '../../domain/quoteSet';
 import type { EvidenceBundle } from './evidenceBundles';
+import { isCalculatedCell } from './derivedCell';
 
 /** セルの最新スナップショットを構成する行と保存情報。 */
 export interface QuoteSnapshot {
@@ -66,7 +67,7 @@ export function resolveCellQuotes(
   snapshot: QuoteSnapshot | null,
   evidenceById: ReadonlyMap<string, Evidence>,
 ): ResolvedCellQuotes {
-  if (snapshot === null || snapshot.kind === 'reset') {
+  if (snapshot === null || snapshot.kind === 'reset' || (bundle !== null && isCalculatedCell(bundle))) {
     return { quotes: aiCellQuotes(bundle), edited: false, newerAiAvailable: false,
       baseRunId: bundle?.evidence.runId ?? null };
   }

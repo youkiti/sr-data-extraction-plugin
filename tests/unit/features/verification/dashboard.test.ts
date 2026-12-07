@@ -8,6 +8,18 @@ import type { SchemaField } from '../../../../src/domain/schemaField';
 
 const ME = 'me@example.com';
 
+test('計算値は入力引用ごとに照合を数え、画像入力を除外し、未報告に数えない', () => {
+  const derivation = { derivationId: 'calc', formula: 'v1+v2+v3',
+    inputs: ['10', '20', '30'].map((value, index) => ({ id: `v${index + 1}`, label: '人数', value })) };
+  const result = buildDashboard([makeInput({ evidence: [
+    makeEvidence({ derivation, quoteSeq: 1, value: '60', anchorStatus: 'exact' }),
+    makeEvidence({ derivation, quoteSeq: 2, value: '60', anchorStatus: 'failed' }),
+    makeEvidence({ derivation, quoteSeq: 3, value: '60', anchorStatus: null }),
+  ] })], new Map());
+  expect(result.totals.anchor).toEqual({ numerator: 1, denominator: 2 });
+  expect(result.totals.notReported).toEqual({ numerator: 0, denominator: 1 });
+});
+
 test('断片のセルは anchor で断片数、not_reported でセル数として数える', () => {
   const input = makeInput({ evidence: [
     makeEvidence({ quoteSeq: 1, quote: 'Age, M (SD)', value: '46.53' }),

@@ -52,10 +52,13 @@ import {
 } from '../../features/verification/cellState';
 import { collectConsistencyWarnings } from '../../features/verification/consistencyChecks';
 import { bundleEvidence, quoteKeyOf, cellKeyFromQuoteKey } from '../../features/verification/evidenceBundles';
+import { derivedCellView, isCalculatedCell } from '../../features/verification/derivedCell';
 import { seenEvidenceOf } from '../../features/verification/seenEvidence';
 import { collectRobAlgorithmInfo } from '../../features/verification/robAlgorithm';
 import {
   UNANCHORED_ACCEPT_NOTE_MARKER,
+  DERIVATION_WARNING_ACCEPT_NOTE_MARKER,
+  calculatedAcceptReason,
   unanchoredReasonOf,
   type AnchorCheckQuote,
   type UnanchoredReason,
@@ -1591,6 +1594,14 @@ export function createVerificationPanel(
         occurrence: highlight.occurrences[index] as HighlightOccurrence,
       };
     });
+    // 画像入力は矩形を持たないページ移動先だけを登録する。
+    for (const evidence of visibleEvidence) {
+      if (evidence.documentId === activeDocumentId && evidence.derivation != null
+        && evidence.anchorStatus === null && evidence.page !== null) {
+        highlights.push({ id: quoteKeyOf(evidence), label: fieldLabelById.get(evidence.fieldId) ?? evidence.fieldId,
+          kind: 'unverified', occurrence: { page: evidence.page, rects: [] } });
+      }
+    }
     if (citationHighlight !== null && citationHighlight.documentId === activeDocumentId) {
       const extra = buildAskPaperHighlight(
         citationHighlight,
@@ -1756,6 +1767,10 @@ export function createVerificationPanel(
       return;
     }
     const cell = currentTabModel().cells.find((item) => item.cellKey === focusedCellKey);
+    if (panelMode !== 'independent' && cell?.evidence != null && isCalculatedCell({ evidence: cell.evidence, quotes: cell.quotes })) {
+      quoteAddHost.replaceChildren();
+      return;
+    }
     if (quoteAddCellKey !== focusedCellKey || quoteAddHost.childElementCount === 0) {
       quoteAddCellKey = focusedCellKey;
       quoteAddTheme = '';
@@ -1791,6 +1806,8 @@ export function createVerificationPanel(
 
   /** 保存中はセル単位で操作を止め、失敗したスナップショットだけを取り消す。 */
   async function saveQuotes(cellKey: string, quotes: readonly CellQuote[] | null): Promise<void> {
+    const cell = findCell(cellKey);
+    if (panelMode !== 'independent' && cell.evidence !== null && isCalculatedCell({ evidence: cell.evidence, quotes: cell.quotes })) return;
     if (quoteSaving.has(cellKey)) return;
     const resolved = quoteEdit.get(cellKey);
     const [fieldId, entityKey] = JSON.parse(cellKey) as [string, string];
@@ -1847,7 +1864,8 @@ export function createVerificationPanel(
       }
       // 引用が本文で確かめられていないセルは、1 回目の accept では確定せず注意を出す（issue #381）。
       // 警告を経た accept は Decisions.note に印を付けて監査証跡で識別できるようにする
-      const reason = unanchoredReasonOf(displayedQuotesOf(cell));
+      const derived = derivedCellView({ evidence: cell.evidence, quotes: cell.quotes }, cell.field.dataType);
+      const reason = derived.kind === 'none' ? unanchoredReasonOf(displayedQuotesOf(cell)) : calculatedAcceptReason(derived);
       if (reason !== null && unanchoredWarning?.cellKey !== cellKey) {
         unanchoredWarning = { cellKey, reason };
         focusedCellKey = cellKey;
@@ -1858,7 +1876,8 @@ export function createVerificationPanel(
         cell,
         'accept',
         cell.evidence.notReported ? NOT_REPORTED_TOKEN : cell.evidence.value,
-        reason === null ? null : UNANCHORED_ACCEPT_NOTE_MARKER,
+        reason === null ? null : reason === 'derivation'
+          ? DERIVATION_WARNING_ACCEPT_NOTE_MARKER : UNANCHORED_ACCEPT_NOTE_MARKER,
       );
     },
     onStartEdit(cellKey, action) {

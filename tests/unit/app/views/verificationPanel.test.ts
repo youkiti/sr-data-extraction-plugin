@@ -27,6 +27,129 @@ import * as highlightsModule from '../../../../src/features/verification/highlig
 import { quoteKeyOf } from '../../../../src/features/verification/evidenceBundles';
 import type { SchemaOutcome } from '../../../../src/domain/schemaOutcome';
 
+describe('計算セルの確認と入力引用', () => {
+  function calculatedRows(kind = 'match'): Evidence[] {
+    const derivation = { derivationId: 'calc', formula: kind === 'error' ? 'v1/0+v2' : 'v1+v2',
+      inputs: [{ id: 'v1', label: 'A', value: '10' }, { id: 'v2', label: 'B', value: '2' }] };
+    return derivation.inputs.map((_, index) => makeEvidence({
+      evidenceId: `derived-${index}`, value: kind === 'mismatch' ? '13' : '12',
+      derivation, quoteSeq: index + 1, derivationBroken: kind === 'broken',
+      anchorStatus: index === 1 && kind === 'failed' ? 'failed' : kind === 'image' ? null : 'exact',
+      quote: kind === 'image' ? 'scan quote' : '12 participants in total',
+    }));
+  }
+
+  test.each(['list', 'focus'] as const)('%s: すべての計算警告で二度目の承認と監査マーカーが必要', async (layoutMode) => {
+    for (const kind of ['mismatch', 'error', 'failed', 'broken', 'incomplete', 'image', 'match']) {
+      const rows = calculatedRows(kind);
+      const { panel, onDecision } = await createPanel({
+        fields: [makeField()], evidence: kind === 'incomplete' ? rows.slice(0, 1) : rows,
+      }, { layoutMode, onQuoteSetSave: jest.fn() });
+      const accept = () => panel.root.querySelector<HTMLButtonElement>('.verify__action--accept')!.click();
+      expect(panel.root.querySelector('.verify__badge--calculated')?.textContent).toBe('計算値');
+      expect(panel.root.querySelector('.verify__quote-remove, .verify__quote-reset, .verify__quote-theme-input')).toBeNull();
+      accept();
+      if (kind !== 'match') {
+        expect(onDecision).not.toHaveBeenCalled();
+        expect(panel.root.querySelector('.verify__unanchored-warning')?.textContent)
+          .toContain(kind === 'image' ? '照合できていません' : '計算値に警告');
+        accept();
+      }
+      expect(onDecision).toHaveBeenCalledTimes(1);
+      expect(onDecision.mock.calls[0]![0].note).toBe(kind === 'match' ? null
+        : kind === 'image' ? '[unanchored-accept]' : '[derivation-warning-accept]');
+      panel.dispose();
+    }
+  });
+
+  test('人が引用を空にしていても AI の計算入力の警告と監査証跡を使う', async () => {
+    const rows = calculatedRows('failed');
+    const { panel, onDecision } = await createPanel({ fields: [makeField()], evidence: rows,
+      quoteSetRows: [{ ...editedQuotes(rows)[0]!, kind: 'empty' }] }, { onQuoteSetSave: jest.fn() });
+    panel.root.querySelector<HTMLButtonElement>('.verify__action--accept')!.click();
+    expect(onDecision).not.toHaveBeenCalled();
+    expect(panel.root.querySelectorAll('.verify__quotes-item')).toHaveLength(2);
+    panel.root.querySelector<HTMLButtonElement>('.verify__action--accept')!.click();
+    expect(onDecision.mock.calls[0]![0]).toMatchObject({ note: '[derivation-warning-accept]',
+      seenEvidenceIds: rows.map((row) => row.evidenceId) });
+    panel.dispose();
+  });
+
+  test('計算セルを PDF 選択文字列の追加先にしない', async () => {
+    const { panel } = await createPanel({ fields: [makeField()], evidence: calculatedRows() }, { onQuoteSetSave: jest.fn() });
+    const layer = panel.root.querySelector('.pdf-viewer__text-layer')!;
+    const span = document.createElement('span');
+    span.textContent = '12 participants in total';
+    layer.replaceChildren(span);
+    const range = document.createRange();
+    range.selectNodeContents(span);
+    const selection = document.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    span.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    expect(panel.root.querySelector('.verify__quote-add')).toBeNull();
+    panel.dispose();
+  });
+
+  test('画像入力は矩形を追加せず引用のページへ移動する', async () => {
+    const rows = calculatedRows('image').map((row) => ({ ...row, page: 2 }));
+    const { panel } = await createPanel({ fields: [makeField()], evidence: [...rows,
+      makeEvidence({ fieldId: 'unlisted', derivation: rows[0]!.derivation, quoteSeq: 1, anchorStatus: null, page: 2 }),
+    ],
+      document: makeDocumentRecord({ textStatus: 'no_text_layer' }), textPages: [] });
+    panel.root.querySelector<HTMLButtonElement>('.verify__quote-jump')!.click();
+    expect(panel.root.querySelector('.pdf-viewer__page-indicator')?.textContent).toContain('2 / 2');
+    expect(panel.root.querySelectorAll('.pdf-viewer__hl')).toHaveLength(0);
+    panel.dispose();
+  });
+
+  test('計算値を承認して別タブへ移ってもフォーカス表示を維持する', async () => {
+    const { panel } = await createPanel({
+      fields: [makeField(), makeField({ fieldId: 'f-arm-n', entityLevel: 'arm' })],
+      evidence: [...calculatedRows(), makeEvidence({ fieldId: 'f-arm-n', entityKey: 'arm:1' })],
+    }, { layoutMode: 'focus' });
+    panel.root.querySelector<HTMLButtonElement>('.verify__action--accept')!.click();
+    panel.root.querySelectorAll<HTMLButtonElement>('.verify__tab')[1]!.click();
+    expect(panel.root.querySelector('#verify-focus-detail')).not.toBeNull();
+    panel.dispose();
+  });
+
+  test('独立入力モードには計算表示と AI 入力を出さない', async () => {
+    const { panel } = await createPanel({ annotatorType: 'human_independent', fields: [makeField()], evidence: calculatedRows('failed') });
+    expect(panel.root.querySelector('.verify__badge--calculated, .verify__derivation, .verify__quotes')).toBeNull();
+    panel.dispose();
+  });
+
+  test('独立入力の人の引用は、裏の AI 計算記録に影響されず表示・削除できる', async () => {
+    const rows = calculatedRows('failed');
+    const onQuoteSetSave = jest.fn().mockResolvedValue(undefined);
+    const humanQuotes = aiCellQuotes({ evidence: rows[0]!, quotes: rows }).map((quote) => ({
+      ...quote, source: 'human' as const, evidenceId: null, quote: 'human quote',
+    }));
+    const { panel } = await createPanel({ annotatorType: 'human_independent', fields: [makeField()], evidence: rows,
+      quoteSetRows: editedQuotes(rows, { annotatorType: 'human_independent', quotes: humanQuotes }),
+    }, { onQuoteSetSave });
+    expect(panel.root.querySelector('.verify__badge--calculated, .verify__derivation')).toBeNull();
+    expect(panel.root.querySelector('.verify__quote-text')?.textContent).toBe('human quote');
+    panel.root.querySelector<HTMLButtonElement>('.verify__quote-remove')!.click();
+    await flush();
+    expect(onQuoteSetSave).toHaveBeenCalledTimes(1);
+    panel.dispose();
+  });
+
+  test('計算セルへの古い引用編集ハンドラも保存を行わない', async () => {
+    const spy = jest.spyOn(verificationFormModule, 'renderVerificationForm');
+    const onQuoteSetSave = jest.fn();
+    const { panel } = await createPanel({ fields: [makeField()], evidence: calculatedRows() }, { onQuoteSetSave });
+    const handlers = spy.mock.calls.at(-1)![1];
+    handlers.onQuoteReset!(KEY_TOTAL);
+    await flush();
+    expect(onQuoteSetSave).not.toHaveBeenCalled();
+    panel.dispose();
+    spy.mockRestore();
+  });
+});
+
 test('別名の根拠から検証した判定も一覧の entity_key で書く', async () => {
   const { panel, onDecision } = await createPanel({
     fields: [makeField({ entityLevel: 'outcome_result' })],

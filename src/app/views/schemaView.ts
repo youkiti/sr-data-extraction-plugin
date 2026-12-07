@@ -568,6 +568,14 @@ function renderEditorRow(
   const instructionChildren: HTMLElement[] = [
     el('div', { className: 'schema__instruction-box' }, [instruction]),
   ];
+  if (row.dataType === 'integer' || row.dataType === 'float') {
+    const checkbox = el('input', {
+      className: 'schema__allow-derivation', attributes: { type: 'checkbox' },
+    });
+    checkbox.checked = row.allowDerivation !== false;
+    checkbox.addEventListener('change', () => edit({ allowDerivation: checkbox.checked }));
+    instructionChildren.push(el('label', {}, [checkbox, t('schema.allowDerivation')]));
+  }
   if (row.fieldId !== null && row.fieldId === state.schema.pilotFieldId) {
     const misses = renderSchemaPilotMisses(state, row.fieldId);
     if (misses !== null) instructionChildren.push(misses);
