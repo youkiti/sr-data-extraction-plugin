@@ -95,6 +95,8 @@ spark-apikeys run --keys GEMINI_API_KEY,ANTHROPIC_API_KEY -- npm run run
 
 ## プロンプト版数の比較
 
+版数 17 の run は版数 17 のコードで変換する。使用するブランチは `spark/bench-592-v17-harness`（`06a78a01` に、この `convert.ts` の統計ブロックだけを追加し、`quotes.byRct` と `derivations` を出力するもの）。`npm run convert` は現在のプロンプトからリクエストハッシュを再構築し、別のプロンプト版数の run を拒否するため、現行ブランチで旧 run を再変換しない。各側の records の `promptVersion`（17 / 18）と、両側を通じた絶対 records パスの重複を検査する。3 回未満もスモーク確認用に受け付け、警告を出す。`derivations.values` は計算候補を持つ ICO フィールド数、`records` は導出 ID ごとのレコード数で、再計算一致・全入力照合の分母は後者。直接記載候補を除き、ID 欠落は項目ごとに別レコードとする。旧版 stats の欠落キーは 0 と扱う。
+
 `docs/evaluation-plan.md` §14 に従い、各版の records を 3 回分ずつ渡し、同じ RCT 抽出内で版数 18 − 17 の完全一致と引用照合の差・95% 区間を計算する。`--v17` と `--v18` は繰り返し指定できる。上流 checkout、既存の draws、各 records と同じ場所の `<model>.stats.json` が必要。古い stats に `quotes.byRct` がない場合は保存済み run を再変換する。JSON に反復ごとの値・標本 SD・計算値・費用・時間と引用照合の後退判定を保存する。
 
 ```bash

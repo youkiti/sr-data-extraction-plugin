@@ -35,11 +35,18 @@ def validate_inputs(sides, gold, draws):
     expected_ids = {ico["id"] for ico in baseline["icos"]}
     pmcids = scoring.validate_pmcids(list({ico["pmcid"] for ico in baseline["icos"]}))
     scoring.validate_draws(draws, pmcids)
-    for side in sides:
+    seen = set()
+    for expected_version, side in zip((17, 18), sides):
+        if len(side) < 3:
+            print(f"警告: 版数 {expected_version} の入力は {len(side)} 回です（推奨 3 回以上）", file=sys.stderr)
         versions = {entry["document"].get("promptVersion") for entry in side}
-        if len(versions) != 1 or any(type(version) is not int for version in versions):
-            raise ValueError("同じ側のプロンプト版数が混在または欠落しています")
+        if versions != {expected_version} or any(type(version) is not int for version in versions):
+            raise ValueError("プロンプト版数が混在・欠落または指定側と不一致です")
         for entry in side:
+            resolved = Path(entry["file"]).resolve()
+            if resolved in seen:
+                raise ValueError(f"records ファイルが重複しています: {resolved}")
+            seen.add(resolved)
             doc = entry["document"]
             if doc["condition"] != baseline["condition"] or doc["model"] != baseline["model"]:
                 raise ValueError("条件またはモデルが一致しません")
@@ -68,15 +75,16 @@ def anchor_rate(side, pmcids):
 
 
 def anchor_verdict(difference):
-    passed = difference["point"] is not None and difference["point"] >= -0.02
-    return {"anchor": passed, "reference": difference["lower"] is not None and difference["lower"] >= -0.02,
+    passed = difference["point"] is not None and difference["point"] >= -0.02 - 1e-9
+    return {"anchor": passed, "reference": difference["lower"] is not None and difference["lower"] >= -0.02 - 1e-9,
             "regression": "no" if passed else "yes"}
 
 
 def derivation_stats(stats):
-    counts = stats.get("derivations", {"cells": 0, "recomputeMatch": 0, "allInputsAnchored": 0})
-    return {**counts, "recomputeMatchShare": ratio(counts["recomputeMatch"], counts["cells"]),
-            "allInputsAnchoredShare": ratio(counts["allInputsAnchored"], counts["cells"])}
+    saved = stats.get("derivations", {})
+    counts = {key: saved.get(key, 0) for key in ("values", "records", "recomputeMatch", "allInputsAnchored")}
+    return {**counts, "recomputeMatchShare": ratio(counts["recomputeMatch"], counts["records"]),
+            "allInputsAnchoredShare": ratio(counts["allInputsAnchored"], counts["records"])}
 
 
 def compare(sides, gold, draws, calculator_class, utils):
@@ -169,7 +177,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     scoring.assert_yun_checkout(args.yun_root.resolve())
     calculator, utils = scoring.upstream(args.yun_root.resolve())
-    sides = [[{"file": str(file), "document": scoring.load_json(file),
+    sides = [[{"file": str(file.resolve()), "document": scoring.load_json(file),
                "stats": scoring.load_json(file.with_suffix(".stats.json"))} for file in files]
              for files in (args.v17, args.v18)]
     result = compare(sides, scoring.load_json(args.yun_root / "evaluation/data/annotated_rct_dataset.json"),

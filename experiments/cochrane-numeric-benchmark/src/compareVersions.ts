@@ -7,7 +7,7 @@ import { mulberry32, quantile } from './bootstrap';
 import { benchRoot, BOOTSTRAP } from './config';
 import type { LedgerEntry } from './ledger';
 import type { RunRecord, ScoringItem } from './runner';
-import { candidatesFor, metrics, sensitivity, type ScoredValue } from './score';
+import { answerState, candidatesFor, metrics, sensitivity, type ScoredValue } from './score';
 
 const keys = ['primary', 'micro', 'wrongValueRate', 'answerRateNotInDocuments', 'derivableMatch', 'anchorSuccessRate'] as const;
 const costKeys = ['reportCostPerStudy', 'listCostPerStudy', 'elapsedMsPerRequestMedian', 'elapsedMsPerRequestMean', 'failedRuns'] as const;
@@ -36,17 +36,26 @@ export function assertSameValues(inputs: InputRun[]) {
 export function calculatedValues(rows: ScoredValue[]) {
   const byLabel = Object.fromEntries(['reported', 'derivable', 'not_in_documents', 'different_value'].map((label) => [label,
     Object.fromEntries(['run_missing', 'run_failed', 'not_returned', 'not_reported', 'multiple_values', 'match', 'wrong_value'].map((state) => [state, 0]))]));
+  type Candidate = ScoringItem & Partial<Pick<ValidatedAiItem, 'derivation' | 'forcedLowReasons'>>;
+  const records = new Map<string | Candidate, Set<Candidate>>();
   let cells = 0, recomputeMatch = 0, allInputsAnchored = 0;
   for (const row of rows) {
     const candidates = row.answer.candidates as (ScoringItem & Partial<Pick<ValidatedAiItem, 'derivation' | 'forcedLowReasons'>>)[];
     if (!candidates.some((item) => item.derivation != null)) continue;
     cells++;
-    if (candidates.every((item) => !item.forcedLowReasons?.includes('derivation_mismatch'))) recomputeMatch++;
-    if (candidates.every((item) => item.anchorStatus !== null && item.anchorStatus !== 'failed')) allInputsAnchored++;
+    for (const item of candidates.filter((item) => item.derivation != null)) {
+      const key = item.derivation?.derivationId ?? item;
+      const items = records.get(key) ?? new Set<Candidate>();
+      items.add(item); records.set(key, items);
+    }
     if (row.label) byLabel[row.label]![row.answer.state]!++;
   }
-  return { cells, recomputeMatch, allInputsAnchored, recomputeMatchShare: ratio(recomputeMatch, cells),
-    allInputsAnchoredShare: ratio(allInputsAnchored, cells), byLabel };
+  for (const items of records.values()) {
+    if ([...items].every((item) => !item.forcedLowReasons?.includes('derivation_mismatch'))) recomputeMatch++;
+    if ([...items].every((item) => item.anchorStatus != null && item.anchorStatus !== 'failed')) allInputsAnchored++;
+  }
+  return { cells, records: records.size, recomputeMatch, allInputsAnchored, recomputeMatchShare: ratio(recomputeMatch, records.size),
+    allInputsAnchoredShare: ratio(allInputsAnchored, records.size), byLabel };
 }
 
 // レビュー順・研究順・乱数を消費する順を既存の bootstrap と揃える。
@@ -115,19 +124,28 @@ export function pooled(inputs: InputRun[]): Estimates {
 }
 export interface Interval { point: number | null; lower: number | null; upper: number | null }
 export function verdict(d: Record<Metric, Interval>) {
-  const primary = d.primary.lower !== null && d.primary.lower > -0.02;
-  const absent = d.answerRateNotInDocuments.point !== null && d.answerRateNotInDocuments.point <= 0.01;
-  const anchor = d.anchorSuccessRate.point !== null && d.anchorSuccessRate.point >= -0.02;
+  const primary = d.primary.lower !== null && d.primary.lower > -0.02 + 1e-9;
+  const absent = d.answerRateNotInDocuments.point !== null && d.answerRateNotInDocuments.point <= 0.01 + 1e-9;
+  const anchor = d.anchorSuccessRate.point !== null && d.anchorSuccessRate.point >= -0.02 - 1e-9;
   return { primary, notInDocuments: absent, anchor, reference: {
-    notInDocuments: d.answerRateNotInDocuments.upper !== null && d.answerRateNotInDocuments.upper <= 0.01,
-    anchor: d.anchorSuccessRate.lower !== null && d.anchorSuccessRate.lower >= -0.02 }, regression: primary && absent && anchor ? 'no' : 'yes' };
+    notInDocuments: d.answerRateNotInDocuments.upper !== null && d.answerRateNotInDocuments.upper <= 0.01 + 1e-9,
+    anchor: d.anchorSuccessRate.lower !== null && d.anchorSuccessRate.lower >= -0.02 - 1e-9 }, regression: primary && absent && anchor ? 'no' : 'yes' };
 }
 export function compare(v17: InputRun[], v18: InputRun[], options = BOOTSTRAP) {
   if (!v17.length || !v18.length) throw new Error('両版に 1 回以上の入力が必要です');
   assertSameValues([...v17, ...v18]);
-  for (const side of [v17, v18]) {
-    const versions = new Set(side.flatMap((input) => input.runs.map((run) => run.promptVersion)));
-    if (versions.size !== 1 || [...versions].some((version) => !Number.isInteger(version)) || side.some((input) => !versions.has(input.promptVersion))) throw new Error('同じ側でプロンプト版数が混在しています');
+  const seen = new Set<string>();
+  for (const [index, side] of [v17, v18].entries()) {
+    const expected = index === 0 ? 17 : 18;
+    for (const input of side) {
+      const dir = path.resolve(benchRoot, input.outputsDir, `runs-${input.label}`);
+      if (seen.has(dir)) throw new Error(`入力が重複しています: ${dir}`);
+      seen.add(dir);
+      if (input.promptVersion !== expected || !input.runs.length || input.runs.some((run) => run.promptVersion !== expected)) {
+        throw new Error(`プロンプト版数が混在または指定側と不一致です（必要: ${expected}）`);
+      }
+    }
+    if (side.length < 3) console.warn(`警告: 版数 ${expected} の入力は ${side.length} 回です（推奨 3 回以上）`);
   }
   const points = [pooled(v17), pooled(v18)];
   const counts = [studyCounts(v17), studyCounts(v18)];
@@ -150,8 +168,11 @@ export function compare(v17: InputRun[], v18: InputRun[], options = BOOTSTRAP) {
       emptyReplicates: options.replicates - samples[key].length }];
   })) as Record<Metric, Interval & { emptyReplicates: number }>;
   const versions = [v17, v18].map((side, i) => {
-    const perRun = side.map((input) => ({ label: input.label, outputsDir: input.outputsDir, promptVersion: input.promptVersion,
-      metrics: metrics(input.rows, input.runs, input.ledger), calculated: calculatedValues(input.rows) }));
+    const perRun = side.map((input) => {
+      const { strata: _strata, breakdown: _breakdown, ...reproducible } = metrics(input.rows, input.runs, input.ledger);
+      return { label: input.label, outputsDir: input.outputsDir, promptVersion: input.promptVersion,
+        metrics: reproducible, calculated: calculatedValues(input.rows) };
+    });
     return { pooled: points[i]!, perRun, spread: Object.fromEntries([...keys, ...costKeys].map((key) => [key, spread(perRun.map((run) => run.metrics[key]))])) };
   });
   return { versions: { v17: versions[0]!, v18: versions[1]! }, differences, verdict: verdict(differences), bootstrap: { ...options, omittedReviewDraws } };
@@ -184,8 +205,25 @@ export async function loadInput(spec: string, model: string): Promise<InputRun> 
     if (!run) throw new Error(`採点済み研究の run がありません: ${row.studyKey}`);
     return { ...row, reviewId: run.reviewId, answer: { ...row.answer, candidates: candidatesFor(row, run.items) } };
   });
+  const mismatches = rows.filter((row) => {
+    const run = byStudy.get(row.studyKey)!;
+    // 保存形式に gold が無いため、一意な回答の正誤だけは保存状態を引き継ぐ。
+    const gold = row.answer.state === 'match'
+      ? row.answer.candidates.find((item) => !item.notReported && item.value?.trim())?.value ?? '' : '';
+    return answerState({ ...row, gold }, run).state !== row.answer.state;
+  }).length;
+  if (mismatches) throw new Error(`保存済み回答状態と run の不一致: ${mismatches} 件`);
   const versions = new Set(runs.map((run) => run.promptVersion));
   if (versions.size !== 1) throw new Error('ラベル内のプロンプト版数が混在または欠落しています');
+  let summaryText: string | undefined;
+  try { summaryText = await readFile(path.join(outputsDir, `scores-${label}`, 'summary.json'), 'utf8'); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  if (summaryText !== undefined) {
+    const summary = JSON.parse(summaryText) as { inputs?: { runLabel?: string; promptVersion?: number } };
+    if (summary.inputs?.runLabel !== label || summary.inputs?.promptVersion !== runs[0]!.promptVersion) {
+      throw new Error('summary.json の run ラベルまたはプロンプト版数が run と一致しません');
+    }
+  }
   return { label, outputsDir, promptVersion: runs[0]!.promptVersion, rows, runs,
     ledger: await jsonLines<LedgerEntry>(path.join(dir, '_ledger.jsonl')) };
 }
@@ -201,8 +239,8 @@ function markdown(result: ReturnType<typeof compare>, counts: ReturnType<typeof 
     side.perRun.forEach((run) => keys.forEach((key) => lines.push(`| ${run.label} | ${key} | ${pct(run.metrics[key])} |`)));
     lines.push('', '| 指標 | 最小 | 最大 | 標本 SD |', '| --- | --- | --- | --- |');
     keys.forEach((key) => { const s = side.spread[key]!; lines.push(`| ${key} | ${pct(s.min)} | ${pct(s.max)} | ${pp(s.sd)} |`); });
-    lines.push('', '| ラベル | 計算値 | 再計算一致 | 全入力照合 |', '| --- | --- | --- | --- |');
-    side.perRun.forEach((run) => lines.push(`| ${run.label} | ${run.calculated.cells} | ${pct(run.calculated.recomputeMatchShare)} | ${pct(run.calculated.allInputsAnchoredShare)} |`));
+    lines.push('', '| ラベル | 計算値 | 導出レコード | 再計算一致 | 全入力照合 |', '| --- | --- | --- | --- | --- |');
+    side.perRun.forEach((run) => lines.push(`| ${run.label} | ${run.calculated.cells} | ${run.calculated.records} | ${pct(run.calculated.recomputeMatchShare)} | ${pct(run.calculated.allInputsAnchoredShare)} |`));
     lines.push('', '| ラベル | 参照ラベル | 回答状態 | 計算値数 |', '| --- | --- | --- | --- |');
     side.perRun.forEach((run) => Object.entries(run.calculated.byLabel).forEach(([label, states]) => Object.entries(states).forEach(([state, n]) => lines.push(`| ${run.label} | ${label} | ${state} | ${n} |`))));
     lines.push('', '| ラベル | 報告単価 USD/研究 | 定価 USD/研究 | 時間中央値 ms | 時間平均 ms | 失敗 run |', '| --- | --- | --- | --- | --- | --- |');

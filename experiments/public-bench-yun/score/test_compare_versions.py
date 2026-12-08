@@ -3,6 +3,8 @@ import copy
 from pathlib import Path
 import sys
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import compare_versions as comparison
 
@@ -33,27 +35,35 @@ def fixture(monkeypatch):
     return entry, gold, draws
 
 
+def v18(entry):
+    other = copy.deepcopy(entry)
+    other["file"] = "v18.json"
+    other["document"]["promptVersion"] = 18
+    return other
+
+
 def test_identical(monkeypatch):
     entry, gold, draws = fixture(monkeypatch)
-    result = comparison.compare([[entry], [copy.deepcopy(entry)]], gold, draws, Calculator, None)
+    result = comparison.compare([[entry], [v18(entry)]], gold, draws, Calculator, None)
     for task in result["tasks"].values():
         assert task["difference"]["point"] == 0
         assert task["difference"]["lower"] == task["difference"]["upper"] == 0
     anchor = result["anchorSuccess"]["difference"]
     assert anchor["point"] == anchor["lower"] == anchor["upper"] == 0
     assert result["verdict"]["regression"] == "no"
-    assert result["perFile"]["v17"][0]["derivations"]["cells"] == 0
+    assert result["perFile"]["v17"][0]["derivations"]["records"] == 0
 
 
 def test_pooling(monkeypatch):
     good, gold, draws = fixture(monkeypatch)
     bad = copy.deepcopy(good)
+    bad["file"] = "bad.json"
     for ico in bad["document"]["icos"]:
         for field in ico["fields"].values():
             field["value"] = 0
     bad["stats"]["quotes"]["byRct"]["1"] = {"quoted": 3, "anchored": 0}
     bad["stats"]["quotes"]["byRct"]["2"] = {"quoted": 3, "anchored": 0}
-    result = comparison.compare([[good, bad], [good]], gold, draws, Calculator, None)
+    result = comparison.compare([[good, bad], [v18(good)]], gold, draws, Calculator, None)
     for task in result["tasks"].values():
         assert task["v17"]["mean"] == 0.5
         assert task["v17"]["min"] == 0 and task["v17"]["max"] == 1
@@ -72,19 +82,19 @@ def test_refusals(monkeypatch):
             return
         assert False, "不整合の入力を拒否する必要があります"
     for key, value in [("model", "other"), ("condition", "P")]:
-        other = copy.deepcopy(entry)
+        other = v18(entry)
         other["document"][key] = value
         refused([[entry], [other]])
-    other = copy.deepcopy(entry)
+    other = v18(entry)
     other["document"]["icos"].pop()
     refused([[entry], [other]])
-    other = copy.deepcopy(entry)
+    other = v18(entry)
     other["document"]["icos"].append(copy.deepcopy(other["document"]["icos"][0]))
     refused([[entry], [other]])
-    other = copy.deepcopy(entry)
+    other = v18(entry)
     other["document"]["promptVersion"] = 18
     refused([[entry, other], [entry]])
-    other = copy.deepcopy(entry)
+    other = v18(entry)
     del other["stats"]["quotes"]["byRct"]
     refused([[entry], [other]])
     refused([[], [entry]])
@@ -96,7 +106,7 @@ def test_empty_task_draws(monkeypatch):
         if row["pmcid"] == 2:
             row["outcome_type"] = ico["outcomeType"] = "binary"
             ico["fields"] = {field: {"value": 1} for field in comparison.scoring.FIELDS["binary_outcomes"]}
-    result = comparison.compare([[entry], [entry]], gold, draws, Calculator, None)
+    result = comparison.compare([[entry], [v18(entry)]], gold, draws, Calculator, None)
     assert result["tasks"]["continuous_outcomes"]["difference"]["skipped"] == 1
     assert result["tasks"]["binary_outcomes"]["difference"]["skipped"] == 0
 
@@ -109,11 +119,11 @@ def test_verdict_boundary():
 
 def test_anchor_draw_multiplicity_and_derivations(monkeypatch):
     good, gold, draws = fixture(monkeypatch)
-    other = copy.deepcopy(good)
+    other = v18(good)
     other["document"]["promptVersion"] = 18
     other["stats"]["quotes"]["byRct"] = {
         "1": {"quoted": 3, "anchored": 0}, "2": {"quoted": 1, "anchored": 1}}
-    other["stats"]["derivations"] = {"cells": 2, "recomputeMatch": 1, "allInputsAnchored": 0}
+    other["stats"]["derivations"] = {"values": 3, "records": 2, "recomputeMatch": 1, "allInputsAnchored": 0}
     result = comparison.compare([[good], [other]], gold, draws, Calculator, None)
     anchor = result["anchorSuccess"]["difference"]
     assert anchor["point"] == -0.75
@@ -123,3 +133,24 @@ def test_anchor_draw_multiplicity_and_derivations(monkeypatch):
     derivations = result["perFile"]["v18"][0]["derivations"]
     assert derivations["recomputeMatchShare"] == 0.5
     assert derivations["allInputsAnchoredShare"] == 0
+
+
+def test_versions_duplicates_and_warning(monkeypatch, capsys):
+    entry, gold, draws = fixture(monkeypatch)
+    for sides in ([[entry], [{**entry, "file": "other.json"}]],
+                  [[v18(entry)], [v18(entry)]],
+                  [[entry, {**entry, "file": "./synthetic.json"}], [v18(entry)]],
+                  [[entry], [{**v18(entry), "file": "./synthetic.json"}]]):
+        with pytest.raises(ValueError):
+            comparison.validate_inputs(sides, gold, draws)
+    comparison.validate_inputs([[entry], [v18(entry)]], gold, draws)
+    assert "警告" in capsys.readouterr().err
+
+
+def test_subtracted_boundary_and_missing_derivation_keys():
+    result = comparison.anchor_verdict({"point": 0.96 - 0.98, "lower": 0.93 - 0.95})
+    assert result == {"anchor": True, "reference": True, "regression": "no"}
+    assert comparison.anchor_verdict({"point": -0.02 - 2e-9, "lower": None})["anchor"] is False
+    assert comparison.derivation_stats({"derivations": {}}) == {
+        "values": 0, "records": 0, "recomputeMatch": 0, "allInputsAnchored": 0,
+        "recomputeMatchShare": None, "allInputsAnchoredShare": None}
