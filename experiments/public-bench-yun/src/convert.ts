@@ -81,21 +81,31 @@ export function secondaryMetrics(model: string, studies: Study[], runs: RunRecor
   }));
   const anchored = (item: ScoringItem) => item.anchorStatus !== null && item.anchorStatus !== 'failed';
   const byRct: Record<string, { quoted: number; anchored: number }> = {};
-  const derivations = { cells: 0, recomputeMatch: 0, allInputsAnchored: 0 };
+  const derivations = { values: 0, records: 0, recomputeMatch: 0, allInputsAnchored: 0 };
+  type CalculatedItem = ScoringItem & { derivation?: { derivationId?: string } | null; forcedLowReasons?: readonly string[] };
+  const records = new Map<string | CalculatedItem, Set<CalculatedItem>>();
   for (const study of studies) {
     const run = runs.find((entry) => entry.studyKey === study.studyKey)!;
     const studyQuoted = new Set<ScoringItem>();
     for (const ico of study.icos) for (const field of TASK_FIELDS[ico.outcome_type]) {
-      const candidates = candidatesFor(field, ico.outcomeId, run.items).filter((item) => !item.notReported);
-      candidates.filter((item) => item.quote?.trim()).forEach((item) => studyQuoted.add(item));
+      const candidates = candidatesFor(field, ico.outcomeId, run.items);
+      candidates.filter((item) => !item.notReported && item.quote?.trim()).forEach((item) => studyQuoted.add(item));
       // 版数 17 の run には derivation が無いので、版に依存しない形で読む。
-      const calculated = candidates as (ScoringItem & { derivation?: unknown; forcedLowReasons?: readonly string[] })[];
-      if (!calculated.some((item) => item.derivation != null)) continue;
-      derivations.cells++;
-      if (calculated.every((item) => !item.forcedLowReasons?.includes('derivation_mismatch'))) derivations.recomputeMatch++;
-      if (calculated.every(anchored)) derivations.allInputsAnchored++;
+      const calculated = (candidates as CalculatedItem[]).filter((item) => item.derivation != null);
+      if (!calculated.length) continue;
+      derivations.values++;
+      for (const item of calculated) {
+        const key = item.derivation?.derivationId ?? item;
+        const items = records.get(key) ?? new Set<CalculatedItem>();
+        items.add(item); records.set(key, items);
+      }
     }
     byRct[String(study.pmcid)] = { quoted: studyQuoted.size, anchored: [...studyQuoted].filter(anchored).length };
+  }
+  derivations.records = records.size;
+  for (const items of records.values()) {
+    if ([...items].every((item) => !item.forcedLowReasons?.includes('derivation_mismatch'))) derivations.recomputeMatch++;
+    if ([...items].every((item) => item.anchorStatus != null && anchored(item))) derivations.allInputsAnchored++;
   }
   const subscription = model === 'gpt-6.2-sol';
   const costs = (get: (line: LedgerEntry) => number) => subscription ? null : { total: sum(get), perRctMean: ratio(sum(get), runs.length) };
