@@ -3,7 +3,7 @@
      正典はこのファイル（master の hosted/）。デプロイ手順は hosted/README.md を参照。
      内容はワークフローレベルに留める（画面細部はアプリ内のリード文が担う。issue #214 §3）。
      文言は ja / en を両方持ち、表示は lang.js + CSS が片方だけに絞る（併記しない）。
-     version: 2026-11-25 -->
+     version: 2026-12-08 -->
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
@@ -53,8 +53,8 @@
           <span class="en" lang="en">User guide</span>
         </h1>
         <p class="last-updated">
-          <span class="ja" lang="ja">最終更新: 2026-11-25 / 対象バージョン: v0.36.2</span>
-          <span class="en" lang="en">Last updated: 2026-11-25 / Covers v0.36.2</span>
+          <span class="ja" lang="ja">最終更新: 2026-12-08 / 対象バージョン: v0.37.0</span>
+          <span class="en" lang="en">Last updated: 2026-12-08 / Covers v0.37.0</span>
         </p>
 
         <nav class="toc" aria-label="目次" data-en-aria-label="Table of contents">
@@ -1206,6 +1206,14 @@
             </li>
             <li>
               <span class="ja" lang="ja"
+                >整数・小数の項目には「本文の数値から計算してよい」があり、既定は ON です。値そのものが未報告でも、本文の数値から式と各入力の引用を残して計算できます。直接報告された値や項目の計算禁止指示を優先します。中央値・IQR・範囲から平均や SD を推定することはありません。</span
+              >
+              <span class="en" lang="en"
+                >Integer and float fields have “May be calculated from reported numbers”, on by default. If the value is not reported directly, AI may calculate it from reported numbers, keeping the formula and a quote for every input. A directly reported value and any field instruction forbidding calculation take priority. AI never estimates a mean or SD from a median, IQR or range.</span
+              >
+            </li>
+            <li>
+              <span class="ja" lang="ja"
                 >テキスト型の項目では「複数の引用を許可」を ON にできます（既定は OFF。最大件数は 2〜20）。主に質的なデータ（テーマの抽出など）を取りたいときに使います。AI
                 はテーマごとに根拠の箇所を 1 つずつ引用し、値はテーマ名の一覧（「A; B; C」）になります。検証画面では引用を一覧で確認し、判定は項目ごとに 1
                 回です。AI が拾えなかったテーマは値を修正して書き足し、根拠はメモに書いてください。</span
@@ -1738,6 +1746,14 @@
               >
             </li>
           </ul>
+          <p>
+            <span class="ja" lang="ja"
+              >「計算値」のバッジがある値は、式・入力値を代入した式・再計算結果と、入力ごとの数値・引用を確認してください。パイロットの検証でも同じ表示です。「ハイライトへ」で出所を開けます（スキャン文書はページだけを開きます）。承認前に、全入力が同じ群・アウトカム・時点・解析対象集団の数値か確かめてください。不一致・計算不能・引用の照合失敗・「計算の記録を読めません」の警告があれば、承認時に確認を求めます。計算値では引用の追加・削除・並べ替え・リセットはできません。値の承認・修正・棄却・未報告の判定は通常どおりです。中央値・IQR・範囲からの平均や SD の推定は行いません。</span
+            >
+            <span class="en" lang="en"
+              >A “Calculated” badge shows the formula, the formula with input values substituted, the recomputed result, and each input number with its quote. Pilot verification shows the same information. Use “Go to highlight” to check the source (scanned documents open at the page without a highlight). Before accepting, check that all inputs refer to the same group, outcome, timepoint and analysis population. A mismatch, a calculation error, a quote that failed matching, or an unreadable calculation record requires confirmation when accepting. You cannot add, remove, reorder or reset quotes for a calculated value; accept, edit, reject and not reported work as usual. AI never estimates a mean or SD from a median, IQR or range.</span
+            >
+          </p>
           <h3 id="verify-multiple-selection">
             <span class="ja" lang="ja">複数選択の項目</span>
             <span class="en" lang="en">Multiple-selection fields</span>
