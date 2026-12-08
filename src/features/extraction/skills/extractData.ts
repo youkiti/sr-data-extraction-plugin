@@ -5,6 +5,7 @@
 // - LLM 呼び出し自体は executeRun 側の責務（lib/llm 移植後に配線）。ここは
 //   「プロンプト構築 → 構造化出力スキーマ → 応答パース（validateAiOutput へ委譲）」の純粋関数のみ
 import { isMultiSelectField, multiSelectConfigOf } from '../../../domain/multiSelect';
+import { derivationAllowed } from '../../../domain/derivation';
 import type { DocumentRole } from '../../../domain/document';
 import type { EntityLevel, SchemaField } from '../../../domain/schemaField';
 import type { ChatContentPart } from '../../../lib/llm/LLMProvider';
@@ -65,8 +66,9 @@ export const EXTRACT_DATA_SKILL_NAME = 'extract-data';
  *   outcome_result の項目を含まないバッチと、study の最初のバッチのプロンプトは変わらない。
  * v16（2026-11-11）: 抄録をその研究自身の結果に含め、設計の項目は方法・抄録から抽出すると明示。
  * v17（2026-11-16）: アウトカムの一覧があるときだけ suffix に載せ、一覧の id を使わせる（issue #539）。
+ * v18（2026-12-07）: 報告数値からの計算値と全入力の引用・式を扱う (issue #592)。
  */
-export const EXTRACT_DATA_PROMPT_VERSION = 17;
+export const EXTRACT_DATA_PROMPT_VERSION = 18;
 
 /** text_only モードで LLM へ渡すページ別本文（extracted_texts/{id}.txt 由来） */
 export interface ExtractDataPage {
@@ -162,9 +164,9 @@ The documents (see "## Documents") all report the SAME trial (e.g. the main arti
 
 Rules:
 - "quote": copy the supporting passage VERBATIM from the document text — character for character, exactly as it appears (including line-break artifacts), no paraphrasing, no ellipsis. Keep it in the document's original language and script — NEVER translate or transliterate (e.g. quote Japanese text in Japanese). At most 300 characters; choose the shortest passage that contains the reported value. Highlighting in the PDF viewer depends on an exact match.
-- Never infer, compute, or guess values that are not explicitly stated. If NO document reports a field, return the item with "not_reported": true, "value": null, "quote": null and "document_index": null.
+- Never infer or guess values that are not explicitly stated; never compute except for a field marked "derivation: allowed", under the "Derived values" rules given with the fields. If NO document reports a field and no permitted calculation is possible, return the item with "not_reported": true, "value": null, "quote": null and "document_index": null.
 - "value": report exactly as written in the document, in its original language and script. Do not convert units, do not round, do not translate or transliterate.
-- "document_index": the 1-based number of the document (from the "=== Document i/N ... ===" headers) that your quote and page refer to. REQUIRED whenever "quote" is provided; set it to null only when "not_reported" is true.
+- "document_index": the 1-based number of the document (from the "=== Document i/N ... ===" headers) that your quote and page refer to. REQUIRED whenever "quote" is provided; set it to null only when "not_reported" is true or the item is calculated (its sources are in "derivation.inputs").
 - "page": the 1-indexed page number within THAT document where the quote appears. Page boundaries are marked as [PAGE n] within each document.
 - For a scanned document with no text layer (its "=== Document i/N ..." note says so): its pages are attached as images right after the Documents section, each labeled "Document i/N page p". "quote" must be a verbatim transcription of the text actually visible in that page image (character for character, no paraphrasing), and "page" must be the p shown in that image's label.
 - When documents disagree on a value, prefer the main article, lower your "confidence", and take the quote from the document you actually read the value from.
@@ -259,6 +261,23 @@ For outcome_result-level fields, extract only findings supported by this study's
 `.trim();
 
 /** 1 項目ぶんの定義ブロック。null / 空の補助情報は行ごと省略する */
+export function hasDerivableField(fields: readonly SchemaField[]): boolean {
+  return fields.some(derivationAllowed);
+}
+
+/** 計算規則はバッチ依存の suffix にだけ追加し、概算でも同じ定数を使う。 */
+export const EXTRACT_DATA_DERIVED_VALUES_RULE = `
+## Derived values
+
+Calculate only for fields marked "derivation: allowed", only when no document states the value directly: a stated value always wins. A field's own instruction forbidding calculation overrides this section.
+Inputs must describe the same study, arm, outcome, timepoint and analysis population as the field, and fully determine the result. Do not calculate when reported numbers leave ambiguity (for example a rounded percentage without a denominator for the same analysis population).
+Examples: events = round(percentage / 100 * the group's analysed n), when both are reported for that group; total n = sum of sizes of non-overlapping groups; SD = SE * sqrt(n), using the SE of that group's own mean and that group's n; SD = sqrt(n) * (upper - lower) / 3.92 from that group's own 95% CI of the mean for large samples. Cochrane Handbook 6.5.2.2 requires a t value for small samples: when n < 60, do not calculate from that CI.
+Never estimate a mean or SD from a median, IQR or range. Never derive a group's SD from a CI of a between-group difference. Never use assumptions, typical values or other studies. If any needed input is not reported, do not calculate; the not_reported rule applies.
+A calculated item has "value" = the result, "quote", "page", "section" and "document_index" = null, and "derivation" = { "formula", "inputs" }.
+"formula" is an arithmetic expression over input ids v1, v2, ... in input order, numeric constants, + - * / ( ), sqrt(x), round(x) and round(x, d), with integer d in 0..10. Rounding is half away from zero. Each input must be used. An integer field's formula must produce a whole number (use round(...) where needed).
+"inputs" contains one object per reported number used: { "id": "v1", "label": "<what the number is>", "value": "<the number exactly as written>", "quote": "<verbatim, <=300 chars, same rules as quote>", "page": <1-indexed> | null, "section": "<section heading>" | null, "document_index": <1-based document number> }. Use at most 20 inputs and at most 500 characters for the formula. Every item that is not calculated has "derivation": null.
+`.trim();
+
 function renderField(field: SchemaField): string {
   const lines = [
     `- field_id: ${field.fieldId}`,
@@ -266,6 +285,7 @@ function renderField(field: SchemaField): string {
     `  entity_level: ${field.entityLevel}`,
     `  data_type: ${field.dataType}`,
   ];
+  if (derivationAllowed(field)) lines.push('  derivation: allowed');
   if (field.maxQuotes !== null) {
     lines.push(`  max_quotes: ${field.maxQuotes}`);
   }
@@ -384,8 +404,10 @@ function buildSuffixSections(input: ExtractDataPromptInput): string[] {
     `"theme": "<short heading>" | null, "not_reported": true | false, "quote": "<verbatim, <=300 chars>" | null, "page": <1-indexed> | null, "section": "<section heading>" | null, ` +
     `"document_index": <1..${total}> | null, "confidence": "high" | "medium" | "low"` +
     (input.requestBox === true ? `, "box_2d": [ymin, xmin, ymax, xmax] | null` : '') +
+    (hasDerivableField(fields) ? ', "derivation": { "formula": "<expression>", "inputs": [<reported inputs>] } | null' : '') +
     ' }';
   sections.push(`## Output format\n\nReturn a JSON array. Each element must be:\n${outputFormatFields}`);
+  if (hasDerivableField(fields)) sections.push(EXTRACT_DATA_DERIVED_VALUES_RULE);
 
   // arm レベル項目を含むバッチだけ、suffix 末尾へ completeness 強調を追記する（issue #97）
   if (presentLevels.has('arm')) {
@@ -508,13 +530,12 @@ export const EXTRACT_DATA_RESPONSE_SCHEMA: Record<string, unknown> = {
 };
 
 /**
- * 構造化出力スキーマを requestBox に応じて組み立てる。
- * false（既定）は EXTRACT_DATA_RESPONSE_SCHEMA をそのまま返す（既存定数は変更しない）。
- * true は items.properties に box_2d（4 要素固定長の配列 | null）を追加した**新しいオブジェクト**を
- * 返す（GeminiProvider.toGeminiSchema は minItems/maxItems をパススルー済みのため方言変換は不要）
+ * 構造化出力スキーマを bbox 要求と計算許可に応じて組み立てる。
+ * 両方 false（既定）なら既存の定数をそのまま返す。
+ * 有効な場合だけ box_2d / derivation と required を追加した新しいオブジェクトを返す。
  */
-export function extractDataResponseSchema(requestBox: boolean): Record<string, unknown> {
-  if (!requestBox) {
+export function extractDataResponseSchema(requestBox = false, derivation = false): Record<string, unknown> {
+  if (!requestBox && !derivation) {
     return EXTRACT_DATA_RESPONSE_SCHEMA;
   }
   const baseItems = EXTRACT_DATA_RESPONSE_SCHEMA['items'] as Record<string, unknown>;
@@ -526,14 +547,35 @@ export function extractDataResponseSchema(requestBox: boolean): Record<string, u
       ...baseItems,
       properties: {
         ...baseProperties,
-        box_2d: {
+        ...(requestBox ? { box_2d: {
           type: ['array', 'null'],
           items: { type: 'integer' },
           minItems: 4,
           maxItems: 4,
-        },
+        } } : {}),
+        ...(derivation ? { derivation: {
+          type: ['object', 'null'],
+          properties: {
+            formula: { type: 'string' },
+            inputs: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' }, label: { type: 'string' }, value: { type: 'string' },
+                  quote: { type: 'string' }, page: { type: ['integer', 'null'] },
+                  section: { type: ['string', 'null'] }, document_index: { type: 'integer' },
+                },
+                required: ['id', 'label', 'value', 'quote', 'page', 'section', 'document_index'],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ['formula', 'inputs'],
+          additionalProperties: false,
+        } } : {}),
       },
-      required: [...baseRequired, 'box_2d'],
+      required: [...baseRequired, ...(requestBox ? ['box_2d'] : []), ...(derivation ? ['derivation'] : [])],
     },
   };
 }
@@ -555,6 +597,7 @@ export function parseExtractDataResponse(
   text: string,
   fields: readonly SchemaField[],
   documentCount: number,
+  uuid?: () => string,
 ): ValidateAiOutputResult {
   let raw: unknown;
   try {
@@ -562,5 +605,5 @@ export function parseExtractDataResponse(
   } catch (error) {
     throw new AiOutputFormatError(`AI 応答が JSON としてパースできません: ${String(error)}`);
   }
-  return validateAiOutput(raw, fields, documentCount);
+  return validateAiOutput(raw, fields, documentCount, uuid);
 }

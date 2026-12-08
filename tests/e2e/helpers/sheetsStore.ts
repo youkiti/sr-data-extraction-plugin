@@ -11,6 +11,7 @@
 // ヘッダ拡張 PUT（StudyData!A1）を実際の状態へ反映してから次の GET へ返すことで、
 // 実 Sheets の挙動を忠実に再現する。
 import type { Request } from '@playwright/test';
+import { SHEET_HEADERS } from '../../../src/domain/sheetsSchema';
 
 /** StudyData / ResultsData の状態を保持し、GET 応答用の values と書き込みの反映を提供する */
 export interface SheetsDataStore {
@@ -18,6 +19,7 @@ export interface SheetsDataStore {
   studyValues(): string[][];
   /** ResultsData の GET 応答にそのまま渡せる values（ヘッダ行 + データ行） */
   resultsValues(): string[][];
+  evidenceValues(): string[][];
   /**
    * 書き込みリクエストを解釈して内部状態へ反映する。
    * 対象（StudyData!A1 PUT / {StudyData|ResultsData}!A1:append POST / batchUpdate POST）で
@@ -40,6 +42,7 @@ function toSheetRow(row: readonly (string | number | boolean | null | undefined)
 export function createSheetsDataStore(options: {
   studyHeader: readonly string[];
   resultsHeader: readonly string[];
+  evidenceRows?: readonly string[][];
 }): SheetsDataStore {
   const studySheet: SheetState = { header: [...options.studyHeader], rows: [] };
   const resultsSheet: SheetState = { header: [...options.resultsHeader], rows: [] };
@@ -103,6 +106,7 @@ export function createSheetsDataStore(options: {
   return {
     studyValues: () => [studySheet.header, ...studySheet.rows],
     resultsValues: () => [resultsSheet.header, ...resultsSheet.rows],
+    evidenceValues: () => [[...SHEET_HEADERS.Evidence], ...(options.evidenceRows ?? [])],
     handleWrite,
   };
 }

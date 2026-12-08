@@ -458,6 +458,25 @@ describe('離れた引用断片の保存', () => {
   const data = 'CBT-I 66.12 (1.37) 82.64 (1.35)';
   const plan = makePlan([makeBatch({ studyId: 'd1', fieldIds: ['f_design'] })]);
 
+  test('計算入力は全体照合に失敗しても断片化せず、計算記録をそのまま保存する', async () => {
+    const quote = `${heading}\n${data}`;
+    const { provider, calls } = providerOf([chatResponse([{
+      ...DESIGN_ITEM, value: '66.12', quote: null, document_index: null,
+      derivation: { formula: 'v1', inputs: [{ id: 'v1', label: 'mean', value: '66.12', quote,
+        page: 1, section: 'Results', document_index: 1 }] },
+    }])]);
+    const { deps, loadPages } = makeDeps(provider);
+    loadPages.mockResolvedValue([{ page: 1, text: heading }, { page: 2, text: data }]);
+    const result = await execute({ runId: 'run-1', plan, fields: [{ ...STUDY_FIELD, dataType: 'float' }] }, deps);
+    expect(result.status).toBe('done');
+    expect(result.evidence).toHaveLength(1);
+    expect(result.evidence[0]).toMatchObject({ quote, quoteSeq: 1, value: '66.12', notReported: false,
+      anchorStatus: 'failed', bbox: null, derivation: { formula: 'v1', inputs: [{ id: 'v1', label: 'mean', value: '66.12' }] } });
+    const schema = calls[0]!.options!.responseSchema!.items as Record<string, unknown>;
+    expect(schema['required']).toContain('derivation');
+    expect(calls[0]!.messages[1]!.content).toContain('## Derived values');
+  });
+
   test.each(['exact', 'normalized', 'fuzzy'] as const)('断片ごとの照合結果とページを保存する: %s', async (status) => {
     const page = status === 'exact' ? 2 : 5;
     const { provider } = providerOf([chatResponse([{ ...DESIGN_ITEM, quote: `${heading}\n${data}`, section: 'Results' }])]);
@@ -470,7 +489,7 @@ describe('離れた引用断片の保存', () => {
     const common = {
       runId: 'run-1', studyId: 'd1', documentId: 'd1', fieldId: 'f_design', entityKey: '-',
       value: DESIGN_ITEM.value, notReported: false, confidence: 'high',
-      bboxPage: null, bbox: null, relocatedFrom: null, quoteTheme: null, section: 'Results',
+      bboxPage: null, bbox: null, relocatedFrom: null, quoteTheme: null, section: 'Results', derivation: null,
     };
     expect(result.evidence).toEqual([
       { ...common, evidenceId: 'ev-1', quote: heading, quoteSeq: 1, page: 1, anchorStatus: 'exact' },
@@ -566,6 +585,7 @@ describe('離れた引用断片の保存', () => {
     }]);
     const result = await execute({ runId: 'run-1', plan, fields: FIELDS }, deps);
     expect(result.evidence).toEqual([{
+      derivation: null,
       evidenceId: 'ev-1', runId: 'run-1', studyId: 'd1', documentId: 'd1', fieldId: 'f_design',
       entityKey: '-', value: DESIGN_ITEM.value, notReported: false, quote, page: 1,
       confidence: 'high', anchorStatus: status, bboxPage: null, bbox: null,
@@ -628,7 +648,8 @@ describe('executeRun の入力検証', () => {
 describe('executeRun の正常系', () => {
   test('プロンプト構築 → 構造化出力要求 → Evidence 生成・追記まで貫通する', async () => {
     const { provider, calls } = providerOf([
-      chatResponse([DESIGN_ITEM, ARM_ITEM, NOT_REPORTED_ITEM], {
+      // 未報告の行は直接記載と別のセルに置く（同じセルなら直接記載が優先され捨てられる）
+      chatResponse([DESIGN_ITEM, ARM_ITEM, { ...NOT_REPORTED_ITEM, field_id: 'f_n', entity_key: 'arm:2' }], {
         tokensIn: 100,
         tokensOut: 50,
         cachedTokensIn: null,
@@ -666,6 +687,7 @@ describe('executeRun の正常系', () => {
     expect(result.runId).toBe('run-1');
     expect(result.evidence).toEqual([
       {
+        derivation: null,
         quoteTheme: null,
         quoteSeq: null,
         section: null,
@@ -686,6 +708,7 @@ describe('executeRun の正常系', () => {
         relocatedFrom: null,
       },
       {
+        derivation: null,
         quoteTheme: null,
         quoteSeq: null,
         section: null,
@@ -707,6 +730,7 @@ describe('executeRun の正常系', () => {
       },
       // quote が無い要素（not_reported）はアンカリング対象外
       {
+        derivation: null,
         quoteTheme: null,
         quoteSeq: null,
         section: null,
@@ -714,8 +738,8 @@ describe('executeRun の正常系', () => {
         runId: 'run-1',
         studyId: 'd1',
         documentId: 'd1',
-        fieldId: 'f_design',
-        entityKey: '-',
+        fieldId: 'f_n',
+        entityKey: 'arm:2',
         value: null,
         notReported: true,
         quote: null,

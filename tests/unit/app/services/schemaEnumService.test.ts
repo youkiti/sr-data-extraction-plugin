@@ -23,7 +23,7 @@ jest.mock('../../../../src/lib/storage/settingsStore', () => ({
 function setup() {
   const initial = createInitialState();
   const row = { ...emptyEditorRow(), fieldId: 'field', fieldLabel: '方法',
-    fieldName: 'method', extractionInstruction: 'Report method', maxQuotes: 10 };
+    fieldName: 'method', extractionInstruction: 'Report method', maxQuotes: 10, allowDerivation: false };
   initial.schema.editorRows = [row];
   initial.currentProject = { projectId: 'project', spreadsheetId: 'sheet', driveFolderId: 'folder',
     name: '例' };
@@ -73,7 +73,7 @@ test('パイロット値を重複排除して30件まで送り、候補を編集
   updateEnumSuggestion(store, { values: ' survey |unclear|other' });
   applyEnumSuggestion(store);
   expect(store.getState().schema.editorRows![0]).toMatchObject({ dataType: 'enum',
-    allowedValues: 'survey|unclear|other', maxQuotes: null, multiSelect: false,
+    allowedValues: 'survey|unclear|other', maxQuotes: null, multiSelect: false, allowDerivation: false,
     extractionInstruction: 'Report method\n次から1つ選んでください: survey | unclear | other' });
   expect(store.getState().schema.enumSuggestion).toBeNull();
   expect(store.getState().schema.editorOrigin).toBe('user_edit');

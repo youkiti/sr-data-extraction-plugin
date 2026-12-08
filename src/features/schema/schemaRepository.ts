@@ -70,8 +70,9 @@ export async function appendSchemaFields(
       throw new Error(`SchemaFields のヘッダ ${index + 1} 列目が "${FIELDS_HEADER[index]}" ではありません`);
     }
   });
-  const requiredWidth = fields.some((field) => multiSelectConfigOf(field) !== null) ? 19
-    : fields.some((field) => field.maxQuotes !== null) ? 16 : header.length;
+  const requiredWidth = fields.some((field) => field.allowDerivation !== undefined) ? FIELDS_HEADER.length
+    : fields.some((field) => multiSelectConfigOf(field) !== null) ? 19
+      : fields.some((field) => field.maxQuotes !== null) ? 16 : header.length;
   if (header.length < requiredWidth) {
     header = FIELDS_HEADER.slice(0, requiredWidth);
     await updateRow(spreadsheetId, 'SchemaFields', 1, header, deps);
@@ -94,6 +95,7 @@ export async function appendSchemaFields(
       ai_generated: field.aiGenerated,
       note: field.note,
       max_quotes: field.maxQuotes,
+      allow_derivation: field.allowDerivation !== false,
       multi_select: multiSelectConfigOf(field) !== null ? true : null,
       exclusive_values: multiSelectConfigOf(field)?.exclusiveValues.join('|') || null,
       free_text_values: multiSelectConfigOf(field)?.freeTextValues.join('|') || null,
@@ -188,6 +190,7 @@ function fromFieldRow(row: readonly string[]): SchemaField {
     example: emptyToNull(cell('example')),
     aiGenerated: toBool(cell('ai_generated')),
     note: emptyToNull(cell('note')),
+    allowDerivation: cell('allow_derivation').trim().toLowerCase() !== 'false',
     maxQuotes: cell('max_quotes').trim() !== '' && Number.isInteger(Number(cell('max_quotes')))
       ? Number(cell('max_quotes')) : null,
     multiSelect: toBool(cell('multi_select')) ? {

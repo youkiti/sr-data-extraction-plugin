@@ -15,6 +15,10 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ### AI の結果に影響する変更 / Changes that affect AI output
 
+- どの文書にも直接記載のない数値を、報告された数値から計算できるようにしました（integer / float の項目別スイッチ、既定 ON）。式と全入力の引用を記録して再検証し、median / IQR / range からの推定は行いません。連続アウトカムの SD 抽出指示を変更し、extract-data プロンプト版数を 17 → 18 に上げました（2026-12-07、issue #592）。  
+  Numeric fields may now be calculated from reported numbers when no document states the value directly (per-field switch, on by default for integer/float). The formula and every input with its quote are recorded and re-checked; estimation from median/IQR/range is excluded. The continuous-outcome preset's SD instruction changed, and extract-data prompt version increased from 17 to 18 (2026-12-07, issue #592).
+- 空の計算記録を null とみなし、壊れた計算記録でも引用または未報告の情報がある要素は計算記録だけを外して残すようにしました。計算値の照合では粗すぎる丸めを不一致（低信頼）にしました。同じセルに引用付きの直接記載と未報告の行が両方あるときは直接記載を残すようにしました（2026-12-08、issue #592・PR #593）。  
+  Empty calculation records are treated as null, and items with a quote or a not-reported flag are retained after discarding invalid calculation records. Overly coarse rounding now counts as a calculation mismatch (low confidence). When a cell has both a quoted stated value and a not-reported item, the stated value is kept (2026-12-08, issue #592, PR #593).
 - Claude Sonnet 5.5（`claude-sonnet-5-5`）の単価を足し、費用の概算を表示するようにしました。これまで単価が不明で費用の集計から外れていた Sonnet 5.5 の呼び出しも、費用の合計に入ります（入力 2.00 / 出力 10.00 USD per 1M。キャッシュ読み出しは割り引かずに概算。2026-11-25、PR #570）。  
   Added pricing for Claude Sonnet 5.5 (`claude-sonnet-5-5`) so estimated costs are displayed. Sonnet 5.5 calls, previously left out of cost totals because the price was unknown, are now included (input 2.00 / output 10.00 USD per 1M; cache reads are estimated without a discount; 2026-11-25, PR #570).
 - Claude Haiku 5.5（`claude-haiku-5-5`）の単価を足し、モデルの選択肢に出して費用の概算を表示するようにしました。入力 0.10 / 出力 0.50 / キャッシュ読み出し 0.01 USD per 1M、入力が 10 万トークンを超える依頼は全体を 0.50 / 2.50 / 0.05 で数えます。費用の概算に、この長い入力の段を数える仕組みを足しました（2026-11-25、PR #572）。  
@@ -22,6 +26,8 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ### その他の変更 / Other changes
 
+- 表のデザインの計算許可スイッチ、検証画面の計算値・式・入力引用の表示、audit.csv の derivation 列と evidence_quotes.csv の derivation_formula / derivation_input 列を追加しました（2026-12-07、issue #592）。  
+  Added the schema editor calculation switch, calculated values with formulas and input quotes in verification, the derivation column in audit.csv, and derivation_formula / derivation_input columns in evidence_quotes.csv (2026-12-07, issue #592).
 - パイロットの検証で研究を切り替えたとき、読み込み中の表示をすぐに出すようにしました。これまでは切り替えの直後に前の研究の画面が少しの間残り、その間の操作（リスト表示への切り替えなど）が新しい研究の画面で失われることがありました。読み込み中にさらに別の研究へ切り替えたときも、最後に選んだ研究だけを表示します（2026-12-07、PR #594）。  
   When switching studies in pilot verification, the loading indicator now appears immediately. Previously the previous study's panel stayed on screen briefly after the switch, and actions taken during that time (such as switching to the list layout) could be lost on the new study's panel. If you switch to another study while one is loading, only the study selected last is shown (2026-12-07, PR #594).
 - 検証画面（#/verify）で研究を切り替えたときも、読み込み中の表示をすぐに出すようにしました。これまでは前の研究の画面が少しの間残り、その間の操作が新しい研究の画面で失われることがありました。また、読み込み中に別の研究を選び直すと選び直しが無視され、URL と表示がずれていましたが、最後に選んだ研究を表示するようにしました（2026-12-07、PR #595）。  

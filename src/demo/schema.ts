@@ -29,6 +29,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   {
@@ -48,6 +49,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   {
@@ -67,6 +69,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   {
@@ -86,6 +89,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   {
@@ -105,6 +109,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   {
@@ -124,6 +129,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   {
@@ -143,6 +149,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   {
@@ -162,6 +169,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   // --- arm level ---
@@ -182,6 +190,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   {
@@ -201,6 +210,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   {
@@ -220,6 +230,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   // --- outcome_result level ---
@@ -240,6 +251,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   {
@@ -259,6 +271,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   {
@@ -278,6 +291,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   {
@@ -297,6 +311,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
   {
@@ -316,6 +331,7 @@ export const DEMO_SCHEMA_FIELDS: readonly SchemaField[] = [
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: true,
     multiSelect: null,
   },
 ];

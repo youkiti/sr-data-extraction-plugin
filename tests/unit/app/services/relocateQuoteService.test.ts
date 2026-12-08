@@ -173,7 +173,7 @@ describe('relocateQuote', () => {
     expect(outcome.evidence.anchorStatus).not.toBe('failed');
     expect(outcome.evidence.anchorStatus).not.toBeNull();
     // ensureEvidenceQuoteColumns → appendEvidenceRows の順で呼ばれる
-    expect(ensureEvidenceQuoteColumnsMock).toHaveBeenCalledWith('sheet-1', deps.google, 24);
+    expect(ensureEvidenceQuoteColumnsMock).toHaveBeenCalledWith('sheet-1', deps.google, 25);
     expect(appendEvidenceRowsMock).toHaveBeenCalledWith('sheet-1', [outcome.evidence], deps.google);
     // LLMApiLog（withLogging）記録。元 Evidence の run_id を残す（issue #381: 再特定で作った
     // Evidence 行が別モデル・別プロンプト由来であることを run_id + purpose で追えるようにする）

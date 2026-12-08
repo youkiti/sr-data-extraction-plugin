@@ -53,6 +53,7 @@ const OUTCOME_EVENTS = makeField({
 
 function makeItem(overrides: Pick<ValidatedAiItem, 'fieldId' | 'entityKey'>): ValidatedAiItem {
   return {
+    derivation: null,
     quoteTheme: null,
     quoteSeq: null,
     section: null,

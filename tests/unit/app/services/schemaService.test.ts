@@ -1420,11 +1420,12 @@ describe('エディタ操作', () => {
     expect(store.getState().schema.editorRows).toBeNull();
 
     store.setState({
-      schema: { ...store.getState().schema, currentFields: [makeField({ fieldId: 'f-keep', maxQuotes: 12 })] },
+      schema: { ...store.getState().schema, currentFields: [makeField({ fieldId: 'f-keep', maxQuotes: 12, allowDerivation: false })] },
     });
     startEditorFromCurrent(store);
     expect(store.getState().schema.editorRows?.[0]).toMatchObject({
       fieldId: 'f-keep',
+      allowDerivation: false,
       maxQuotes: 12,
       fieldName: 'study_design',
     });

@@ -17,6 +17,7 @@ import {
   FALLBACK_DOCUMENT_PAGES,
   FIELD_PROMPT_OVERHEAD_CHARS,
   OUTPUT_CHARS_PER_ITEM,
+  DERIVATION_OUTPUT_CHARS_PER_ITEM,
   PROMPT_SCAFFOLD_CHARS,
   planRun,
 } from '../../../../src/features/extraction/planRun';
@@ -30,6 +31,7 @@ import {
   buildExtractDataUserPrompt,
   EXTRACT_DATA_ARM_COMPLETENESS_RULE,
   EXTRACT_DATA_OUTCOME_SOURCE_RULE,
+  EXTRACT_DATA_DERIVED_VALUES_RULE,
 } from '../../../../src/features/extraction/skills/extractData';
 
 function makeField(
@@ -54,6 +56,18 @@ function makeField(
     ...overrides,
   };
 }
+
+test.each(['study', 'arm', 'outcome_result'] as const)('計算可能な項目の入力規則と全入力引用を概算する: %s', (entityLevel) => {
+  const field = makeField({ fieldId: 'n', fieldName: 'n', dataType: 'integer', entityLevel });
+  const input = { documents: [makeDocument({ documentId: 'd' })], model: 'unknown' };
+  const enabled = planRun({ ...input, fields: [field] });
+  const disabled = planRun({ ...input, fields: [{ ...field, allowDerivation: false }] });
+  const extraIn = (EXTRACT_DATA_DERIVED_VALUES_RULE.length + 2 + '  derivation: allowed\n'.length) / APPROX_CHARS_PER_TOKEN;
+  expect(Math.abs(enabled.tokensInEstimate - disabled.tokensInEstimate - extraIn)).toBeLessThan(1);
+  const extraOut = DERIVATION_OUTPUT_CHARS_PER_ITEM * ENTITY_INSTANCE_ESTIMATE[entityLevel] / APPROX_CHARS_PER_TOKEN;
+  expect(Math.abs(enabled.tokensOutEstimate - disabled.tokensOutEstimate - extraOut)).toBeLessThan(1);
+  expect(planRun({ ...input, fields: [field], budget: { maxOutputTokensPerCall: disabled.tokensOutEstimate } }).batches[0]!.overBudget).toBe(true);
+});
 
 function makeDocument(overrides: Partial<DocumentRecord> & { documentId: string }): DocumentRecord {
   return {

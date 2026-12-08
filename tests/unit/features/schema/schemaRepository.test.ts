@@ -79,6 +79,16 @@ const FIELD: SchemaField = {
   note: null,
 };
 
+test.each(['FALSE', 'false', '', 'TRUE'])('計算許可 %s の読み書き', async (cell) => {
+  getSheetValuesMock.mockResolvedValue([FIELDS_HEADER, fieldRow({ allow_derivation: cell })]);
+  const fields = await getSchemaFieldsByVersion('s', 1, deps);
+  expect(fields[0]?.allowDerivation).toBe(cell.toLowerCase() !== 'false');
+  jest.mocked(getBatchValues).mockResolvedValue([[FIELDS_HEADER.slice(0, 19)]]);
+  await appendSchemaFields('s', fields, deps);
+  expect(updateRow).toHaveBeenCalledWith('s', 'SchemaFields', 1, FIELDS_HEADER, deps);
+  expect(appendRowsMock.mock.calls[0]?.[2][0]?.[19]).toBe(cell.toLowerCase() !== 'false');
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(getBatchValues).mockResolvedValue([[FIELDS_HEADER]]);
@@ -170,6 +180,7 @@ describe('appendSchemaVersion / appendSchemaFields', () => {
           null,
           null,
           null,
+          true,
         ],
       ],
       deps,
@@ -250,6 +261,7 @@ describe('getSchemaFieldsByVersion', () => {
     ]);
     expect(fields[0]).toEqual({
       maxQuotes: null,
+      allowDerivation: true,
       multiSelect: null,
       schemaVersion: 1,
       fieldId: 'f-1',
@@ -374,8 +386,8 @@ test('先頭15列のヘッダが異なっても従来の位置で読み取る', 
 test('20列目以降の利用者追加列は検査せず空セルを追記する', async () => {
   jest.mocked(getBatchValues).mockResolvedValue([[[...FIELDS_HEADER, 'custom', 'another']]]);
   await appendSchemaFields('sheet-1', [FIELD], deps);
-  expect(appendRowsMock.mock.calls[0]?.[2][0]).toHaveLength(21);
-  expect(appendRowsMock.mock.calls[0]?.[2][0]?.slice(19)).toEqual([null, null]);
+  expect(appendRowsMock.mock.calls[0]?.[2][0]).toHaveLength(22);
+  expect(appendRowsMock.mock.calls[0]?.[2][0]?.slice(20)).toEqual([null, null]);
   expect(updateRow).not.toHaveBeenCalled();
 });
 

@@ -19,6 +19,67 @@ import { quoteKeyOf } from '../../../../src/features/verification/evidenceBundle
 import { setUiLanguage } from '../../../../src/lib/i18n';
 import { SQ_TRANSLATIONS_JA } from '../../../../src/lib/rob/sqTranslationsJa';
 
+test.each([
+  ['integer', 'v1/2', '1', 'mismatch'], ['float', 'v1/2', '1.2', 'match'],
+  // 1.2 を有効数字 1 桁の 1 に丸めた値は、粗すぎる丸めとして不一致にする
+  ['float', 'v1/2', '1', 'mismatch'],
+  ['float', 'v1/2', '1.00', 'mismatch'], ['integer', 'v1', '2', 'match'],
+  ['float', 'v1', 'text', 'mismatch'], ['float', 'v1/0', '2', 'error'],
+] as const)('計算セルの型別比較・再計算表示: %s %s %s', (dataType, formula, value, comparison) => {
+  const derivation = { derivationId: 'calc', formula,
+    inputs: [{ id: 'v1', label: '人数', value: '2.4' }] };
+  if (formula === 'v1') derivation.inputs[0]!.value = '2';
+  const evidence = makeEvidence({ value, derivation, quoteSeq: 1 });
+  const cell = makeCell({ field: makeField({ fieldName: 'numeric', dataType }), evidence, quotes: [evidence] });
+  const root = renderCell(cell, makeModel(), makeHandlers());
+  expect(root.querySelector('.verify__badge--calculated')?.textContent).toBe('計算値');
+  expect(root.querySelector('.verify__derivation')?.textContent).toContain(`式: ${formula}`);
+  expect(root.querySelector('.verify__quotes-theme')?.textContent).toBe(`v1 人数: ${derivation.inputs[0]!.value}`);
+  expect(root.querySelector('.verify__derivation--warning') !== null).toBe(comparison !== 'match');
+  if (comparison === 'error') expect(root.textContent).toContain('式を評価できません: division_by_zero');
+  else if (comparison === 'mismatch') expect(root.textContent).toContain('再計算結果が AI 値と一致しません');
+  else expect(root.querySelector('.verify__derivation')?.textContent).toContain(formula === 'v1' ? ' = 2' : ' = 1.2');
+});
+
+test('計算入力の失敗・破損を区別し、引用編集を隠し、画像引用はページへジャンプする', () => {
+  const derivation = { derivationId: 'calc', formula: 'v1', inputs: [{ id: 'v1', label: '人数', value: '2' }] };
+  const evidence = makeEvidence({ derivation, value: '2', quoteSeq: 1, anchorStatus: null });
+  const cell = makeCell({ field: makeField({ fieldName: 'numeric', dataType: 'integer' }), evidence, quotes: [evidence] });
+  const handlers = makeHandlers();
+  const state: QuoteEditState = { quotes: aiCellQuotes({ evidence, quotes: [evidence] }), evidence: [evidence],
+    edited: true, newerAiAvailable: true, baseRunId: 'old', saving: false, error: null };
+  const model = makeModel({ quoteEdit: new Map([[cell.cellKey, state]]) });
+  const root = renderCell(cell, model, handlers);
+  expect(root.querySelector('.verify__derivation--warning')).toBeNull();
+  expect(root.querySelector('.verify__quote-remove, .verify__quote-reset, .verify__quote-theme-input')).toBeNull();
+  root.querySelector<HTMLButtonElement>('.verify__quote-jump')!.click();
+  expect(handlers.onJump).toHaveBeenCalledWith(quoteKeyOf(evidence));
+  evidence.anchorStatus = 'failed';
+  expect(renderCell(cell, model, handlers).querySelector('.verify__derivation--warning')?.textContent)
+    .toContain('入力の引用を本文で確認できません');
+  evidence.derivationBroken = true;
+  expect(renderCell(cell, model, handlers).querySelector('.verify__derivation--warning')?.textContent).toBe('計算の記録を読めません');
+  const independent = renderCell(cell, { ...model, quoteEdit: undefined, mode: 'independent', unanchoredAcceptWarning: { cellKey: cell.cellKey, reason: 'derivation' } }, handlers);
+  expect(independent.querySelector('.verify__badge--calculated, .verify__derivation, .verify__quote, .verify__unanchored-warning')).toBeNull();
+});
+
+test('ページ不明の未照合計算入力にはジャンプボタンを出さない', () => {
+  const evidence = makeEvidence({ anchorStatus: null, page: null, quoteSeq: 1,
+    derivation: { derivationId: 'calc', formula: 'v1', inputs: [{ id: 'v1', label: '人数', value: '2' }] },
+  });
+  const root = renderCell(makeCell({ evidence, quotes: [evidence] }), makeModel(), makeHandlers());
+  expect(root.querySelector('.verify__quote-jump')).toBeNull();
+});
+
+test('引用位置が壊れている計算記録は入力名の代わりに従来の見出しへ戻す', () => {
+  const evidence = makeEvidence({ derivation: { derivationId: 'calc', formula: 'v1', inputs: [] }, quoteSeq: 1 });
+  const root = renderCell(makeCell({ evidence, quotes: [evidence] }), makeModel(), makeHandlers());
+  expect(root.querySelector('.verify__quotes-theme')?.textContent).toBe('（テーマ名なし）');
+  evidence.quoteSeq = null;
+  expect(renderCell(makeCell({ evidence, quotes: [evidence] }), makeModel(), makeHandlers())
+    .querySelector('.verify__quotes-theme')?.textContent).toBe('（テーマ名なし）');
+});
+
 test('引用一覧はテーマ・全文・引用別ジャンプと失敗時検索を持ち、再特定は出さない', () => {
   const first = makeEvidence({ quoteSeq: 1, quoteTheme: 'テーマ', quote: 'first' });
   const second = makeEvidence({ quoteSeq: 2, quote: 'second', anchorStatus: 'failed' });

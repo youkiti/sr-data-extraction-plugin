@@ -559,6 +559,29 @@ describe('AnthropicProvider.chat', () => {
 });
 
 describe('toAnthropicSchema', () => {
+  test.each([[false, false], [false, true], [true, false], [true, true]])(
+    '計算記録の変換: box=%s derivation=%s', (box, derivation) => {
+      const converted = toAnthropicSchema(extractDataResponseSchema(box, derivation));
+      const items = converted['items'] as Record<string, unknown>;
+      const properties = items['properties'] as Record<string, unknown>;
+      expect(properties['box_2d'] !== undefined).toBe(box);
+      if (!derivation) {
+        expect(properties['derivation']).toBeUndefined();
+        return;
+      }
+      expect(items['required']).toContain('derivation');
+      expect(properties['derivation']).toEqual({ anyOf: [{
+        type: 'object', required: ['formula', 'inputs'], additionalProperties: false,
+        properties: { formula: { type: 'string' }, inputs: { type: 'array', items: {
+          type: 'object', required: ['id', 'label', 'value', 'quote', 'page', 'section', 'document_index'],
+          additionalProperties: false,
+          properties: { id: { type: 'string' }, label: { type: 'string' }, value: { type: 'string' },
+            quote: { type: 'string' }, page: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
+            section: { anyOf: [{ type: 'string' }, { type: 'null' }] }, document_index: { type: 'integer' } },
+        } } },
+      }, { type: 'null' }] });
+    },
+  );
   test('type: string はそのまま通す', () => {
     expect(toAnthropicSchema({ type: 'string' })).toEqual({ type: 'string' });
   });

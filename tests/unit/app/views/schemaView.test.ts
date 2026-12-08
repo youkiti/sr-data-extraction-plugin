@@ -7,6 +7,34 @@ import { DTA_ARM_FIELD_REPLACEMENTS } from '../../../../src/features/schema/dtaA
 import { updateEditorRow } from '../../../../src/app/services/schemaService';
 import { createStore } from '../../../../src/app/store';
 
+test.each(['integer', 'float', 'text', 'enum', 'boolean', 'date'] as const)('計算許可は数値型だけに表示し、既定 ON と OFF を保持する: %s', (dataType) => {
+  const { ctx, callbacks } = makeCtx();
+  for (const allowDerivation of [undefined, true, false]) {
+    const row = makeEditorRow({ dataType, allowDerivation });
+    const root = renderSchemaView(makeState({ versions: [], editorRows: [row] }), ctx);
+    const checkbox = root.querySelector<HTMLInputElement>('.schema__allow-derivation');
+    if (dataType !== 'integer' && dataType !== 'float') {
+      expect(checkbox).toBeNull();
+      continue;
+    }
+    expect(checkbox!.checked).toBe(allowDerivation !== false);
+    checkbox!.checked = !checkbox!.checked;
+    checkbox!.dispatchEvent(new Event('change'));
+    expect(callbacks.onEditRow).toHaveBeenLastCalledWith(0, { allowDerivation: allowDerivation === false });
+    expect(checkbox!.parentElement!.textContent).toContain('本文の数値から計算してよい');
+  }
+});
+
+test('計算許可を OFF にしたまま型を変えて戻せる', () => {
+  const store = createStore(makeState({ versions: [], editorRows: [makeEditorRow({ dataType: 'integer', allowDerivation: false })] }));
+  const { ctx, callbacks } = makeCtx();
+  callbacks.onEditRow.mockImplementation((index, patch) => updateEditorRow(store, index, patch));
+  updateEditorRow(store, 0, { dataType: 'text' });
+  expect(renderSchemaView(store.getState(), ctx).querySelector('.schema__allow-derivation')).toBeNull();
+  updateEditorRow(store, 0, { dataType: 'float' });
+  expect(renderSchemaView(store.getState(), ctx).querySelector<HTMLInputElement>('.schema__allow-derivation')!.checked).toBe(false);
+});
+
 test.each(['ja', 'en'] as const)('DTA の警告から編集中のラベルと指示文だけを書き換える（%s）', (language) => {
   setUiLanguage(language);
   const rows = [
@@ -1627,6 +1655,19 @@ describe('renderSchemaView', () => {
         ctx,
       );
       expect(view.querySelector('#schema-redraft-protected')).toBeNull();
+    });
+
+    test('計算許可の変更は日本語の属性名で表示する', () => {
+      const { ctx } = makeCtx();
+      // AI の再ドラフトは計算の許可を現行版から引き継ぐので、差が出る「前の版に戻す」の差分で確かめる
+      const diff = buildRevertDiff(
+        [makeField({ fieldId: 'f-1', fieldName: 'total', dataType: 'integer', allowDerivation: false })],
+        [makeField({ fieldId: 'f-1', fieldName: 'total', dataType: 'integer', allowDerivation: true })],
+      );
+      const view = renderSchemaView(makeState({ versions: [makeVersion(1)],
+        redraft: { diff, selection: defaultRedraftSelection(diff) } }), ctx);
+      expect(view.querySelector('.schema__redraft-changes')?.textContent)
+        .toContain('本文の数値から計算してよい');
     });
 
     test('反映 / キャンセルのボタンが配線されている', () => {

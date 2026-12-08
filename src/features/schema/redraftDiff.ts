@@ -23,6 +23,7 @@ export type RedraftComparedKey =
   | 'extractionInstruction'
   | 'multiSelect'
   | 'maxQuotes'
+  | 'allowDerivation'
   | 'example';
 
 /** 比較する順序（差分表示の列順に対応させる） */
@@ -36,6 +37,7 @@ const COMPARED_KEYS: readonly RedraftComparedKey[] = [
   'required',
   'extractionInstruction',
   'maxQuotes',
+  'allowDerivation',
   'multiSelect',
   'example',
 ];
@@ -113,6 +115,7 @@ type ComparableSource = Pick<
   | 'extractionInstruction'
   | 'multiSelect'
   | 'maxQuotes'
+  | 'allowDerivation'
   | 'example'
 >;
 
@@ -153,6 +156,8 @@ function stringifyAttr(key: RedraftComparedKey, source: ComparableSource): strin
     }
     case 'maxQuotes':
       return source.maxQuotes === null ? null : String(source.maxQuotes);
+    case 'allowDerivation':
+      return String(source.allowDerivation !== false);
     case 'example':
       return source.example;
   }
@@ -250,12 +255,13 @@ export function buildRedraftDiff(
       freeTextValues: config.freeTextValues.filter((value) => allowed.includes(value)),
     } : null;
     const patch = {
+      allowDerivation: field.allowDerivation !== false,
       maxQuotes,
       multiSelect: multiSelect !== null,
       exclusiveValues: multiSelect?.exclusiveValues.join('|') || null,
       freeTextValues: multiSelect?.freeTextValues.join('|') || null,
     };
-    const inherited = proposed.maxQuotes === patch.maxQuotes && proposed.multiSelect === patch.multiSelect
+    const inherited = proposed.allowDerivation === patch.allowDerivation && proposed.maxQuotes === patch.maxQuotes && proposed.multiSelect === patch.multiSelect
       && proposed.exclusiveValues === patch.exclusiveValues && proposed.freeTextValues === patch.freeTextValues
       ? proposed : { ...proposed, ...patch };
     const rowChanges = computeChanges(field, { ...inherited, multiSelect });
@@ -319,6 +325,7 @@ export function schemaFieldToEditorRow(field: SchemaField): SchemaEditorRow {
     aiGenerated: field.aiGenerated,
     note: field.note,
     maxQuotes: field.maxQuotes,
+    allowDerivation: field.allowDerivation !== false,
     multiSelect: multiSelectConfigOf(field) !== null,
     exclusiveValues: multiSelectConfigOf(field)?.exclusiveValues.join('|') || null,
     freeTextValues: multiSelectConfigOf(field)?.freeTextValues.join('|') || null,
@@ -539,7 +546,10 @@ export function buildImportDiff(
   const currentEntries: RedraftEntry[] = [];
   for (const field of current) {
     const name = field.fieldName.trim();
-    const row = importedByName.get(name);
+    const importedRow = importedByName.get(name);
+    const row = importedRow === undefined ? undefined : {
+      ...importedRow, allowDerivation: importedRow.allowDerivation ?? field.allowDerivation ?? true,
+    };
     if (row === undefined) {
       const item: RedraftRemovedItem = { current: field };
       removed.push(item);
@@ -558,7 +568,9 @@ export function buildImportDiff(
     }
   }
   const addedNames = new Set(importedByName.keys());
-  const added: RedraftAddedItem[] = Array.from(importedByName.values()).map((row) => ({ row: { ...row, fieldId: null } }));
+  const added: RedraftAddedItem[] = Array.from(importedByName.values()).map((row) => ({
+    row: { ...row, fieldId: null, allowDerivation: row.allowDerivation ?? true },
+  }));
   const importOrder = Array.from(new Set(imported.map((row) => row.fieldName.trim())));
   return {
     added,

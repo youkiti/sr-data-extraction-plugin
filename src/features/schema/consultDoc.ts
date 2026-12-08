@@ -158,6 +158,9 @@ function renderFieldSpec(field: SchemaField): string {
   if (field.maxQuotes !== null) {
     items.push(`引用の上限: ${field.maxQuotes} 件（複数の根拠を引用する項目）`);
   }
+  if (field.dataType === 'integer' || field.dataType === 'float') {
+    items.push(`本文の数値から計算してよい: ${field.allowDerivation !== false}`);
+  }
   items.push(`抽出指示: ${e(field.extractionInstruction)}`);
   if (field.example !== null && field.example !== '') {
     items.push(`例: ${e(field.example)}`);

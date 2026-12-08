@@ -79,9 +79,9 @@ describe('outcomeTemplates', () => {
     expect(unitRow?.example).toBe('mmHg');
   });
 
-  test('連続: outcome_sd は SD 換算を禁じ代替項目へ誘導する指示を持つ', () => {
+  test('連続: outcome_sd は 根拠付き SD 計算を許し代替項目へ誘導する指示を持つ', () => {
     const sdRow = OUTCOME_TEMPLATE_CONTINUOUS.find((row) => row.fieldName === 'outcome_sd');
-    expect(sdRow?.extractionInstruction).toContain('Never compute SD from SE, CI, IQR or range');
+    expect(sdRow?.extractionInstruction).toContain('Never estimate SD from a median, IQR or range');
     expect(sdRow?.extractionInstruction).toContain('outcome_ci_lower');
     expect(sdRow?.extractionInstruction).toContain('outcome_q1');
   });

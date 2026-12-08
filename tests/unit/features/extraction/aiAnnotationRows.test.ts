@@ -60,6 +60,17 @@ const FIELDS: SchemaField[] = [
 ];
 
 describe('buildAiAnnotationRows', () => {
+  test('計算セルは入力ごとの引用があっても計算値を AI 行へ転記し、未報告にしない', () => {
+    const derivation = { derivationId: '00000000-0000-4000-8000-000000000001',
+      formula: 'v1+v2', inputs: [{ id: 'v1', label: 'n1', value: '60' }, { id: 'v2', label: 'n2', value: '60' }] };
+    const evidence = ['f-study', 'f-arm-n'].flatMap((fieldId) => [1, 2].map((quoteSeq) =>
+      makeEvidence({ fieldId, entityKey: fieldId === 'f-study' ? '-' : 'arm:1',
+        value: '120', notReported: false, quoteSeq, derivation })));
+    const result = buildAiAnnotationRows(evidence, FIELDS, PARAMS);
+    expect(result.studyRows[0]!.values).toEqual({ sample_size_total: '120' });
+    expect(result.resultsRows).toHaveLength(1);
+    expect(result.resultsRows[0]).toMatchObject({ value: '120', notReported: false });
+  });
   test('study レベルは study ごとに 1 行の StudyDataRow（wide）へまとめる', () => {
     const { studyRows, resultsRows } = buildAiAnnotationRows(
       [

@@ -202,10 +202,11 @@ async function initApp(
     documents?: Record<string, unknown>[];
     /** 陳腐化バナー（issue #197）検証用。指定時のみ protocol.records へ 1 件注入する */
     protocolVersion?: number;
+    reloadSchema?: boolean;
   } = {},
 ): Promise<void> {
   await page.addInitScript(
-    ({ schemaState, versions, documents, protocolVersion }) => {
+    ({ schemaState, versions, documents, protocolVersion, reloadSchema }) => {
       const win = window as unknown as Record<string, unknown>;
       win.chrome = {
         storage: {
@@ -275,7 +276,8 @@ async function initApp(
           merging: false,
           mergeError: null,
         },
-        schema: schemaState,
+        schema: reloadSchema && sessionStorage.getItem('schema-saved') === 'true'
+          ? { ...schemaState, versions: null, currentFields: null, editorRows: null } : schemaState,
         ...(protocolVersion === null
           ? {}
           : {
@@ -308,10 +310,63 @@ async function initApp(
       versions: options.schemaVersions ?? 0,
       documents: options.documents ?? [DOCUMENT],
       protocolVersion: options.protocolVersion ?? null,
+      reloadSchema: options.reloadSchema ?? false,
     },
   );
   await page.goto('/app/app.html#/schema');
 }
+
+test('数値型だけに既定 ON の計算許可を出し、OFF のまま確定・再読込できる', async ({ page }) => {
+  const tables: Record<string, unknown[][]> = {
+    // 読込時の列の確認（Evidence・Decisions 等）には、全タブの見出し行だけを返す
+    ...Object.fromEntries(Object.entries(SHEET_HEADERS).map(([title, header]) => [title, [[...header]]])),
+    Protocol: [PROTOCOL_HEADERS, PROTOCOL_ROW],
+  };
+  await page.route('https://sheets.googleapis.com/**', async (route) => {
+    const request = route.request();
+    const url = decodeURIComponent(request.url());
+    const title = Object.keys(tables).find((key) => url.includes(key));
+    if (request.method() === 'GET') {
+      if (url.includes('batchGet')) {
+        await route.fulfill({ json: { valueRanges: [{ values: title ? tables[title]!.slice(0, 1) : [] }] } });
+      } else {
+        await route.fulfill({ json: { values: title ? tables[title] : [] } });
+      }
+      return;
+    }
+    if (title && url.includes('/values/')) {
+      const body = request.postDataJSON() as { values: unknown[][] };
+      const rows = body.values.map((row) => row.map((value) => value == null ? ''
+        : typeof value === 'boolean' ? (value ? 'TRUE' : 'FALSE') : String(value)));
+      if (url.includes(':append')) tables[title]!.push(...rows);
+      else if (request.method() === 'PUT') {
+        const startRow = Number(/!A(\d+)/.exec(url)?.[1] ?? '1');
+        rows.forEach((row, index) => { tables[title]![startRow - 1 + index] = row; });
+      }
+    }
+    await route.fulfill({ json: {} });
+  });
+  await initApp(page, { ...EMPTY_SCHEMA_STATE, editorRows: [
+    makeEditorRow({ dataType: 'integer', fieldName: 'total' }),
+    makeEditorRow({ dataType: 'float', fieldName: 'mean' }),
+    makeEditorRow({ fieldName: 'country' }),
+  ] }, { reloadSchema: true });
+  const rows = page.locator('#schema-editor-table tbody tr');
+  await expect(rows.nth(0).locator('.schema__allow-derivation')).toBeChecked();
+  await expect(rows.nth(1).locator('.schema__allow-derivation')).toBeChecked();
+  await expect(rows.nth(2).locator('.schema__allow-derivation')).toHaveCount(0);
+  await rows.nth(0).locator('.schema__allow-derivation').uncheck();
+  await page.locator('#schema-confirm').click();
+  await expect(page.locator('#schema-confirmed')).toBeVisible();
+  const headers = tables.SchemaFields![0] as string[];
+  expect(tables.SchemaFields![1]![headers.indexOf('allow_derivation')]).toBe('FALSE');
+  await page.evaluate(() => sessionStorage.setItem('schema-saved', 'true'));
+  await page.reload();
+  await expect(page.locator('#schema-confirmed')).toBeVisible();
+  await page.locator('#schema-new-version').click();
+  await expect(page.locator('.schema__allow-derivation').nth(0)).not.toBeChecked();
+  await expect(page.locator('.schema__allow-derivation').nth(1)).toBeChecked();
+});
 
 test('ドラフト前: サンプル論文セレクタとモデル選択を表示し、未選択の実行はエラー案内する', async ({ page }) => {
   await initApp(page, EMPTY_SCHEMA_STATE);
@@ -970,7 +1025,7 @@ test('スキーマのファイル: 確定済みの版を CSV で書き出す（i
   expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
   const lines = bytes.subarray(3).toString('utf-8').split('\r\n');
   expect(lines[0]).toBe(
-    'section,field_name,field_label,entity_level,data_type,unit,allowed_values,required,extraction_instruction,example,note,max_quotes,multi_select,exclusive_values,free_text_values',
+    'section,field_name,field_label,entity_level,data_type,unit,allowed_values,required,extraction_instruction,example,note,max_quotes,multi_select,exclusive_values,free_text_values,allow_derivation',
   );
   expect(lines[1]).toContain(',study_design,');
 });
