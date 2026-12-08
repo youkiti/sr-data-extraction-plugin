@@ -13,6 +13,10 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ## 未リリース / Unreleased
 
+（まだありません / Nothing yet）
+
+## v0.37.0（2026-12-08）
+
 ### AI の結果に影響する変更 / Changes that affect AI output
 
 - どの文書にも直接記載のない数値を、報告された数値から計算できるようにしました（integer / float の項目別スイッチ、既定 ON）。式と全入力の引用を記録して再検証し、median / IQR / range からの推定は行いません。連続アウトカムの SD 抽出指示を変更し、extract-data プロンプト版数を 17 → 18 に上げました（2026-12-07、issue #592）。  
