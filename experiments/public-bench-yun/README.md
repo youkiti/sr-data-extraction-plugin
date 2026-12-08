@@ -92,3 +92,13 @@ spark-apikeys run --keys GEMINI_API_KEY,ANTHROPIC_API_KEY -- npm run run
 副指標は stats に保存する。run 失敗率、全台帳試行・再試行・失敗分類、応答のある run（`format_error` を含む）の最終応答時間と台帳全試行の時間それぞれの平均・中央値、台帳全試行の時間・トークン・報告単価と定価による費用の合計および RCT 平均、引用の照合状態数と成功率を記録する。引用あり・未報告以外の候補を分母とし、`nonFailedRate` は failed 以外の割合、`successRate` は評価 A に合わせ null と failed を成功に含めない割合とする。codex の費用は null、`costNote` は `subscription_not_computable`。
 
 検証コマンドは `npm run typecheck`、`npm test`、`"$PY" -m unittest score/test_score_yun.py`。Python の上流依存テストは `YUN_ROOT` 未設定なら省略し、純粋関数の検査だけを行う。実 API は呼ばない。
+
+## プロンプト版数の比較
+
+`docs/evaluation-plan.md` §14 に従い、各版の records を 3 回分ずつ渡し、同じ RCT 抽出内で版数 18 − 17 の完全一致と引用照合の差・95% 区間を計算する。`--v17` と `--v18` は繰り返し指定できる。上流 checkout、既存の draws、各 records と同じ場所の `<model>.stats.json` が必要。古い stats に `quotes.byRct` がない場合は保存済み run を再変換する。JSON に反復ごとの値・標本 SD・計算値・費用・時間と引用照合の後退判定を保存する。
+
+```bash
+python3 score/compare_versions.py --yun-root "$YUN_ROOT" --draws outputs/draws-M.json --v17 outputs/records-old1/gemini-3.8-flash.json --v17 outputs/records-old2/gemini-3.8-flash.json --v17 outputs/records-old3/gemini-3.8-flash.json --v18 outputs/records-new1/gemini-3.8-flash.json --v18 outputs/records-new2/gemini-3.8-flash.json --v18 outputs/records-new3/gemini-3.8-flash.json --out outputs/compare.json
+```
+
+`allow-calc` は版数 17 専用の感度分析であり、現在のプロンプト版数では明示的に拒否する。通常の `default` を使う。

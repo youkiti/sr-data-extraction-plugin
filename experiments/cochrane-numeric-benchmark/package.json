@@ -14,6 +14,7 @@
     "recheck-list": "tsx src/recheckList.ts",
     "recheck-readers": "tsx src/recheckReadersCli.ts",
     "score": "tsx src/scoreCli.ts",
+    "compare-versions": "tsx src/compareVersions.ts",
     "analyses": "tsx src/analysesCli.ts"
   },
   "devDependencies": {

@@ -1,4 +1,4 @@
-import { buildExtractDataSystemPrompt, buildExtractDataUserContent, extractDataResponseSchema } from '../../../src/features/extraction/skills/extractData';
+import { buildExtractDataSystemPrompt, buildExtractDataUserContent, extractDataResponseSchema, hasDerivableField, EXTRACT_DATA_PROMPT_VERSION } from '../../../src/features/extraction/skills/extractData';
 import { EXTRACT_DATA_TEMPERATURE } from '../../../src/features/extraction/executeRun';
 import type { SchemaField } from '../../../src/domain/schemaField';
 import type { ChatMessage, ChatOptions } from '../../../src/lib/llm/LLMProvider';
@@ -9,6 +9,7 @@ export const DEFAULT_RULE_SENTENCE = 'Never infer, compute, or guess values that
 export const ALLOW_CALC_RULE_SENTENCE = 'Never infer or guess values that are not explicitly stated.';
 export function systemPrompt(variant: PromptVariant, prompt = buildExtractDataSystemPrompt(false, false)): string {
   if (variant === 'default') return prompt;
+  if (Number(EXTRACT_DATA_PROMPT_VERSION) !== 17) throw new Error('allow-calc はプロンプト版数 17 専用です。置換対象文が正確に 1 回ある版数 17 を使用してください');
   if (prompt.split(DEFAULT_RULE_SENTENCE).length !== 2) {
     throw new Error('allow-calc の置換対象文はシステムプロンプトに正確に 1 回必要です');
   }
@@ -40,6 +41,6 @@ export function buildStudyRequest(study: Study, documents: Document[], variant =
     { role: 'system', content: systemPrompt(variant) },
     { role: 'user', content: buildExtractDataUserContent({ fields, outcomeList: buildOutcomeList(study.icos), protocolContext: null, documents }) },
   ];
-  const chatOptions: ChatOptions = { temperature: EXTRACT_DATA_TEMPERATURE, responseSchema: extractDataResponseSchema(false) };
+  const chatOptions: ChatOptions = { temperature: EXTRACT_DATA_TEMPERATURE, responseSchema: extractDataResponseSchema(false, hasDerivableField(fields)) };
   return { fields, messages, chatOptions, documentCount: documents.length };
 }

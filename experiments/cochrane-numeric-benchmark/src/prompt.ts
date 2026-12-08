@@ -1,4 +1,4 @@
-import { buildExtractDataSystemPrompt, buildExtractDataUserContent, extractDataResponseSchema } from '../../../src/features/extraction/skills/extractData';
+import { buildExtractDataSystemPrompt, buildExtractDataUserContent, extractDataResponseSchema, hasDerivableField } from '../../../src/features/extraction/skills/extractData';
 import { EXTRACT_DATA_TEMPERATURE } from '../../../src/features/extraction/executeRun';
 import type { ChatMessage, ChatOptions } from '../../../src/lib/llm/LLMProvider';
 import type { Study, UsableDocument } from './evaluationSet';
@@ -12,7 +12,7 @@ export function buildStudyRequest(study: Study, docs: UsableDocument[]) {
     { role: 'system', content: buildExtractDataSystemPrompt(false, false) },
     { role: 'user', content: buildExtractDataUserContent({ ...input, documents }) },
   ];
-  const chatOptions: ChatOptions = { temperature: EXTRACT_DATA_TEMPERATURE, responseSchema: extractDataResponseSchema(false) };
+  const chatOptions: ChatOptions = { temperature: EXTRACT_DATA_TEMPERATURE, responseSchema: extractDataResponseSchema(false, hasDerivableField(input.fields)) };
   return { fields: input.fields, messages, chatOptions, documentCount: documents.length };
 }
 export function promptCharacters(messages: ChatMessage[]): number {
@@ -32,7 +32,7 @@ export function buildStudyRequests(study: Study, docs: UsableDocument[], k: numb
       { role: 'system', content: buildExtractDataSystemPrompt(false, false) },
       { role: 'user', content: buildExtractDataUserContent({ ...input, documents }) },
     ];
-    const chatOptions: ChatOptions = { temperature: EXTRACT_DATA_TEMPERATURE, responseSchema: extractDataResponseSchema(false) };
+    const chatOptions: ChatOptions = { temperature: EXTRACT_DATA_TEMPERATURE, responseSchema: extractDataResponseSchema(false, hasDerivableField(input.fields)) };
     requests.push({ fields: input.fields, messages, chatOptions, documentCount: documents.length,
       chunk: requests.length, outcomeIds: input.outcomeList.map((entry) => entry.outcomeId) });
   }
