@@ -124,3 +124,13 @@ npm run analyses -- --source scores
 既定の `upstream` は `COCHRANE_BENCH_ROOT`、文字層、gold lock、再裁定ラベルを必要とし、入力ハッシュとプロンプト版数を検証する。`BENCH_STUDIES` は設定できない。`scores` は上流データなしで values.jsonl の順序から項目番号を復元し、run の利用可能な候補と保存状態を照合する。不一致は件数を JSON に残して停止する。このモードの解析1・解析4・解析3の脚注集計は `status: needs_upstream` となる。
 
 入力の既定ラベルは `--main-label a-v1-20261125`、`--sol-label sol-med-v1-20261126`、`--smoke-label smoke`。pilot は `--pilot outputs/pilot-seed20261126-n10.json` で変更できる。出力は既定で `outputs/analyses-20261201/analyses.json` と `analyses.md`（`--out <dir>` で変更）。相対パスはハーネスのフォルダを基準とする。JSON は全集計と本文の文脈標本を含むため、従来の outputs と同じく git に含めない。Markdown は解析ごとの要約表と誤値細分類の優先規則を含む。
+
+## プロンプト版数の比較
+
+版数 17 の run は `06a78a01` の checkout で採点する。比較に必要な採点出力はその `values.jsonl` だけであり、現在の版数の採点コードで旧 run を採点し直さない。各側のプロンプト版数（17 / 18）と、両側を通じた絶対 run パスの重複を検査する。3 回未満の入力もスモーク確認用に受け付け、警告を出す。保存状態と run の構造的な回答状態を照合し、summary があればラベル・版数も検証する。`values.jsonl` に gold がないため、一意な回答の match / wrong_value は保存状態を引き継ぐ。計算値は値数とラベル×状態を残し、再計算一致・全入力照合の分母は導出 ID ごとのレコード数とする。直接記載候補は導出集計に含めず、ID 欠落の導出候補は各項目を別レコードとする。
+
+`docs/evaluation-plan.md` §14 の反復平均と対応差の区間・後退判定を、保存済みの採点値、run、台帳から求める。各版は 3 回を用意し、`--v17` と `--v18` に `ラベル@outputsフォルダ` をそれぞれ繰り返して渡す。フォルダの相対パスはハーネス基準で、別チェックアウトの絶対パスも使える。件数照合後、出力先に `compare.json` と `compare.md` を保存する。
+
+```bash
+npm run compare-versions -- --v17 old1@outputs --v17 old2@outputs --v17 old3@outputs --v18 new1@outputs --v18 new2@outputs --v18 new3@outputs --model gemini-3.8-flash --out outputs/comparison
+```

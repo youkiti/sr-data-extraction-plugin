@@ -16,7 +16,7 @@ export function buildFields(items: TaskItem[]): SchemaField[] {
     return [{ schemaVersion: 1, fieldId: field, fieldName: field, fieldIndex: index, section: 'outcomes',
       fieldLabel: `${noun} in the ${group} group`, entityLevel: 'outcome_result', dataType: 'float',
       unit: null, allowedValues: null, required: true,
-      extractionInstruction: `${noun} in the ${group} group, for the outcome named in entity_key. Report the number exactly as written in the article; do not calculate, convert or round.`,
+      extractionInstruction: `${noun} in the ${group} group, for the outcome named in entity_key. Report the number exactly as written in the article, without converting units or rounding. If it is not stated, it may be calculated only under the "Derived values" rules.`,
       example: null, aiGenerated: false, note: null, maxQuotes: null, multiSelect: null }];
   });
 }
