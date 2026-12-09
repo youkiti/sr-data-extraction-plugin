@@ -53,7 +53,8 @@ export const OUTCOME_TEMPLATE_BINARY: readonly SchemaEditorRow[] = [
  * + 報告単位の捕捉（outcome_unit_reported）。
  * SD が未報告で SE や信頼区間しか載っていない論文、median + IQR / range で報告する論文
  * （skewed data で頻出。issue #43）に対応するため、報告された統計量をそのまま構造化して
- * 抽出する。SD はその群自身の平均の SE / CI から、根拠を記録して計算してもよい。
+ * 抽出する。SD は、項目の計算の許可が ON のときだけ、その群自身の平均の SE / CI から根拠を記録して
+ * 計算してもよい（既定は OFF。issue #600）。
  * median / IQR / range からの推定は解析段階に残し、群間差の CI からは計算しない。
  * 単位換算も同じく解析段階（R + AI 後工程）へ委ねるため、outcome_unit_reported は論文の表記
  * どおりの単位文字列（例: mmHg, mg/dL, points）をそのまま記録するだけの項目（issue #76）。
@@ -85,7 +86,7 @@ export const OUTCOME_TEMPLATE_CONTINUOUS: readonly SchemaEditorRow[] = [
     fieldLabel: '標準偏差（群別）',
     dataType: 'float',
     extractionInstruction:
-      "Standard deviation of the outcome measure in this arm, as reported, or calculated as a traced derivation from this arm's own SE of the mean and n, or this arm's own 95% CI of the mean and n (only when n >= 60). Use the dedicated fields (outcome_se, outcome_ci_lower/upper, outcome_q1/q3, outcome_min/max) for the reported statistics. Never estimate SD from a median, IQR or range, and never calculate it from the CI of a between-group difference. Mark not_reported when neither a reported SD nor an unambiguous permitted derivation is available.",
+      "Standard deviation of the outcome measure in this arm, as reported. Only when calculation is allowed for this field (\"derivation: allowed\"), it may instead be calculated as a traced derivation from this arm's own SE of the mean and n, or this arm's own 95% CI of the mean and n (only when n >= 60). Use the dedicated fields (outcome_se, outcome_ci_lower/upper, outcome_q1/q3, outcome_min/max) for the reported statistics. Never estimate SD from a median, IQR or range, and never calculate it from the CI of a between-group difference. Mark not_reported when neither a reported SD nor an unambiguous permitted derivation is available.",
     example: '1.8',
   }),
   presetRow({

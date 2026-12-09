@@ -86,6 +86,12 @@ describe('outcomeTemplates', () => {
     expect(sdRow?.extractionInstruction).toContain('outcome_q1');
   });
 
+  test('連続: outcome_sd の計算は計算の許可が ON の項目に限る指示で、プリセットの既定は OFF（issue #600）', () => {
+    const sdRow = OUTCOME_TEMPLATE_CONTINUOUS.find((row) => row.fieldName === 'outcome_sd');
+    expect(sdRow?.extractionInstruction).toContain('Only when calculation is allowed for this field ("derivation: allowed")');
+    expect(sdRow?.allowDerivation).toBe(false);
+  });
+
   test('連続: outcome_mean は median のみ報告時に outcome_median へ誘導する指示を持つ', () => {
     const meanRow = OUTCOME_TEMPLATE_CONTINUOUS.find((row) => row.fieldName === 'outcome_mean');
     expect(meanRow?.extractionInstruction).toContain('outcome_median');
