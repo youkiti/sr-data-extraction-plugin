@@ -74,6 +74,8 @@ try {
     scoredAt: new Date().toISOString(), harnessCommit: commit, promptVersion: EXTRACT_DATA_PROMPT_VERSION,
     runLabel: path.basename(runsDir()).slice('runs-'.length), models: models.map((model) => model.id),
     tiers: selectedTiers(), subset: subsetFile ? subsetName : null, goldLock: lock, counts: evaluationCounts(set), excluded, emptyGold: set.emptyGold,
+    // 部分集合で採点したとき、除外数と空 gold 数は絞る前の全件の値（研究数・値数・採点は部分集合）。
+    excludedScope: subsetFile ? 'full_set' : 'selected',
   }, models: summaries,
     bootstrap: bootstrap(models.map((model) => model.id), rowsByModel),
     excluded });
