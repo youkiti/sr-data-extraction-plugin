@@ -44,7 +44,7 @@ const labels = new Map([['study-1', 'Smith 2020']]);
 test.each([false, true, undefined])('相談用文書に数値項目の計算許可 %p を載せる', (allowDerivation) => {
   for (const dataType of ['integer', 'float'] as const) {
     const html = buildSchemaConsultDocHtml(base({ fields: [makeField({ dataType, allowDerivation })] }));
-    expect(html).toContain(`本文の数値から計算してよい: ${allowDerivation !== false}`);
+    expect(html).toContain(`本文の数値から計算してよい: ${allowDerivation === true}`);
   }
   expect(buildSchemaConsultDocHtml(base({ fields: [makeField({ dataType: 'text' })] })))
     .not.toContain('本文の数値から計算してよい');

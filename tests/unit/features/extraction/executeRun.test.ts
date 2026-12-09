@@ -467,7 +467,7 @@ describe('離れた引用断片の保存', () => {
     }])]);
     const { deps, loadPages } = makeDeps(provider);
     loadPages.mockResolvedValue([{ page: 1, text: heading }, { page: 2, text: data }]);
-    const result = await execute({ runId: 'run-1', plan, fields: [{ ...STUDY_FIELD, dataType: 'float' }] }, deps);
+    const result = await execute({ runId: 'run-1', plan, fields: [{ ...STUDY_FIELD, dataType: 'float', allowDerivation: true }] }, deps);
     expect(result.status).toBe('done');
     expect(result.evidence).toHaveLength(1);
     expect(result.evidence[0]).toMatchObject({ quote, quoteSeq: 1, value: '66.12', notReported: false,

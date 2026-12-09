@@ -66,6 +66,8 @@ const VALID_RAW = {
 test('JSON 転送で計算禁止を保持し、旧形式の未指定と区別する', () => {
   const text = serializeSchemaExport([makeField({ allowDerivation: false })], SOURCE);
   expect(parseSchemaExport(text).rows[0]?.allowDerivation).toBe(false);
+  expect(parseSchemaExport(serializeSchemaExport([makeField()], SOURCE)).rows[0]?.allowDerivation).toBe(false);
+  expect(parseSchemaExport(serializeSchemaExport([makeField({ allowDerivation: true })], SOURCE)).rows[0]?.allowDerivation).toBe(true);
   expect(parseSchemaExport(fileWith([VALID_RAW])).rows[0]?.allowDerivation).toBeUndefined();
   expect(() => parseSchemaExport(fileWith([{ ...VALID_RAW, allowDerivation: 'false' }]))).toThrow('allowDerivation');
 });

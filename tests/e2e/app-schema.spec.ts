@@ -316,7 +316,7 @@ async function initApp(
   await page.goto('/app/app.html#/schema');
 }
 
-test('数値型だけに既定 ON の計算許可を出し、OFF のまま確定・再読込できる', async ({ page }) => {
+test('数値型だけに既定 OFF の計算許可を出し、明示した ON を確定・再読込できる', async ({ page }) => {
   const tables: Record<string, unknown[][]> = {
     // 読込時の列の確認（Evidence・Decisions 等）には、全タブの見出し行だけを返す
     ...Object.fromEntries(Object.entries(SHEET_HEADERS).map(([title, header]) => [title, [[...header]]])),
@@ -352,20 +352,21 @@ test('数値型だけに既定 ON の計算許可を出し、OFF のまま確定
     makeEditorRow({ fieldName: 'country' }),
   ] }, { reloadSchema: true });
   const rows = page.locator('#schema-editor-table tbody tr');
-  await expect(rows.nth(0).locator('.schema__allow-derivation')).toBeChecked();
-  await expect(rows.nth(1).locator('.schema__allow-derivation')).toBeChecked();
+  await expect(rows.nth(0).locator('.schema__allow-derivation')).not.toBeChecked();
+  await expect(rows.nth(1).locator('.schema__allow-derivation')).not.toBeChecked();
   await expect(rows.nth(2).locator('.schema__allow-derivation')).toHaveCount(0);
-  await rows.nth(0).locator('.schema__allow-derivation').uncheck();
+  await rows.nth(0).locator('.schema__allow-derivation').check();
   await page.locator('#schema-confirm').click();
   await expect(page.locator('#schema-confirmed')).toBeVisible();
   const headers = tables.SchemaFields![0] as string[];
-  expect(tables.SchemaFields![1]![headers.indexOf('allow_derivation')]).toBe('FALSE');
+  expect(tables.SchemaFields![1]![headers.indexOf('allow_derivation')]).toBe('TRUE');
+  expect(tables.SchemaFields![2]![headers.indexOf('allow_derivation')]).toBe('FALSE');
   await page.evaluate(() => sessionStorage.setItem('schema-saved', 'true'));
   await page.reload();
   await expect(page.locator('#schema-confirmed')).toBeVisible();
   await page.locator('#schema-new-version').click();
-  await expect(page.locator('.schema__allow-derivation').nth(0)).not.toBeChecked();
-  await expect(page.locator('.schema__allow-derivation').nth(1)).toBeChecked();
+  await expect(page.locator('.schema__allow-derivation').nth(0)).toBeChecked();
+  await expect(page.locator('.schema__allow-derivation').nth(1)).not.toBeChecked();
 });
 
 test('ドラフト前: サンプル論文セレクタとモデル選択を表示し、未選択の実行はエラー案内する', async ({ page }) => {
@@ -1028,6 +1029,7 @@ test('スキーマのファイル: 確定済みの版を CSV で書き出す（i
     'section,field_name,field_label,entity_level,data_type,unit,allowed_values,required,extraction_instruction,example,note,max_quotes,multi_select,exclusive_values,free_text_values,allow_derivation',
   );
   expect(lines[1]).toContain(',study_design,');
+  expect(lines[1]).toMatch(/,FALSE$/);
 });
 
 test('スキーマのファイル: 列を入れ替え・メモ列を足した Shift_JIS の CSV を、行の順で読み込む（issue #469）', async ({ page }) => {

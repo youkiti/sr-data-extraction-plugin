@@ -157,7 +157,7 @@ function stringifyAttr(key: RedraftComparedKey, source: ComparableSource): strin
     case 'maxQuotes':
       return source.maxQuotes === null ? null : String(source.maxQuotes);
     case 'allowDerivation':
-      return String(source.allowDerivation !== false);
+      return String(source.allowDerivation === true);
     case 'example':
       return source.example;
   }
@@ -255,7 +255,7 @@ export function buildRedraftDiff(
       freeTextValues: config.freeTextValues.filter((value) => allowed.includes(value)),
     } : null;
     const patch = {
-      allowDerivation: field.allowDerivation !== false,
+      allowDerivation: field.allowDerivation === true,
       maxQuotes,
       multiSelect: multiSelect !== null,
       exclusiveValues: multiSelect?.exclusiveValues.join('|') || null,
@@ -325,7 +325,7 @@ export function schemaFieldToEditorRow(field: SchemaField): SchemaEditorRow {
     aiGenerated: field.aiGenerated,
     note: field.note,
     maxQuotes: field.maxQuotes,
-    allowDerivation: field.allowDerivation !== false,
+    allowDerivation: field.allowDerivation === true,
     multiSelect: multiSelectConfigOf(field) !== null,
     exclusiveValues: multiSelectConfigOf(field)?.exclusiveValues.join('|') || null,
     freeTextValues: multiSelectConfigOf(field)?.freeTextValues.join('|') || null,
@@ -548,7 +548,7 @@ export function buildImportDiff(
     const name = field.fieldName.trim();
     const importedRow = importedByName.get(name);
     const row = importedRow === undefined ? undefined : {
-      ...importedRow, allowDerivation: importedRow.allowDerivation ?? field.allowDerivation ?? true,
+      ...importedRow, allowDerivation: importedRow.allowDerivation ?? field.allowDerivation ?? false,
     };
     if (row === undefined) {
       const item: RedraftRemovedItem = { current: field };
@@ -569,7 +569,7 @@ export function buildImportDiff(
   }
   const addedNames = new Set(importedByName.keys());
   const added: RedraftAddedItem[] = Array.from(importedByName.values()).map((row) => ({
-    row: { ...row, fieldId: null, allowDerivation: row.allowDerivation ?? true },
+    row: { ...row, fieldId: null, allowDerivation: row.allowDerivation ?? false },
   }));
   const importOrder = Array.from(new Set(imported.map((row) => row.fieldName.trim())));
   return {

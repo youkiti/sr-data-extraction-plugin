@@ -53,8 +53,8 @@
           <span class="en" lang="en">User guide</span>
         </h1>
         <p class="last-updated">
-          <span class="ja" lang="ja">最終更新: __DEPLOY_DATE__ / 対象バージョン: v0.37.0</span>
-          <span class="en" lang="en">Last updated: __DEPLOY_DATE__ / Covers v0.37.0</span>
+          <span class="ja" lang="ja">最終更新: __DEPLOY_DATE__ / 対象バージョン: v0.37.1</span>
+          <span class="en" lang="en">Last updated: __DEPLOY_DATE__ / Covers v0.37.1</span>
         </p>
 
         <nav class="toc" aria-label="目次" data-en-aria-label="Table of contents">
@@ -1206,10 +1206,10 @@
             </li>
             <li>
               <span class="ja" lang="ja"
-                >整数・小数の項目には「本文の数値から計算してよい」があり、既定は ON です。値そのものが未報告でも、本文の数値から式と各入力の引用を残して計算できます。直接報告された値や項目の計算禁止指示を優先します。中央値・IQR・範囲から平均や SD を推定することはありません。</span
+                >整数・小数の項目には「本文の数値から計算してよい」があり、既定は OFF です。計算させたい項目だけオンにします。値そのものが未報告でも、本文の数値から式と各入力の引用を残して計算できます。直接報告された値や項目の計算禁止指示を優先します。中央値・IQR・範囲から平均や SD を推定することはありません。</span
               >
               <span class="en" lang="en"
-                >Integer and float fields have “May be calculated from reported numbers”, on by default. If the value is not reported directly, AI may calculate it from reported numbers, keeping the formula and a quote for every input. A directly reported value and any field instruction forbidding calculation take priority. AI never estimates a mean or SD from a median, IQR or range.</span
+                >Integer and float fields have “May be calculated from reported numbers”, off by default; turn it on only for fields that may be calculated. If the value is not reported directly, AI may calculate it from reported numbers, keeping the formula and a quote for every input. A directly reported value and any field instruction forbidding calculation take priority. AI never estimates a mean or SD from a median, IQR or range.</span
               >
             </li>
             <li>

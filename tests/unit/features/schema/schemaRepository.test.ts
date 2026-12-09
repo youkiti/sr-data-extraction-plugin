@@ -79,14 +79,19 @@ const FIELD: SchemaField = {
   note: null,
 };
 
-test.each(['FALSE', 'false', '', 'TRUE'])('計算許可 %s の読み書き', async (cell) => {
+test.each(['FALSE', 'false', '', 'TRUE', 'true', ' TrUe '])('計算許可 %s の読み書き', async (cell) => {
   getSheetValuesMock.mockResolvedValue([FIELDS_HEADER, fieldRow({ allow_derivation: cell })]);
   const fields = await getSchemaFieldsByVersion('s', 1, deps);
-  expect(fields[0]?.allowDerivation).toBe(cell.toLowerCase() !== 'false');
+  expect(fields[0]?.allowDerivation).toBe(cell.trim().toLowerCase() === 'true');
   jest.mocked(getBatchValues).mockResolvedValue([[FIELDS_HEADER.slice(0, 19)]]);
   await appendSchemaFields('s', fields, deps);
   expect(updateRow).toHaveBeenCalledWith('s', 'SchemaFields', 1, FIELDS_HEADER, deps);
-  expect(appendRowsMock.mock.calls[0]?.[2][0]?.[19]).toBe(cell.toLowerCase() !== 'false');
+  expect(appendRowsMock.mock.calls[0]?.[2][0]?.[19]).toBe(cell.trim().toLowerCase() === 'true');
+});
+
+test('計算許可の列が無い旧形式は OFF と読む', async () => {
+  getSheetValuesMock.mockResolvedValue([FIELDS_HEADER.slice(0, 19), fieldRow().slice(0, 19)]);
+  expect((await getSchemaFieldsByVersion('s', 1, deps))[0]?.allowDerivation).toBe(false);
 });
 
 beforeEach(() => {
@@ -180,7 +185,7 @@ describe('appendSchemaVersion / appendSchemaFields', () => {
           null,
           null,
           null,
-          true,
+          false,
         ],
       ],
       deps,
@@ -261,7 +266,7 @@ describe('getSchemaFieldsByVersion', () => {
     ]);
     expect(fields[0]).toEqual({
       maxQuotes: null,
-      allowDerivation: true,
+      allowDerivation: false,
       multiSelect: null,
       schemaVersion: 1,
       fieldId: 'f-1',

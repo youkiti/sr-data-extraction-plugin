@@ -572,7 +572,7 @@ function renderEditorRow(
     const checkbox = el('input', {
       className: 'schema__allow-derivation', attributes: { type: 'checkbox' },
     });
-    checkbox.checked = row.allowDerivation !== false;
+    checkbox.checked = row.allowDerivation === true;
     checkbox.addEventListener('change', () => edit({ allowDerivation: checkbox.checked }));
     instructionChildren.push(el('label', {}, [checkbox, t('schema.allowDerivation')]));
   }

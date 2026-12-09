@@ -95,7 +95,7 @@ export async function appendSchemaFields(
       ai_generated: field.aiGenerated,
       note: field.note,
       max_quotes: field.maxQuotes,
-      allow_derivation: field.allowDerivation !== false,
+      allow_derivation: field.allowDerivation === true,
       multi_select: multiSelectConfigOf(field) !== null ? true : null,
       exclusive_values: multiSelectConfigOf(field)?.exclusiveValues.join('|') || null,
       free_text_values: multiSelectConfigOf(field)?.freeTextValues.join('|') || null,
@@ -190,7 +190,7 @@ function fromFieldRow(row: readonly string[]): SchemaField {
     example: emptyToNull(cell('example')),
     aiGenerated: toBool(cell('ai_generated')),
     note: emptyToNull(cell('note')),
-    allowDerivation: cell('allow_derivation').trim().toLowerCase() !== 'false',
+    allowDerivation: cell('allow_derivation').trim().toLowerCase() === 'true',
     maxQuotes: cell('max_quotes').trim() !== '' && Number.isInteger(Number(cell('max_quotes')))
       ? Number(cell('max_quotes')) : null,
     multiSelect: toBool(cell('multi_select')) ? {

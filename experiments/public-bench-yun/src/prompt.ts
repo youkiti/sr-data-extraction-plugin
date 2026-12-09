@@ -27,7 +27,10 @@ export function buildFields(icos: Ico[]): SchemaField[] {
       fieldLabel: `${noun} in the ${group} group`, entityLevel: 'outcome_result', dataType: 'float',
       unit: null, allowedValues: null, required: true,
       extractionInstruction: `${noun} in the ${group} group, for the outcome named in entity_key. If the value is not reported directly but is easy to calculate from what is reported (for example, the number of events from a percentage and the group size), calculate it. If there are data for pre- and post-intervention, use the post-intervention data. If the outcome is reported at several timepoints, use the timepoint closest to the outcome timepoint of interest, or the last one. If the value is unavailable, not extractable, or not easy to calculate, mark it as not reported.`,
-      example: null, aiGenerated: false, note: null, maxQuotes: null, multiSelect: null }];
+      example: null, aiGenerated: false, note: null, maxQuotes: null, multiSelect: null,
+      // 版数 18 の評価（docs/evaluation-plan.md §14）は計算を許す条件で流した。issue #600 で本番の既定が
+      // OFF になったため、当時のリクエストを再現するよう明示する
+      allowDerivation: true }];
   });
 }
 export function buildOutcomeList(icos: Ico[]) {

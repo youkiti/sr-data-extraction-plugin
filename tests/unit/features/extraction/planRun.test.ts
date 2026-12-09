@@ -58,7 +58,7 @@ function makeField(
 }
 
 test.each(['study', 'arm', 'outcome_result'] as const)('計算可能な項目の入力規則と全入力引用を概算する: %s', (entityLevel) => {
-  const field = makeField({ fieldId: 'n', fieldName: 'n', dataType: 'integer', entityLevel });
+  const field = makeField({ fieldId: 'n', fieldName: 'n', dataType: 'integer', allowDerivation: true, entityLevel });
   const input = { documents: [makeDocument({ documentId: 'd' })], model: 'unknown' };
   const enabled = planRun({ ...input, fields: [field] });
   const disabled = planRun({ ...input, fields: [{ ...field, allowDerivation: false }] });
