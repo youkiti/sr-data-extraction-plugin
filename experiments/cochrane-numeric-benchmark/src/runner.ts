@@ -9,7 +9,7 @@ import type { ChatOptions, ChatResponse } from '../../../src/lib/llm/LLMProvider
 import { normalizeText } from '../../../src/features/anchoring/normalizeText';
 import { anchorQuote } from '../../../src/features/anchoring/anchorQuote';
 import { anchorQuoteSegments } from '../../../src/features/anchoring/anchorQuoteSegments';
-import { benchRoot, repoRoot, runsDir, selectedModels, codexEffort, codexConcurrency, codexTimeoutMs, outcomesPerRequest, MODELS } from './config';
+import { benchRoot, repoRoot, runsDir, selectedModels, codexEffort, codexConcurrency, apiConcurrency, codexTimeoutMs, outcomesPerRequest, MODELS } from './config';
 import { codexPreflight, createCodexProvider, type CodexResponse } from './codexProvider';
 import { inputRoot, loadEvaluation, printCounts, writeJson } from './io';
 import { buildStudyRequests, promptCharacters } from './prompt';
@@ -58,9 +58,12 @@ export function sentChatOptions(model: typeof MODELS[number], chatOptions: ChatO
   }
   return chatOptions;
 }
-export function workerKeys(pendingModels: readonly typeof MODELS[number][], concurrency: number): string[] {
-  return [...new Set(pendingModels.flatMap((model) => 'keyEnv' in model ? [model.keyEnv] : [])),
+export function workerKeys(pendingModels: readonly typeof MODELS[number][], concurrency: number, apiConcurrency = 1): string[] {
+  return [...[...new Set(pendingModels.flatMap((model) => 'keyEnv' in model ? [model.keyEnv] : []))].flatMap((keyEnv) => Array.from({ length: apiConcurrency }, () => keyEnv)),
     ...Array.from({ length: pendingModels.some((model) => !('keyEnv' in model)) ? concurrency : 0 }, () => 'codex')];
+}
+export function sharedTaker<T>(items: T[]): () => Generator<T> {
+  return function* () { while (items.length) yield items.shift()!; };
 }
 export function anchorItems(items: ValidatedAiItem[], docs: UsableDocument[]) {
   const normalized = docs.map((doc) => doc.pages.map((page) => ({ page: page.page, text: normalizeText(page.text) })));
@@ -91,6 +94,7 @@ export async function main(): Promise<void> {
     const usesCodex = models.some((model) => !('keyEnv' in model));
     const effort = usesCodex ? codexEffort() : null;
     const concurrency = usesCodex ? codexConcurrency() : 1;
+    const apiWorkers = models.some((model) => 'keyEnv' in model) ? apiConcurrency() : 1;
     const timeoutMs = usesCodex ? codexTimeoutMs() : undefined;
     const root = await inputRoot();
     const limits = dry ? null : costLimits();
@@ -151,12 +155,14 @@ export async function main(): Promise<void> {
     await mkdir(dir, { recursive: true });
     const append = ledgerWriter(ledgerFile);
     let stopped = false;
-    const workers = workerKeys(pendingModels, concurrency);
+    const workers = workerKeys(pendingModels, concurrency, apiWorkers);
+    const apiPlans = new Map([...new Set(workers.filter((keyEnv) => keyEnv !== 'codex'))].map((keyEnv) =>
+      [keyEnv, sharedTaker(plans.filter((entry) => 'keyEnv' in entry.model && entry.model.keyEnv === keyEnv && entry.action.kind !== 'skip'))]));
     const codexPlans = plans.filter((entry) => !('keyEnv' in entry.model) && entry.action.kind !== 'skip');
     function* takeCodexPlans() { while (codexPlans.length) yield codexPlans.shift()!; }
     const worker = async (keyEnv: string) => {
       let lastFinished = 0;
-      const queue = keyEnv === 'codex' ? takeCodexPlans() : plans.filter((entry) => 'keyEnv' in entry.model && entry.model.keyEnv === keyEnv && entry.action.kind !== 'skip');
+      const queue = keyEnv === 'codex' ? takeCodexPlans() : apiPlans.get(keyEnv)!();
       for (const plan of queue) {
         if (stopped) return;
         if (plan.action.kind === 'skip' || plan.action.kind === 'finalise') continue;

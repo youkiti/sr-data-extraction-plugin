@@ -26,6 +26,7 @@ task gold が trim 後に空の値は参照行の検索・整合性検査・採�
 | `BENCH_MODELS` | モデル ID の部分集合で限定できる。既定は `MODELS` の全件（gemini-3.8-flash、claude-sonnet-5-5、claude-haiku-5-5）。`optIn` のモデル（gemini-4-hydrogen、qwen4-35b-a3b）は明示したときだけ |
 | `BENCH_CODEX_EFFORT` | codex 選択時は dry run でも必須。low / medium / high。既定値なし |
 | `BENCH_CODEX_CONCURRENCY` | codex の並列数。1〜4 の整数、既定 1 |
+| `BENCH_API_CONCURRENCY` | API のモデル（鍵を持つもの）の鍵ごとの worker の数。1〜4 の整数、既定 1。同じ鍵の worker は研究を 1 つずつ取り合い、小分けの依頼は研究を取った worker が順に流す。台帳と費用の見張りは全 worker で共有 |
 | `BENCH_CODEX_TIMEOUT_MS` | codex の時間上限（ミリ秒）。正の整数、既定 1800000（30 分） |
 | `BENCH_CODEX_JS` | codex.js のパス。指定時は Node 経由で起動。未指定の Windows は APPDATA 配下の npm の導入先、他の OS は PATH の codex |
 | `BENCH_TIERS` | cc-by / cc-by-nc の部分集合。既定は両方 |

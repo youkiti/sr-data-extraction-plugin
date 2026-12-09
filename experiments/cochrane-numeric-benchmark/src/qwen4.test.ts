@@ -6,7 +6,7 @@ import type { ChatOptions } from '../../../src/lib/llm/LLMProvider';
 import { MODELS, selectedModels } from './config';
 import { guardCostUsd, listCostUsd, reportCostUsd, safeError } from './cost';
 import { loopbackFetch } from './loopbackFetch';
-import { providerConfigFor, sentChatOptions, timeoutFetch, timeoutFetchFor, workerKeys } from './runner';
+import { providerConfigFor, sentChatOptions, sharedTaker, timeoutFetch, timeoutFetchFor, workerKeys } from './runner';
 
 const qwen4 = MODELS.find((model) => model.id === 'qwen4-35b-a3b')!;
 const gemini = MODELS.find((model) => model.id === 'gemini-3.8-flash')!;
@@ -261,6 +261,51 @@ test('Qwen の worker は codex の同時数にかかわらず鍵ごとに 1 本
   assert.equal(keys.filter((key) => key === 'QWEN4_API_KEY').length, 1);
   assert.deepEqual(keys, ['GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'QWEN4_API_KEY']);
   assert.deepEqual(workerKeys([qwen4], 4), ['QWEN4_API_KEY']);
+});
+
+test('API worker は鍵の初出順に指定数ずつ並び、codex は独立した並列数で続く', () => {
+  const sonnet = MODELS.find((model) => model.id === 'claude-sonnet-5-5')!;
+  const haiku = MODELS.find((model) => model.id === 'claude-haiku-5-5')!;
+  const codex = MODELS.find((model) => model.id === 'gpt-6.2-sol')!;
+  const models = [qwen4, sonnet, gemini, haiku];
+  assert.deepEqual(workerKeys(models, 1), workerKeys(models, 1, 1));
+  assert.deepEqual(workerKeys(models, 1, 2), ['QWEN4_API_KEY', 'QWEN4_API_KEY', 'ANTHROPIC_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'GEMINI_API_KEY']);
+  assert.deepEqual(workerKeys([gemini, codex, sonnet, haiku], 3, 2),
+    ['GEMINI_API_KEY', 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'ANTHROPIC_API_KEY', 'codex', 'codex', 'codex']);
+});
+
+test('共有配列の二つの consumer は await を挟んでも重複せず元の順に取り出す', async () => {
+  const original = [1, 2, 3, 4, 5, 6];
+  const items = [...original], taken: number[] = [];
+  const take = sharedTaker(items);
+  const first = take(), second = take();
+  const consume = async (queue: Generator<number>) => {
+    const result: number[] = [];
+    for (const item of queue) { taken.push(item); result.push(item); await Promise.resolve(); }
+    return result;
+  };
+  const [a, b] = await Promise.all([consume(first), consume(second)]);
+  assert.deepEqual(a, [1, 3, 5]); assert.deepEqual(b, [2, 4, 6]);
+  assert.equal(a.some((item) => b.includes(item)), false);
+  assert.deepEqual(new Set([...a, ...b]), new Set(original));
+  assert.deepEqual(taken, original); assert.deepEqual(items, []);
+});
+
+test('片方の consumer が途中で return しても残る consumer は共有配列を最後まで取り出す', async () => {
+  const items = [1, 2, 3, 4, 5], taken: number[] = [];
+  const take = sharedTaker(items);
+  const first = take(), second = take();
+  const stopEarly = async () => {
+    for (const item of first) { taken.push(item); await Promise.resolve(); return; }
+  };
+  const consumeRest = async () => {
+    const result: number[] = [];
+    for (const item of second) { taken.push(item); result.push(item); await Promise.resolve(); }
+    return result;
+  };
+  const [, rest] = await Promise.all([stopEarly(), consumeRest()]);
+  assert.deepEqual(rest, [2, 3, 4, 5]);
+  assert.deepEqual(taken, [1, 2, 3, 4, 5]); assert.deepEqual(items, []);
 });
 
 test('送信設定は Qwen の temperature だけ除き、既存モデルでは同じ参照を返す', () => {
