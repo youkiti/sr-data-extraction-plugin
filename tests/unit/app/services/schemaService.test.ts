@@ -929,6 +929,7 @@ describe('エディタ操作', () => {
     addEditorRow(store);
     expect(store.getState().schema.editorRows).toHaveLength(2);
     expect(store.getState().schema.editorRows?.[1]).toEqual(emptyEditorRow());
+    expect(store.getState().schema.editorRows?.[1]?.allowDerivation).toBe(false);
     expect(store.getState().schema.editorErrors.length).toBeGreaterThan(0); // 空行は必須エラー
 
     removeEditorRow(store, 1);

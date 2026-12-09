@@ -24,8 +24,11 @@ test.each([
 ])('壊れた記録 %s', (text) => {
   expect(parseDerivationCell(text)).toEqual({ kind: 'broken' });
 });
-test('数値項目のみ既定で計算を許可する', () => {
-  expect(derivationAllowed({ dataType: 'integer' })).toBe(true);
+test('明示的に許可した数値項目のみ計算を許可する', () => {
+  expect(derivationAllowed({ dataType: 'integer' })).toBe(false);
+  expect(derivationAllowed({ dataType: 'integer', allowDerivation: true })).toBe(true);
+  expect(derivationAllowed({ dataType: 'float' })).toBe(false);
+  expect(derivationAllowed({ dataType: 'text', allowDerivation: true })).toBe(false);
   expect(derivationAllowed({ dataType: 'float', allowDerivation: true })).toBe(true);
   expect(derivationAllowed({ dataType: 'float', allowDerivation: false })).toBe(false);
   expect(derivationAllowed({ dataType: 'text' })).toBe(false);

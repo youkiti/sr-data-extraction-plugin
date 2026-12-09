@@ -55,6 +55,7 @@ const STUDY_FIELD = makeField({
 });
 
 const ARM_FIELD = makeField({
+  allowDerivation: true,
   fieldId: 'f_arm_n',
   fieldName: 'sample_size_arm',
   entityLevel: 'arm',

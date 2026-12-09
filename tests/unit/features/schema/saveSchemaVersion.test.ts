@@ -57,7 +57,7 @@ test.each([false, true, undefined])('計算許可 %p を新版へ保存する', 
     spreadsheetId: 's', rows: [makeRow({ allowDerivation })], outcomes: [], listModeBefore: false,
     parentVersion: 1, protocolVersion: 1, createdByType: 'user_edit', createdBy: '', note: null,
   }, { google });
-  expect(result.fields[0]?.allowDerivation).toBe(allowDerivation !== false);
+  expect(result.fields[0]?.allowDerivation).toBe(allowDerivation === true);
 });
 
 describe('saveSchemaVersion', () => {

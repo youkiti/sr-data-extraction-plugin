@@ -14,6 +14,7 @@ function makeField(
     Partial<SchemaField>,
 ): SchemaField {
   return {
+    allowDerivation: true,
     maxQuotes: null,
     multiSelect: null,
     schemaVersion: 1,

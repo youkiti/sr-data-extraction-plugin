@@ -110,7 +110,7 @@ export async function saveSchemaVersion(
     aiGenerated: row.aiGenerated,
     note: row.note,
     maxQuotes: row.maxQuotes,
-    allowDerivation: row.allowDerivation !== false,
+    allowDerivation: row.allowDerivation === true,
     multiSelect: row.dataType === 'enum' && row.multiSelect ? {
       exclusiveValues: splitPipeList(row.exclusiveValues),
       freeTextValues: splitPipeList(row.freeTextValues),

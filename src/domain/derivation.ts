@@ -39,5 +39,5 @@ export function parseDerivationCell(text: string): DerivationCell {
 }
 
 export function derivationAllowed(field: Pick<SchemaField, 'dataType' | 'allowDerivation'>): boolean {
-  return (field.dataType === 'integer' || field.dataType === 'float') && field.allowDerivation !== false;
+  return (field.dataType === 'integer' || field.dataType === 'float') && field.allowDerivation === true;
 }
