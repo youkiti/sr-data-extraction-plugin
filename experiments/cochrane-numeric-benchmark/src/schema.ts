@@ -17,7 +17,10 @@ export function buildFields(items: TaskItem[]): SchemaField[] {
       fieldLabel: `${noun} in the ${group} group`, entityLevel: 'outcome_result', dataType: 'float',
       unit: null, allowedValues: null, required: true,
       extractionInstruction: `${noun} in the ${group} group, for the outcome named in entity_key. Report the number exactly as written in the article, without converting units or rounding. If it is not stated, it may be calculated only under the "Derived values" rules.`,
-      example: null, aiGenerated: false, note: null, maxQuotes: null, multiSelect: null }];
+      example: null, aiGenerated: false, note: null, maxQuotes: null, multiSelect: null,
+      // 版数 18 の評価（docs/evaluation-plan.md §14）は計算を許す条件で流した。issue #600 で本番の既定が
+      // OFF になったため、当時のリクエストを再現するよう明示する
+      allowDerivation: true }];
   });
 }
 export function cleanFootnotes(text: string): string {
