@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { EXTRACT_DATA_PROMPT_VERSION } from '../../../src/features/extraction/skills/extractData';
 import { goldLockPath, runsDir, scoresDir, selectedModels, selectedTiers } from './config';
@@ -25,6 +25,19 @@ try {
   set.values = (await loadRecheck(set.values, allValues)).values;
   await verifyGoldLock(root, lock, set.values);
   await inputManifest(set, true, root, true);
+  // 評価計画 §15: 全件で流した run を、入力の検査の後で研究の部分集合に絞って採点する。結果は別のフォルダに保存する。
+  const subsetFile = process.env.BENCH_SCORE_SUBSET?.trim();
+  const subsetName = process.env.BENCH_SCORE_SUBSET_NAME?.trim();
+  if (subsetFile && !(subsetName && /^[A-Za-z0-9_-]+$/.test(subsetName))) throw new Error('BENCH_SCORE_SUBSET_NAME を英数字・_・- で指定してください');
+  if (subsetFile) {
+    const keys = new Set((await readFile(subsetFile, 'utf8')).split(',').map((key) => key.trim()).filter(Boolean));
+    const unknown = [...keys].filter((key) => !set.studies.some((study) => study.studyKey === key));
+    if (unknown.length) throw new Error(`BENCH_SCORE_SUBSET に評価集合に無い研究が ${unknown.length} 件あります`);
+    set.studies = set.studies.filter((study) => keys.has(study.studyKey));
+    set.values = set.values.filter((value) => keys.has(value.studyKey));
+    console.log(`subset ${subsetName}: studies ${set.studies.length}, values ${set.values.length}`);
+  }
+  const outDir = subsetFile ? `${scoresDir()}-sub-${subsetName}` : scoresDir();
   const models = selectedModels();
   const ledger = await readLedger(path.join(runsDir(), '_ledger.jsonl'), true);
   await assertRunFilesLedger(runsDir(), ledger);
@@ -54,16 +67,16 @@ try {
       label: row.label, upstreamLabel: row.upstreamLabel, needsRecheck: row.needsRecheck, relabelled: row.relabelled,
       state: row.answer.state, errorCategory: row.errorCategory })));
   }
-  await mkdir(scoresDir(), { recursive: true });
+  await mkdir(outDir, { recursive: true });
   const excluded = Object.fromEntries(['no_pdf', 'no_text_layer', 'no_gold'].map((reason) =>
     [reason, set.excluded.filter((study) => study.reason === reason).length]));
-  await writeJson(path.join(scoresDir(), 'summary.json'), { inputs: {
+  await writeJson(path.join(outDir, 'summary.json'), { inputs: {
     scoredAt: new Date().toISOString(), harnessCommit: commit, promptVersion: EXTRACT_DATA_PROMPT_VERSION,
     runLabel: path.basename(runsDir()).slice('runs-'.length), models: models.map((model) => model.id),
-    tiers: selectedTiers(), goldLock: lock, counts: evaluationCounts(set), excluded, emptyGold: set.emptyGold,
+    tiers: selectedTiers(), subset: subsetFile ? subsetName : null, goldLock: lock, counts: evaluationCounts(set), excluded, emptyGold: set.emptyGold,
   }, models: summaries,
     bootstrap: bootstrap(models.map((model) => model.id), rowsByModel),
     excluded });
-  await writeFile(path.join(scoresDir(), 'values.jsonl'), output.map((row) => JSON.stringify(row) + '\n').join(''), 'utf8');
+  await writeFile(path.join(outDir, 'values.jsonl'), output.map((row) => JSON.stringify(row) + '\n').join(''), 'utf8');
   console.log('採点結果を保存しました');
 } catch (error) { console.error(safeError(error)); process.exitCode = 1; }
