@@ -1,14 +1,32 @@
 import assert from 'node:assert/strict';
+import { createServer, type RequestListener } from 'node:http';
 import test from 'node:test';
 import { createProvider } from '../../../src/lib/llm/providerFactory';
 import type { ChatOptions } from '../../../src/lib/llm/LLMProvider';
 import { MODELS, selectedModels } from './config';
 import { guardCostUsd, listCostUsd, reportCostUsd, safeError } from './cost';
+import { loopbackFetch } from './loopbackFetch';
 import { providerConfigFor, sentChatOptions, timeoutFetch, timeoutFetchFor, workerKeys } from './runner';
 
 const qwen4 = MODELS.find((model) => model.id === 'qwen4-35b-a3b')!;
 const gemini = MODELS.find((model) => model.id === 'gemini-3.8-flash')!;
 const chatOptions: ChatOptions = { temperature: 0, responseSchema: { type: 'array', items: { type: 'object' } } };
+
+async function withServer(handler: RequestListener, run: (endpoint: string) => Promise<void>): Promise<void> {
+  const server = createServer(handler);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', () => { server.removeListener('error', reject); resolve(); });
+    });
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    await run(`http://127.0.0.1:${address.port}/`);
+  } finally {
+    server.closeAllConnections();
+    if (server.listening) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+}
 
 test('Qwen は明示選択のみで既定の 3 モデルを変えない', () => {
   const previous = process.env.BENCH_MODELS;
@@ -58,7 +76,24 @@ test('Qwen の要求は Bearer 認証とスキーマを送り temperature・reas
   assert.equal(response.cachedTokensIn, 0);
 });
 
-test('Qwen は 60 分、既存モデルは 10 分で、指定時間に signal が中断する', async () => {
+test('Qwen の fetch は 60 分の時間切れでローカルサーバーの応答を読む', async () => {
+  const previousTimeout = AbortSignal.timeout;
+  const times: number[] = [];
+  try {
+    AbortSignal.timeout = (ms) => { times.push(ms); return previousTimeout(ms); };
+    assert.equal(qwen4.requestTimeoutMs, 3_600_000);
+    await withServer((_req, res) => res.end('{}'), async (endpoint) => {
+      const response = await providerConfigFor(qwen4, { QWEN4_API_KEY: 'test-key' }).fetch!(endpoint);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), {});
+    });
+    assert.deepEqual(times, [3_600_000]);
+  } finally {
+    AbortSignal.timeout = previousTimeout;
+  }
+});
+
+test('既存モデルは 10 分で、指定時間に signal が中断する', async () => {
   const previousFetch = globalThis.fetch;
   const previousTimeout = AbortSignal.timeout;
   const times: number[] = [];
@@ -66,8 +101,6 @@ test('Qwen は 60 分、既存モデルは 10 分で、指定時間に signal �
   try {
     AbortSignal.timeout = (ms) => { times.push(ms); return previousTimeout(ms); };
     globalThis.fetch = async () => new Response('{}');
-    assert.equal(qwen4.requestTimeoutMs, 3_600_000);
-    await providerConfigFor(qwen4, { QWEN4_API_KEY: 'test-key' }).fetch!('http://127.0.0.1/');
     await providerConfigFor(gemini, { GEMINI_API_KEY: 'test-key' }).fetch!('http://127.0.0.1/');
     let signal: AbortSignal | null | undefined;
     globalThis.fetch = (_input, init) => new Promise<Response>((_resolve, reject) => {
@@ -79,11 +112,141 @@ test('Qwen は 60 分、既存モデルは 10 分で、指定時間に signal �
     });
     await assert.rejects(timeoutFetchFor(20)('http://127.0.0.1/'), { name: 'TimeoutError' });
     assert.equal(signal?.aborted, true);
-    assert.deepEqual(times, [3_600_000, 600_000, 20]);
+    assert.deepEqual(times, [600_000, 20]);
   } finally {
     clearTimeout(guard);
     globalThis.fetch = previousFetch; AbortSignal.timeout = previousTimeout;
   }
+});
+
+test('loopbackFetch は POST の本文と認証を送り、遅いヘッダーと JSON 応答を読む', async () => {
+  const body = JSON.stringify({ text: '合成の論文本文' });
+  let receivedBody = '', method: string | undefined, authorization: string | undefined;
+  let contentType: string | undefined, contentLength: string | undefined;
+  let delay: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await withServer((req, res) => {
+      method = req.method; authorization = req.headers.authorization;
+      contentType = req.headers['content-type']; contentLength = req.headers['content-length'];
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        receivedBody = Buffer.concat(chunks).toString('utf8');
+        // ヘッダー到着が遅い応答を再現するため、指定の 300 ミリ秒後に返す。
+        delay = setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"ok":true}'); }, 300);
+      });
+    }, async (endpoint) => {
+      const response = await loopbackFetch(5000)(new URL(endpoint), { method: 'POST', body,
+        headers: { Authorization: 'Bearer test-key', 'Content-Type': 'application/json' } });
+      assert.ok(response instanceof Response);
+      assert.equal(response.status, 200); assert.equal(response.statusText, 'OK');
+      assert.equal(response.headers.get('content-type'), 'application/json');
+      assert.deepEqual(await response.json(), { ok: true });
+      assert.equal(method, 'POST'); assert.equal(receivedBody, body);
+      assert.equal(authorization, 'Bearer test-key'); assert.equal(contentType, 'application/json');
+      assert.equal(contentLength, String(Buffer.byteLength(body)));
+    });
+  } finally { clearTimeout(delay); }
+});
+
+test('loopbackFetch はヘッダーが返らなければ TimeoutError で中断する', async () => {
+  await withServer(() => {}, async (endpoint) => {
+    await assert.rejects(loopbackFetch(50)(endpoint), { name: 'TimeoutError' });
+  });
+});
+
+test('loopbackFetch は応答本文の受信中も TimeoutError で中断する', async () => {
+  await withServer((_req, res) => { res.writeHead(200); res.write('途中'); }, async (endpoint) => {
+    await assert.rejects(loopbackFetch(50)(endpoint), { name: 'TimeoutError' });
+  });
+});
+
+test('loopbackFetch は 307 を返し、別のサーバーへのリダイレクトを追わない', async () => {
+  let redirectedRequests = 0;
+  await withServer((_req, res) => { redirectedRequests++; res.end('転送先'); }, async (destination) => {
+    await withServer((_req, res) => { res.writeHead(307, { Location: destination }); res.end(); }, async (endpoint) => {
+      const response = await loopbackFetch(5000)(endpoint, { method: 'POST', body: '合成の論文本文' });
+      assert.equal(response.status, 307);
+      assert.equal(response.headers.get('location'), destination);
+      assert.equal(redirectedRequests, 0);
+    });
+  });
+});
+
+test('Qwen の接続設定の fetch は組み込みの fetch ではなく、リダイレクトを追わない', async () => {
+  let redirectedRequests = 0;
+  await withServer((_req, res) => { redirectedRequests++; res.end('転送先'); }, async (destination) => {
+    await withServer((_req, res) => { res.writeHead(307, { Location: destination }); res.end(); }, async (endpoint) => {
+      const response = await providerConfigFor(qwen4, { QWEN4_API_KEY: 'test-key' }).fetch!(endpoint, { method: 'POST', body: '合成の論文本文' });
+      assert.equal(response.status, 307);
+      assert.equal(redirectedRequests, 0);
+    });
+  });
+});
+
+test('loopbackFetch は非ループバックと HTTPS を URL 全体を含めず拒む', async () => {
+  for (const input of ['http://example.com/', 'https://127.0.0.1/']) {
+    await assert.rejects(loopbackFetch(5000)(input), (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, new URL(input).hostname);
+      assert.equal(error.message.includes(input), false);
+      return true;
+    });
+  }
+});
+
+test('loopbackFetch は Request と文字列以外の本文を通信前に拒む', async () => {
+  let requests = 0;
+  await withServer((_req, res) => { requests++; res.end(); }, async (endpoint) => {
+    await assert.rejects(loopbackFetch(5000)(new Request(endpoint)), TypeError);
+    await assert.rejects(loopbackFetch(5000)(endpoint, { body: new URLSearchParams({ text: '合成' }) }), TypeError);
+    await assert.rejects(loopbackFetch(5000)(endpoint, { body: null }), TypeError);
+    assert.equal(requests, 0);
+  });
+});
+
+test('loopbackFetch は呼び出し側の中断理由を返す', async () => {
+  const controller = new AbortController();
+  const reason = new Error('呼び出し側で中断');
+  await withServer(() => controller.abort(reason), async (endpoint) => {
+    await assert.rejects(loopbackFetch(5000)(endpoint, { signal: controller.signal }), (error: unknown) => error === reason);
+  });
+});
+
+test('loopbackFetch は中断済みの signal なら通信しない', async () => {
+  let requests = 0;
+  const controller = new AbortController();
+  controller.abort(new Error('送信前に中断'));
+  await withServer((_req, res) => { requests++; res.end(); }, async (endpoint) => {
+    await assert.rejects(loopbackFetch(5000)(endpoint, { signal: controller.signal }), (error: unknown) => error === controller.signal.reason);
+    assert.equal(requests, 0);
+  });
+});
+
+test('loopbackFetch は 204 と 304 を本文なしの Response として返す', async () => {
+  for (const status of [204, 304]) {
+    await withServer((_req, res) => { res.writeHead(status); res.end(); }, async (endpoint) => {
+      const response = await loopbackFetch(5000)(endpoint);
+      assert.equal(response.status, status); assert.equal(response.body, null);
+    });
+  }
+});
+
+test('Qwen の provider.chat は loopbackFetch 経由の成功応答を読む', async () => {
+  let authorization: string | undefined, requestPath: string | undefined;
+  await withServer((req, res) => {
+    authorization = req.headers.authorization; requestPath = req.url;
+    req.resume();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ model: qwen4.id, choices: [{ message: { content: '[]' }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 10, completion_tokens: 2 } }));
+  }, async (endpoint) => {
+    const config = providerConfigFor(qwen4, { QWEN4_API_KEY: 'test-key' });
+    config.endpoint = `${endpoint}v1/chat/completions`;
+    const response = await createProvider(config).chat([{ role: 'user', content: 'Synthetic article.' }], sentChatOptions(qwen4, chatOptions));
+    assert.equal(response.text, '[]'); assert.equal(response.tokensIn, 10); assert.equal(response.tokensOut, 2);
+    assert.equal(authorization, 'Bearer test-key'); assert.equal(requestPath, '/v1/chat/completions');
+  });
 });
 
 test('Qwen は監視・定価・報告費用がすべて 0', () => {

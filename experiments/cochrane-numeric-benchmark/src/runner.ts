@@ -19,6 +19,7 @@ import { ledgerWriter, readLedger, budgetSpend, type LedgerEntry } from './ledge
 import { harnessCommit, inputManifest, readRunState, resumeDecision, runIdFor } from './resume';
 import { chunkResumeDecision, mergeChunks, readChunk, writeJsonAtomic, type ChunkRecord, type ChunkSummary } from './chunk';
 import type { Study, UsableDocument } from './evaluationSet';
+import { loopbackFetch } from './loopbackFetch';
 
 export interface ScoringItem {
   fieldId: string; entityKey: string; value: string | null; notReported: boolean; quote: string | null; anchorStatus: string | null;
@@ -46,7 +47,7 @@ export function timeoutFetchFor(ms: number): typeof fetch {
 }
 export const timeoutFetch = timeoutFetchFor(600_000);
 export function providerConfigFor(model: Extract<typeof MODELS[number], { keyEnv: string }>, env: NodeJS.ProcessEnv = process.env): ProviderConfig {
-  if ('endpoint' in model) return { provider: model.provider, endpoint: model.endpoint, apiKey: env[model.keyEnv]!, model: model.id, fetch: timeoutFetchFor(model.requestTimeoutMs) };
+  if ('endpoint' in model) return { provider: model.provider, endpoint: model.endpoint, apiKey: env[model.keyEnv]!, model: model.id, fetch: loopbackFetch(model.requestTimeoutMs) };
   return { apiKey: env[model.keyEnv]!, model: model.id, fetch: timeoutFetch };
 }
 export function sentChatOptions(model: typeof MODELS[number], chatOptions: ChatOptions): ChatOptions {
