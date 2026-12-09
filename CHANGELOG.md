@@ -13,6 +13,10 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ## 未リリース / Unreleased
 
+（まだありません / Nothing yet）
+
+## v0.37.1（2026-12-09）
+
 ### AI の結果に影響する変更 / Changes that affect AI output
 
 - 本文の数値からの計算（v0.37.0 で追加）の既定を OFF にしました。新しく作る項目、AI ドラフト、プリセットの項目では計算しません。計算させたい整数・小数の項目では、表のデザインで「本文の数値から計算してよい」をオンにしてください。v0.37.0 で ON のまま保存した項目は ON のまま残るので、計算させたくない項目はオフにしてください。プロンプトの版数は 18 のままです（2026-12-09、issue #600）。  
