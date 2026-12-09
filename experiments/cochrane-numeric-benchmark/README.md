@@ -23,7 +23,7 @@ task gold が trim 後に空の値は参照行の検索・整合性検査・採�
 | 名前 | 内容 |
 |---|---|
 | `COCHRANE_BENCH_ROOT` | 必須。上流ルートの絶対パス |
-| `BENCH_MODELS` | モデル ID の部分集合で限定できる。既定は `MODELS` の全件（gemini-3.8-flash、claude-sonnet-5-5、claude-haiku-5-5） |
+| `BENCH_MODELS` | モデル ID の部分集合で限定できる。既定は `MODELS` の全件（gemini-3.8-flash、claude-sonnet-5-5、claude-haiku-5-5）。`optIn` のモデル（gemini-4-hydrogen、qwen4-35b-a3b）は明示したときだけ |
 | `BENCH_CODEX_EFFORT` | codex 選択時は dry run でも必須。low / medium / high。既定値なし |
 | `BENCH_CODEX_CONCURRENCY` | codex の並列数。1〜4 の整数、既定 1 |
 | `BENCH_CODEX_TIMEOUT_MS` | codex の時間上限（ミリ秒）。正の整数、既定 1800000（30 分） |
@@ -37,6 +37,7 @@ task gold が trim 後に空の値は参照行の検索・整合性検査・採�
 | `BENCH_COST_PAUSE_USD` | 正かつ上限以下。既定は上限 × 0.875 |
 | `BENCH_OTHER_SPEND_USD` | 0 以上の数値、既定 0。評価 B と、同じ予算から使ったその他の費用 |
 | `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | 本走に必要。環境変数、当フォルダ `.env`、リポジトリ `.env` の順で優先 |
+| `QWEN4_API_KEY` | qwen4-35b-a3b を選ぶときに必要。環境変数か `.env` で渡す。値はログに出さない |
 
 未対応の部分集合は拒否する。キーはログに出さない。評価 B と同じキーを使う実行や拡張の利用を重ねない（キーごとの並列制約は当プロセス内で保証する）。入力 manifest は対象集合も固定するため、部分集合を変えるときも新しいラベルを使う。
 
@@ -81,6 +82,10 @@ chunk ファイルは同じディレクトリの一時ファイルから原子�
 全件で流した一括の run（§14 の `a-v18r1〜r3-20261209`）は入力 manifest が 138 研究で固定されているので、`BENCH_STUDIES` では採点できない。`BENCH_SCORE_SUBSET=<研究キーをカンマ区切りで書いたファイル>` と `BENCH_SCORE_SUBSET_NAME=<名前>` を付けて `npm run score` すると、全件で入力と gold を検査した後で研究と値を絞って採点し、`outputs/scores-<label>-sub-<名前>/` に保存する（既存の `scores-<label>/` は上書きしない）。
 
 K と各 chunk の依頼内容を入力ハッシュに含める。K を変えるとき、および分割の有無を切り替えるときは新しい `BENCH_RUN_LABEL` が必要。未指定時の依頼内容とハッシュは従来のままである。
+
+`qwen4-35b-a3b`（DGX Spark の本番のローカル LLM、vLLM の OpenAI 互換の窓口 `http://127.0.0.1:8602/v1/chat/completions`、ループバック固定）も `BENCH_MODELS` で明示したときだけ選ばれる。鍵は `QWEN4_API_KEY` を環境変数で渡し Bearer で送る。
+1 要求の時間切れは 60 分（他の API モデルは 10 分のまま）。temperature・reasoning_effort・max_tokens は送らない。費用は監視・定価・報告とも 0 で、`BENCH_COST_LIMIT_USD` は今までどおり必須。
+窓口はほかの処理も使うので、依頼は鍵ごとに 1 本ずつ順に流れる（同時数 1）。
 
 ## 保存と公開
 

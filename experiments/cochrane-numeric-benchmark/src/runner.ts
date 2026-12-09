@@ -4,12 +4,12 @@ import { pathToFileURL } from 'node:url';
 import dotenv from 'dotenv';
 import { EXTRACT_DATA_PROMPT_VERSION, parseExtractDataResponse } from '../../../src/features/extraction/skills/extractData';
 import type { ValidatedAiItem, RejectedAiItem } from '../../../src/features/extraction/validateAiOutput';
-import { createProvider } from '../../../src/lib/llm/providerFactory';
-import type { ChatResponse } from '../../../src/lib/llm/LLMProvider';
+import { createProvider, type ProviderConfig } from '../../../src/lib/llm/providerFactory';
+import type { ChatOptions, ChatResponse } from '../../../src/lib/llm/LLMProvider';
 import { normalizeText } from '../../../src/features/anchoring/normalizeText';
 import { anchorQuote } from '../../../src/features/anchoring/anchorQuote';
 import { anchorQuoteSegments } from '../../../src/features/anchoring/anchorQuoteSegments';
-import { benchRoot, repoRoot, runsDir, selectedModels, codexEffort, codexConcurrency, codexTimeoutMs, outcomesPerRequest } from './config';
+import { benchRoot, repoRoot, runsDir, selectedModels, codexEffort, codexConcurrency, codexTimeoutMs, outcomesPerRequest, MODELS } from './config';
 import { codexPreflight, createCodexProvider, type CodexResponse } from './codexProvider';
 import { inputRoot, loadEvaluation, printCounts, writeJson } from './io';
 import { buildStudyRequests, promptCharacters } from './prompt';
@@ -36,12 +36,31 @@ export interface RunRecord {
   items: ScoringItem[]; rejected: RejectedAiItem[]; rawText: string | null;
 }
 // extraction-benchmark-real/src/runner.ts の timeoutFetch を移植。
-export const timeoutFetch: typeof fetch = (input, init) => {
-  const timeoutSignal = AbortSignal.timeout(600_000);
-  const callerSignal = init?.signal;
-  const signal = callerSignal != null ? AbortSignal.any([callerSignal, timeoutSignal]) : timeoutSignal;
-  return fetch(input, { ...init, signal });
-};
+export function timeoutFetchFor(ms: number): typeof fetch {
+  return (input, init) => {
+    const timeoutSignal = AbortSignal.timeout(ms);
+    const callerSignal = init?.signal;
+    const signal = callerSignal != null ? AbortSignal.any([callerSignal, timeoutSignal]) : timeoutSignal;
+    return fetch(input, { ...init, signal });
+  };
+}
+export const timeoutFetch = timeoutFetchFor(600_000);
+export function providerConfigFor(model: Extract<typeof MODELS[number], { keyEnv: string }>, env: NodeJS.ProcessEnv = process.env): ProviderConfig {
+  if ('endpoint' in model) return { provider: model.provider, endpoint: model.endpoint, apiKey: env[model.keyEnv]!, model: model.id, fetch: timeoutFetchFor(model.requestTimeoutMs) };
+  return { apiKey: env[model.keyEnv]!, model: model.id, fetch: timeoutFetch };
+}
+export function sentChatOptions(model: typeof MODELS[number], chatOptions: ChatOptions): ChatOptions {
+  // ハッシュは temperature 込みの依頼の組み立ての同一性を記録し、Qwen では送るときにだけ temperature を外す。
+  if ('omitTemperature' in model) {
+    const { temperature, ...options } = chatOptions;
+    return options;
+  }
+  return chatOptions;
+}
+export function workerKeys(pendingModels: readonly typeof MODELS[number][], concurrency: number): string[] {
+  return [...new Set(pendingModels.flatMap((model) => 'keyEnv' in model ? [model.keyEnv] : [])),
+    ...Array.from({ length: pendingModels.some((model) => !('keyEnv' in model)) ? concurrency : 0 }, () => 'codex')];
+}
 export function anchorItems(items: ValidatedAiItem[], docs: UsableDocument[]) {
   const normalized = docs.map((doc) => doc.pages.map((page) => ({ page: page.page, text: normalizeText(page.text) })));
   return items.map((item) => {
@@ -131,8 +150,7 @@ export async function main(): Promise<void> {
     await mkdir(dir, { recursive: true });
     const append = ledgerWriter(ledgerFile);
     let stopped = false;
-    const workers = [...new Set(pendingModels.flatMap((model) => 'keyEnv' in model ? [model.keyEnv] : [])),
-      ...Array.from({ length: pendingModels.some((model) => !('keyEnv' in model)) ? concurrency : 0 }, () => 'codex')];
+    const workers = workerKeys(pendingModels, concurrency);
     const codexPlans = plans.filter((entry) => !('keyEnv' in entry.model) && entry.action.kind !== 'skip');
     function* takeCodexPlans() { while (codexPlans.length) yield codexPlans.shift()!; }
     const worker = async (keyEnv: string) => {
@@ -154,7 +172,7 @@ export async function main(): Promise<void> {
             await writeJsonAtomic(chunkFile, record); records.push(record); continue;
           }
           const provider = 'keyEnv' in plan.model
-            ? createProvider({ apiKey: process.env[keyEnv]!, model: plan.model.id, fetch: timeoutFetch })
+            ? createProvider(providerConfigFor(plan.model))
             : createCodexProvider({ effort: effort!, codexVersion: codex!.codexVersion, timeoutMs });
           const chars = promptCharacters(request.messages);
           let attemptsGuardCostUsd = 0;
@@ -169,7 +187,7 @@ export async function main(): Promise<void> {
             const attemptAt = new Date().toISOString();
             const start = Date.now();
             let response: ChatResponse | CodexResponse | null = null, failure: unknown = null;
-            try { response = await provider.chat(request.messages, request.chatOptions); } catch (error) { failure = error; }
+            try { response = await provider.chat(request.messages, sentChatOptions(plan.model, request.chatOptions)); } catch (error) { failure = error; }
             const elapsedMs = Date.now() - start;
             lastFinished = Date.now();
             const info = errorInfo(failure);
