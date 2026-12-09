@@ -66,7 +66,7 @@ export function serializeSchemaCsv(fields: readonly SchemaField[]): string {
         extraction_instruction: field.extractionInstruction,
         example: field.example ?? '',
         note: field.note ?? '',
-        allow_derivation: field.allowDerivation === false ? 'FALSE' : 'TRUE',
+        allow_derivation: field.allowDerivation === true ? 'TRUE' : 'FALSE',
         max_quotes: field.maxQuotes === null ? '' : String(field.maxQuotes),
         multi_select: config === null ? 'FALSE' : 'TRUE',
         exclusive_values: config === null ? '' : config.exclusiveValues.join('|'),

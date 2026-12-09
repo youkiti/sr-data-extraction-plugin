@@ -7,7 +7,7 @@ import { DTA_ARM_FIELD_REPLACEMENTS } from '../../../../src/features/schema/dtaA
 import { updateEditorRow } from '../../../../src/app/services/schemaService';
 import { createStore } from '../../../../src/app/store';
 
-test.each(['integer', 'float', 'text', 'enum', 'boolean', 'date'] as const)('計算許可は数値型だけに表示し、既定 ON と OFF を保持する: %s', (dataType) => {
+test.each(['integer', 'float', 'text', 'enum', 'boolean', 'date'] as const)('計算許可は数値型だけに表示し、既定 OFF と明示した ON を保持する: %s', (dataType) => {
   const { ctx, callbacks } = makeCtx();
   for (const allowDerivation of [undefined, true, false]) {
     const row = makeEditorRow({ dataType, allowDerivation });
@@ -17,10 +17,10 @@ test.each(['integer', 'float', 'text', 'enum', 'boolean', 'date'] as const)('計
       expect(checkbox).toBeNull();
       continue;
     }
-    expect(checkbox!.checked).toBe(allowDerivation !== false);
+    expect(checkbox!.checked).toBe(allowDerivation === true);
     checkbox!.checked = !checkbox!.checked;
     checkbox!.dispatchEvent(new Event('change'));
-    expect(callbacks.onEditRow).toHaveBeenLastCalledWith(0, { allowDerivation: allowDerivation === false });
+    expect(callbacks.onEditRow).toHaveBeenLastCalledWith(0, { allowDerivation: allowDerivation !== true });
     expect(checkbox!.parentElement!.textContent).toContain('本文の数値から計算してよい');
   }
 });

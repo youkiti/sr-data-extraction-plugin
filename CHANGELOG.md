@@ -13,7 +13,10 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ## 未リリース / Unreleased
 
-（まだありません / Nothing yet）
+### AI の結果に影響する変更 / Changes that affect AI output
+
+- 本文の数値からの計算（v0.37.0 で追加）の既定を OFF にしました。新しく作る項目、AI ドラフト、プリセットの項目では計算しません。計算させたい整数・小数の項目では、表のデザインで「本文の数値から計算してよい」をオンにしてください。v0.37.0 で ON のまま保存した項目は ON のまま残るので、計算させたくない項目はオフにしてください。プロンプトの版数は 18 のままです（2026-12-09、issue #600）。  
+  Calculation from reported numbers (added in v0.37.0) is now off by default. New fields, AI-drafted fields and preset fields are not calculated. To allow calculation for an integer or float field, turn on “May be calculated from reported numbers” in the schema editor. Fields saved with the setting on in v0.37.0 stay on; turn it off for fields that should not be calculated. The prompt version stays at 18 (2026-12-09, issue #600).
 
 ## v0.37.0（2026-12-08）
 

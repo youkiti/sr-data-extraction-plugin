@@ -70,13 +70,15 @@ test('再ドラフト・復元・旧形式のマージで計算禁止を保持�
   expect(applyRedraftDiff(drafted, defaultRedraftSelection(drafted))[0]?.allowDerivation).toBe(false);
   const old = makeRow({ allowDerivation: undefined, fieldLabel: '変更' });
   const imported = buildImportDiff([current], [old, makeRow({ fieldName: 'new', allowDerivation: undefined })]);
-  expect(applyImportDiff(imported, defaultRedraftSelection(imported)).map((row) => row.allowDerivation)).toEqual([false, true]);
+  expect(applyImportDiff(imported, defaultRedraftSelection(imported)).map((row) => row.allowDerivation)).toEqual([false, false]);
+  const enabled = buildImportDiff([makeField({ allowDerivation: true })], [old]);
+  expect(applyImportDiff(enabled, defaultRedraftSelection(enabled))[0]?.allowDerivation).toBe(true);
   const explicit = buildImportDiff([makeField()], [makeRow({ allowDerivation: false })]);
   expect(explicit.changed[0]?.changes).toContainEqual({ key: 'allowDerivation', before: 'true', after: 'false' });
   const reverted = buildRevertDiff([makeField()], [current]);
   expect(applyRevertDiff(reverted, defaultRevertSelection(reverted), [current])[0]?.allowDerivation).toBe(false);
   const legacy = buildImportDiff([makeField({ allowDerivation: undefined })], [makeRow({ allowDerivation: undefined })]);
-  expect(applyImportDiff(legacy, defaultRedraftSelection(legacy))[0]?.allowDerivation).toBe(true);
+  expect(applyImportDiff(legacy, defaultRedraftSelection(legacy))[0]?.allowDerivation).toBe(false);
 });
 
 describe('buildRedraftDiff', () => {

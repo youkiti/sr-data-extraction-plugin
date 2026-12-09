@@ -114,7 +114,7 @@ describe('parseDraftSchemaResponse', () => {
     expect(rows).toEqual([
       {
         maxQuotes: null,
-        allowDerivation: true,
+        allowDerivation: false,
         multiSelect: false,
     exclusiveValues: null,
     freeTextValues: null,

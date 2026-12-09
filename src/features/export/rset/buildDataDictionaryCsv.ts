@@ -50,7 +50,7 @@ export function buildDataDictionaryCsv(fields: readonly SchemaField[]): DataDict
     multiSelectConfigOf(field)?.freeTextValues.join('|') ?? '',
     field.example ?? '',
     String(field.schemaVersion),
-    String(field.allowDerivation !== false),
+    String(field.allowDerivation === true),
   ]);
   return { csv: buildCsv(DATA_DICTIONARY_HEADER, rows), rowCount: rows.length };
 }

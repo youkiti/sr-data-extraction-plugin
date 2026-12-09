@@ -20,7 +20,7 @@ function presetRow(
     aiGenerated: false,
     note: null,
     maxQuotes: null,
-    allowDerivation: true,
+    allowDerivation: false,
     multiSelect: false,
     exclusiveValues: null,
     freeTextValues: null,

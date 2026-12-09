@@ -110,7 +110,7 @@ export function serializeSchemaExport(fields: readonly SchemaField[], source: Sc
           example: field.example,
           note: field.note,
           maxQuotes: field.maxQuotes,
-          allowDerivation: field.allowDerivation !== false,
+          allowDerivation: field.allowDerivation === true,
           multiSelect: config === null
             ? null
             : { exclusiveValues: [...config.exclusiveValues], freeTextValues: [...config.freeTextValues] },

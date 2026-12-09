@@ -104,6 +104,7 @@ const FIELDS: readonly SchemaField[] = [
     entityLevel: 'arm',
     dataType: 'integer',
     unit: 'participants',
+    allowDerivation: true,
   }),
   makeField({
     fieldId: 'f_mortality',
@@ -111,6 +112,7 @@ const FIELDS: readonly SchemaField[] = [
     entityLevel: 'outcome_result',
     dataType: 'integer',
     section: 'results',
+    allowDerivation: true,
   }),
   makeField({
     fieldId: 'f_rob',
