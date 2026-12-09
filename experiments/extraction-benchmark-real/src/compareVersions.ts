@@ -1,11 +1,14 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { RecordedCostRun } from './costGuard';
+import type { LedgerEntry, RecordedCostRun } from './costGuard';
+import { assertRunSchema } from './runSchema';
 import { computePerRunMetrics, type RunItem, type ScorableRun } from './metrics';
 import type { GoldFile } from './validateGold';
 
-const accuracyKeys = ['accuracy', 'accuracyNumeric', 'notReportedSensitivity', 'notReportedSpecificity', 'majorErrorRate'] as const;
+const meanKeys = ['accuracy', 'accuracyNumeric'] as const;
+const rateKeys = ['notReportedSensitivity', 'notReportedSpecificity', 'majorErrorRate'] as const;
+const accuracyKeys = [...meanKeys, ...rateKeys] as const;
 const keys = [...accuracyKeys, 'anchorSuccessRate', 'verbatimRate'] as const;
 type Metric = typeof keys[number];
 type Estimates = Record<Metric, number | null>;
@@ -15,6 +18,7 @@ export interface ComparisonItem extends RunItem {
 }
 export interface RawRun extends ScorableRun, RecordedCostRun {
   promptVersion?: number;
+  schemaFile?: string;
   items: ComparisonItem[];
 }
 type Recalculate = (run: RecordedCostRun) => { costUsd: number | null; usedRecordedCost: boolean };
@@ -78,12 +82,29 @@ export function quoteCounts(items: ComparisonItem[]) {
     anchored: quoted.filter((item) => item.anchor !== null && item.anchor.status !== 'failed').length,
     verbatim: quoted.filter((item) => item.anchor?.status === 'exact' || item.anchor?.status === 'normalized').length };
 }
-function scorePaper(run: RawRun, gold: GoldFile, recalculate: Recalculate) {
+function rateCount(value: number | null, denominator: number) {
+  if (value === null) return { numerator: 0, denominator: 0 };
+  const scaled = value * denominator;
+  const numerator = Math.round(scaled);
+  if (!Number.isFinite(scaled) || Math.abs(scaled - numerator) > 0.01) {
+    throw new Error('率と gold の分母から整数の分子を復元できません');
+  }
+  return { numerator, denominator };
+}
+function scorePaper(run: RawRun, gold: GoldFile, recalculate: Recalculate, ledger: readonly LedgerEntry[]) {
   const cost = recalculate(run);
   const metrics = computePerRunMetrics({ ...run, costUsd: cost.costUsd }, gold);
+  const notReported = gold.rows.filter((row) => row.not_reported).length;
+  const reported = gold.rows.length - notReported;
+  const denominators = { notReportedSensitivity: notReported, notReportedSpecificity: reported, majorErrorRate: reported };
+  const previousAttempts = ledger.filter((entry) => entry.runId === run.runId)
+    .sort((a, b) => Date.parse(a.attemptAt) - Date.parse(b.attemptAt)).slice(0, -1);
+  const previousCostUsd = previousAttempts.reduce((sum, entry) => sum + (entry.costUsd ?? 0), 0);
   // エラー本文や回答・gold の値を集計結果へ持ち出さない。
   return { pdfId: run.pdfId, promptVersion: run.promptVersion, overall: metrics.overall, failed: metrics.failed,
-    costUsd: cost.costUsd, usedRecordedCost: cost.usedRecordedCost, elapsedMs: metrics.elapsedMs,
+    denominators, previousAttempts: previousAttempts.length, previousCostUsd,
+    unknownPreviousCosts: previousAttempts.filter((entry) => entry.costUsd === null).length,
+    costUsd: cost.costUsd === null ? null : cost.costUsd + previousCostUsd, usedRecordedCost: cost.usedRecordedCost, elapsedMs: metrics.elapsedMs,
     quotes: quoteCounts(run.items), calculated: calculatedValues(run.items) };
 }
 export function assertLabels(v17: string[], v18: string[]) {
@@ -101,19 +122,22 @@ export function assertPapers(pdfIds: string[], expectedPdfIds: readonly string[]
       [...actual].some((id) => !expected.has(id))) throw new Error('論文の不足・重複・余分があります');
 }
 export function prepareInput(label: string, runs: RawRun[], promptVersion: number,
-  gold: ReadonlyMap<string, GoldFile>, expectedPdfIds: readonly string[], recalculate: Recalculate): InputRun {
+  gold: ReadonlyMap<string, GoldFile>, expectedPdfIds: readonly string[], schemaFile: string,
+  recalculate: Recalculate, ledger: readonly LedgerEntry[] = []): InputRun {
   assertPapers(runs.map((run) => run.pdfId), expectedPdfIds);
   if (runs.some((run) => run.promptVersion !== promptVersion)) throw new Error(`プロンプト版数が不一致です（必要: ${promptVersion}）`);
+  assertRunSchema(schemaFile, runs.map((run, index) => ({ name: `run-${index}.json`, schemaFile: run.schemaFile })));
   const papers = runs.map((run) => {
     const goldFile = gold.get(run.pdfId);
     if (!goldFile) throw new Error(`gold が見つかりません: pdfId=${run.pdfId}`);
-    return scorePaper(run, goldFile, recalculate);
+    return scorePaper(run, goldFile, recalculate, ledger);
   });
   return { label, promptVersion, papers };
 }
 export async function loadInput(label: string, model: string, promptVersion: number,
-  gold: ReadonlyMap<string, GoldFile>, expectedPdfIds: readonly string[], root: string,
-  recalculate?: Recalculate): Promise<InputRun> {
+  gold: ReadonlyMap<string, GoldFile>, expectedPdfIds: readonly string[], root: string, schemaFile: string,
+  recalculate?: Recalculate,
+  readCosts: (file: string) => Promise<LedgerEntry[]> = async (file) => (await import('./costGuard')).readLedger(file)): Promise<InputRun> {
   if (!/^[A-Za-z0-9_-]+$/.test(label)) throw new Error('ラベルは英数字・_・- で指定してください');
   const dir = path.join(root, 'outputs', `runs-${label}`);
   const runs: RawRun[] = [];
@@ -125,7 +149,8 @@ export async function loadInput(label: string, model: string, promptVersion: num
     if (run.model === model) runs.push(run);
   }
   const calculate = recalculate ?? (await import('./costGuard')).recalculateRunCost;
-  return prepareInput(label, runs, promptVersion, gold, expectedPdfIds, calculate);
+  const ledger = await readCosts(path.join(dir, '_cost-ledger.jsonl'));
+  return prepareInput(label, runs, promptVersion, gold, expectedPdfIds, schemaFile, calculate, ledger);
 }
 function paperMeans(inputs: InputRun[]) {
   const ids = inputs[0]!.papers.map((paper) => paper.pdfId).sort();
@@ -133,7 +158,12 @@ function paperMeans(inputs: InputRun[]) {
     const papers = inputs.map((input) => input.papers.find((paper) => paper.pdfId === pdfId)!);
     const means = Object.fromEntries(accuracyKeys.map((key) => [key, average(papers.map((paper) => paper.overall[key]))])) as
       Record<typeof accuracyKeys[number], ReturnType<typeof average>>;
-    return { pdfId, means, quotes: {
+    const counts = Object.fromEntries(rateKeys.map((key) => {
+      const values = papers.map((paper) => rateCount(paper.overall[key], paper.denominators[key]));
+      return [key, { numerator: values.reduce((sum, value) => sum + value.numerator, 0),
+        denominator: values.reduce((sum, value) => sum + value.denominator, 0) }];
+    })) as Record<typeof rateKeys[number], ReturnType<typeof rateCount>>;
+    return { pdfId, means, counts, quotes: {
       quoted: papers.reduce((sum, paper) => sum + paper.quotes.quoted, 0),
       anchored: papers.reduce((sum, paper) => sum + paper.quotes.anchored, 0),
       verbatim: papers.reduce((sum, paper) => sum + paper.quotes.verbatim, 0) } };
@@ -141,8 +171,11 @@ function paperMeans(inputs: InputRun[]) {
 }
 function estimate(papers: ReturnType<typeof paperMeans>): Estimates {
   const quoted = papers.reduce((sum, paper) => sum + paper.quotes.quoted, 0);
-  return { ...Object.fromEntries(accuracyKeys.map((key) => [key, average(papers.map((paper) => paper.means[key].mean)).mean])) as
-      Record<typeof accuracyKeys[number], number | null>,
+  return { ...Object.fromEntries(meanKeys.map((key) => [key, average(papers.map((paper) => paper.means[key].mean)).mean])) as
+      Record<typeof meanKeys[number], number | null>,
+    ...Object.fromEntries(rateKeys.map((key) => [key, ratio(
+      papers.reduce((sum, paper) => sum + paper.counts[key].numerator, 0),
+      papers.reduce((sum, paper) => sum + paper.counts[key].denominator, 0))])) as Record<typeof rateKeys[number], number | null>,
     anchorSuccessRate: ratio(papers.reduce((sum, paper) => sum + paper.quotes.anchored, 0), quoted),
     verbatimRate: ratio(papers.reduce((sum, paper) => sum + paper.quotes.verbatim, 0), quoted) };
 }
@@ -170,6 +203,9 @@ function versionSummary(inputs: InputRun[]) {
     failedRuns: papers.filter((paper) => paper.failed).length,
     costs: { meanCostUsd: average(papers.map((paper) => paper.costUsd)).mean,
       omittedCosts: papers.filter((paper) => paper.costUsd === null).length,
+      runsWithPreviousAttempts: papers.filter((paper) => paper.previousAttempts > 0).length,
+      previousCostUsd: papers.reduce((sum, paper) => sum + paper.previousCostUsd, 0),
+      unknownPreviousCosts: papers.reduce((sum, paper) => sum + paper.unknownPreviousCosts, 0),
       recordedCostRuns: papers.filter((paper) => paper.usedRecordedCost).length,
       meanElapsedMs: average(papers.map((paper) => paper.elapsedMs)).mean,
       medianElapsedMs: quantile(papers.map((paper) => paper.elapsedMs), 0.5) } };
@@ -212,7 +248,9 @@ export function compare(v17: InputRun[], v18: InputRun[], expectedPdfIds: readon
     const old = versions.v17.costs[key], current = versions.v18.costs[key];
     return [key, old !== null && current !== null ? ratio(current, old) : null];
   }));
-  return { versions, differences, costRatios, verdict: verdict(differences.anchorSuccessRate), bootstrap: { ...options } };
+  const aggregation = Object.fromEntries(keys.map((key) => [key,
+    meanKeys.some((meanKey) => meanKey === key) ? '論文ごとの反復平均の論文平均' : '全反復の分子の和 ÷ 分母の和']));
+  return { aggregation, versions, differences, costRatios, verdict: verdict(differences.anchorSuccessRate), bootstrap: { ...options } };
 }
 
 export function markdown(result: ReturnType<typeof compare>) {
@@ -221,10 +259,10 @@ export function markdown(result: ReturnType<typeof compare>) {
   const pp = (value: number | null) => value === null ? '算出不可' : `${(value * 100).toFixed(2)} pp`;
   const lines = ['# 版数比較（評価 B）', '', '差は版数 18 − 17。論文の復元抽出による参考の 95% 区間。',
     `再抽出: ${result.bootstrap.replicates} 回、種: ${result.bootstrap.seed}、type 7。`, '',
-    '| 指標 | 版数 17 | 版数 18 | 差 | 95% 区間 | 算出不可の再抽出 |', '| --- | --- | --- | --- | --- | --- |'];
+    '| 指標 | 集計方法 | 版数 17 | 版数 18 | 差 | 95% 区間 | 算出不可の再抽出 |', '| --- | --- | --- | --- | --- | --- | --- |'];
   for (const key of keys) {
     const d = result.differences[key];
-    lines.push(`| ${key} | ${pct(result.versions.v17.pooled[key])} | ${pct(result.versions.v18.pooled[key])} | ${pp(d.point)} | ${pp(d.lower)} ～ ${pp(d.upper)} | ${d.emptyReplicates} |`);
+    lines.push(`| ${key} | ${result.aggregation[key]} | ${pct(result.versions.v17.pooled[key])} | ${pct(result.versions.v18.pooled[key])} | ${pp(d.point)} | ${pp(d.lower)} ～ ${pp(d.upper)} | ${d.emptyReplicates} |`);
   }
   for (const [version, side] of Object.entries(result.versions)) {
     lines.push('', `## ${version} の反復`, '', '| ラベル | 正確度 | 照合成功率 | 失敗 run |', '| --- | --- | --- | --- |');
@@ -238,7 +276,7 @@ export function markdown(result: ReturnType<typeof compare>) {
       lines.push(`| ${label} | ${c.cells} | ${c.records} | ${c.recomputeMatch} | ${pct(c.recomputeMatchShare)} | ${c.allInputsAnchored} | ${pct(c.allInputsAnchoredShare)} |`);
     for (const run of side.perRun) row(run.label, run.calculated);
     row('合計', side.calculated);
-    lines.push('', `失敗 run: ${side.failedRuns}`, '', '費用は USD/論文、時間は ms。null の費用は平均から除く。', '', '| 費用・時間 | 値 |', '| --- | --- |');
+    lines.push('', `失敗 run: ${side.failedRuns}`, '', '費用は USD/論文、時間は最後の run の ms。費用には台帳の最後を除く同じ runId の試行を加算する。過去の null 費用は 0 として unknownPreviousCosts に数え、最後の run の費用が null なら平均から除く。runsWithPreviousAttempts は加算対象の run 数、previousCostUsd は加算額の合計。', '', '| 費用・時間 | 値 |', '| --- | --- |');
     for (const [key, value] of Object.entries(side.costs)) lines.push(`| ${key} | ${number(value)} |`);
   }
   lines.push('', '## 費用・時間の比（版数 18 ÷ 17）', '', '| 指標 | 比 |', '| --- | --- |');
@@ -267,11 +305,13 @@ export async function main(args = process.argv.slice(2)) {
   // 合成データで集計関数を使うときは非公開のローカル設定を読まない。
   const { benchRoot, TARGETS } = await import('./config');
   const { validateAllGold } = await import('./validateGold');
+  const { schemaFileName } = await import('./loadSchema');
+  const schemaFile = schemaFileName();
   const gold = await validateAllGold();
   const ids = TARGETS.map((target) => target.pdfId);
-  const v17 = await Promise.all(specs.v17.map((label) => loadInput(label, model, 17, gold, ids, benchRoot)));
-  const v18 = await Promise.all(specs.v18.map((label) => loadInput(label, model, 18, gold, ids, benchRoot)));
-  const result = { inputs: { model, ...specs }, ...compare(v17, v18, ids) };
+  const v17 = await Promise.all(specs.v17.map((label) => loadInput(label, model, 17, gold, ids, benchRoot, schemaFile)));
+  const v18 = await Promise.all(specs.v18.map((label) => loadInput(label, model, 18, gold, ids, benchRoot, schemaFile)));
+  const result = { inputs: { model, schemaFile, ...specs }, ...compare(v17, v18, ids) };
   const destination = path.resolve(benchRoot, out);
   await mkdir(destination, { recursive: true });
   await writeFile(path.join(destination, 'compare.json'), JSON.stringify(result, null, 2) + '\n');

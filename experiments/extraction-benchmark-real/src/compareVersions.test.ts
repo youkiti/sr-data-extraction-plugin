@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { assertLabels, calculatedValues, compare, loadInput, markdown, mulberry32, parseArgs, pooled,
   prepareInput, quantile, spread, verdict, type ComparisonItem, type InputRun, type RawRun } from './compareVersions';
+import type { LedgerEntry } from './costGuard';
 import type { GoldFile } from './validateGold';
 
 const ids = ['a', 'b'];
@@ -27,7 +28,7 @@ function raw(pdfId = 'a', promptVersion = 17): RawRun {
     items: [item(), item({ fieldId: 'absent', value: null, notReported: true, quote: null, anchor: null })] };
 }
 function input(label = 'old', version = 17, runs = ids.map((id) => raw(id, version))): InputRun {
-  return prepareInput(label, runs, version, gold, ids, recalculate);
+  return prepareInput(label, runs, version, gold, ids, 'benchmark-schema.json', recalculate);
 }
 function repeats(source: InputRun): InputRun[] {
   return [1, 2, 3].map((i) => ({ ...source, label: `${source.label}-${i}` }));
@@ -53,25 +54,29 @@ test('引用率は反復の分子・分母を合算し、空文字も分母に�
   assert.equal(pooled([a, b]).verbatimRate, 0.25);
   const run = raw();
   run.items = [item({ quote: '', anchor: { status: 'fuzzy' } }), item({ anchor: null }), item({ quote: null })];
-  const prepared = prepareInput('single', [run], 17, gold, ['a'], recalculate);
+  const prepared = prepareInput('single', [run], 17, gold, ['a'], 'benchmark-schema.json', recalculate);
   assert.equal(pooled([prepared]).anchorSuccessRate, 0.5);
   assert.equal(pooled([prepared]).verbatimRate, 0);
 });
 
 test('論文内の反復平均から論文平均を作り、null を二段で除外して記録する', () => {
-  const sides = repeats(input());
-  sides[0] = input('old-1'); sides[1] = input('old-2'); sides[2] = input('old-3');
+  const variedGold = new Map(gold);
+  variedGold.set('a', { ...gold.get('a')!, rows: gold.get('a')!.rows.filter((row) => !row.not_reported) });
+  variedGold.set('b', { ...gold.get('b')!, rows: [...gold.get('b')!.rows,
+    { ...gold.get('b')!.rows[1]!, field_id: 'another_absent' }] });
+  const sides = [1, 2, 3].map((i) => prepareInput(`old-${i}`, ids.map((id) => raw(id)), 17,
+    variedGold, ids, 'benchmark-schema.json', recalculate));
   sides[0]!.papers[0]!.overall.accuracy = 0;
   sides[1]!.papers[0]!.overall.accuracy = 0.5;
   sides[2]!.papers[0]!.overall.accuracy = 1;
   for (const side of sides) {
-    side.papers[0]!.overall.notReportedSensitivity = null;
-    side.papers[1]!.overall.notReportedSensitivity = 0.5;
     side.papers[0]!.overall.rowCount = 100;
+    side.papers[1]!.overall.accuracy = 1;
   }
   const result = compare(sides, repeats(input('new', 18)), ids);
   assert.equal(result.versions.v17.pooled.accuracy, 0.75);
   assert.equal(result.versions.v17.pooled.notReportedSensitivity, 0.5);
+  assert.deepEqual(result.versions.v17.perPdf[0]!.counts.notReportedSensitivity, { numerator: 0, denominator: 0 });
   assert.deepEqual(result.versions.v17.omitted.notReportedSensitivity, { runValues: 3, papers: 1 });
   assert.deepEqual(result.versions.v17.spread.accuracy, { min: 0.5, max: 1, sd: 0.25, omitted: 0 });
 });
@@ -99,7 +104,7 @@ test('版数・論文の欠けと重複と余分・gold の欠け・ラベル重
   for (const runs of [[raw('a')], [raw('a'), raw('a')], [raw('a'), raw('b'), raw('extra')], [raw('a'), raw('extra')]]) {
     assert.throws(() => input('bad', 17, runs), /論文/);
   }
-  assert.throws(() => prepareInput('bad', [raw()], 17, new Map(), ['a'], recalculate), /gold/);
+  assert.throws(() => prepareInput('bad', [raw()], 17, new Map(), ['a'], 'benchmark-schema.json', recalculate), /gold/);
   assert.throws(() => assertLabels(['same'], ['same']), /重複/);
   assert.throws(() => assertLabels(['same', 'same'], ['new']), /重複/);
   assert.throws(() => assertLabels([], ['new']), /1 回以上/);
@@ -196,15 +201,137 @@ test('合成ファイルでモデルを限定し、_ の JSON を除外して再
     await writeFile(path.join(dir, '_metadata.json'), 'これは run ではない');
     await writeFile(path.join(dir, 'other.json'), JSON.stringify({ ...raw('extra', 18), model: 'other' }));
     for (const id of ids) await writeFile(path.join(dir, `${id}.json`), JSON.stringify(raw(id)));
-    const result = await loadInput('synthetic', 'model', 17, gold, ids, root, recalculate);
+    const readCosts = async (file: string): Promise<LedgerEntry[]> => {
+      assert.equal(file, path.join(dir, '_cost-ledger.jsonl'));
+      return [];
+    };
+    const result = await loadInput('synthetic', 'model', 17, gold, ids, root, 'benchmark-schema.json', recalculate, readCosts);
     assert.equal(result.papers.length, 2);
     assert.equal(result.papers[0]!.costUsd, 0.02);
     assert.equal(pooled([result]).accuracy, 1);
     assert.ok(!JSON.stringify(result).includes('非公開'));
-    await assert.rejects(loadInput('synthetic', 'model', 18, gold, ids, root, recalculate), /版数/);
+    const retried = await loadInput('synthetic', 'model', 17, gold, ids, root, 'benchmark-schema.json', recalculate,
+      async (file) => {
+        assert.equal(file, path.join(dir, '_cost-ledger.jsonl'));
+        return [ledgerEntry('a-run', '2026-12-09T01:00:00Z', 0.03), ledgerEntry('a-run', '2026-12-09T02:00:00Z', 99)];
+      });
+    assert.equal(retried.papers[0]!.costUsd, 0.05);
+    await assert.rejects(loadInput('synthetic', 'model', 17, gold, ids, root, 'synthetic-schema.json', recalculate, readCosts), /スキーマ/);
+    await assert.rejects(loadInput('synthetic', 'model', 18, gold, ids, root, 'benchmark-schema.json', recalculate, async () => []), /版数/);
     await writeFile(path.join(dir, 'duplicate.json'), JSON.stringify(raw('a')));
-    await assert.rejects(loadInput('synthetic', 'model', 17, gold, ids, root, recalculate), /論文/);
+    await assert.rejects(loadInput('synthetic', 'model', 17, gold, ids, root, 'benchmark-schema.json', recalculate, async () => []), /論文/);
     await writeFile(path.join(dir, 'duplicate.json'), '非公開の壊れた JSON');
-    await assert.rejects(loadInput('synthetic', 'model', 17, gold, ids, root, recalculate), /run JSON の読み込みに失敗/);
+    await assert.rejects(loadInput('synthetic', 'model', 17, gold, ids, root, 'benchmark-schema.json', recalculate, async () => []), /run JSON の読み込みに失敗/);
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('未報告の感度は論文平均でなく分子と分母の和で求め、再抽出でも合算する', () => {
+  const variedGold = new Map(ids.map((pdfId) => [pdfId, { ...gold.get(pdfId)!,
+    rows: Array.from({ length: pdfId === 'a' ? 1 : 9 }, (_, i) => ({
+      ...gold.get(pdfId)!.rows[1]!, field_id: `absent-${i}`,
+    })),
+  }]));
+  const make = (version: number) => prepareInput(`v${version}`, ids.map((pdfId) => ({
+    ...raw(pdfId, version), items: pdfId === 'a' || version === 18
+      ? variedGold.get(pdfId)!.rows.map((row) => item({ fieldId: row.field_id, notReported: true, value: null })) : [],
+  })), version, variedGold, ids, 'benchmark-schema.json', recalculate);
+  const result = compare(repeats(make(17)), repeats(make(18)), ids);
+  assert.equal(result.versions.v17.pooled.notReportedSensitivity, 0.1);
+  assert.equal(result.versions.v17.pooled.notReportedSpecificity, null);
+  assert.equal(result.versions.v17.pooled.majorErrorRate, null);
+  assert.equal(result.versions.v17.pooled.accuracy, 0.5);
+  assert.equal(result.versions.v17.pooled.accuracyNumeric, 0.5);
+  assert.equal(result.versions.v17.perRun[0]!.metrics.notReportedSensitivity, 0.1);
+  assert.equal(result.versions.v17.perPdf[1]!.counts.notReportedSensitivity.denominator, 27);
+  const random = mulberry32(options.seed), differences: number[] = [];
+  for (let i = 0; i < options.replicates; i++) {
+    const draw = ids.map(() => Math.floor(random() * ids.length));
+    const numerator = draw.filter((index) => index === 0).length;
+    const denominator = draw.reduce((sum, index) => sum + (index === 0 ? 1 : 9), 0);
+    differences.push(1 - numerator / denominator);
+  }
+  assert.equal(result.differences.notReportedSensitivity.point, 0.9);
+  assert.equal(result.differences.notReportedSensitivity.lower, quantile(differences, 0.025));
+  assert.equal(result.differences.notReportedSensitivity.upper, quantile(differences, 0.975));
+  assert.equal(result.aggregation.accuracy, '論文ごとの反復平均の論文平均');
+  assert.equal(result.aggregation.notReportedSensitivity, '全反復の分子の和 ÷ 分母の和');
+  assert.ok(markdown(result).includes('集計方法'));
+  assert.ok(markdown(result).includes(result.aggregation.notReportedSensitivity!));
+});
+
+test('特異度と重大エラー率も reported の gold 行を分母として合算する', () => {
+  const variedGold = new Map(ids.map((pdfId) => [pdfId, { ...gold.get(pdfId)!,
+    rows: Array.from({ length: pdfId === 'a' ? 1 : 9 }, (_, i) => ({
+      ...gold.get(pdfId)!.rows[0]!, field_id: `reported-${i}`,
+    })),
+  }]));
+  const runs = ids.map((pdfId) => ({ ...raw(pdfId), items: pdfId === 'a'
+    ? [item({ fieldId: 'reported-0', value: 'wrong' })] : [] }));
+  const prepared = prepareInput('old', runs, 17, variedGold, ids, 'benchmark-schema.json', recalculate);
+  const result = pooled(repeats(prepared));
+  assert.equal(result.notReportedSpecificity, 0.1);
+  assert.equal(result.majorErrorRate, 0.1);
+  assert.equal(result.notReportedSensitivity, null);
+});
+
+test('丸めた率から整数の分子を復元できなければ止める', () => {
+  const prepared = input();
+  prepared.papers[0]!.overall.notReportedSensitivity = 0.5;
+  assert.throws(() => pooled([prepared]), /整数の分子/);
+  const thirdsGold = new Map([['a', { ...gold.get('a')!, rows: Array.from({ length: 3 }, (_, i) => ({
+    ...gold.get('a')!.rows[1]!, field_id: `absent-${i}`,
+  })) }]]);
+  const thirds = prepareInput('thirds', [{ ...raw(), items: [item({ fieldId: 'absent-0', notReported: true })] }],
+    17, thirdsGold, ['a'], 'benchmark-schema.json', recalculate);
+  assert.equal(pooled([thirds]).notReportedSensitivity, 1 / 3);
+  const manyRows = new Map([['a', { ...gold.get('a')!, rows: Array.from({ length: 600 }, (_, i) => ({
+    ...gold.get('a')!.rows[1]!, field_id: `absent-${i}`,
+  })) }]]);
+  const rounded = prepareInput('rounded', [{ ...raw(), items: [item({ fieldId: 'absent-0', notReported: true })] }],
+    17, manyRows, ['a'], 'benchmark-schema.json', recalculate);
+  assert.throws(() => pooled([rounded]), /整数の分子/);
+});
+
+test('スキーマ名が無い run は既定名として扱い、採点する名前との不一致を拒否する', () => {
+  assert.doesNotThrow(() => input());
+  const custom = ids.map((id) => ({ ...raw(id), schemaFile: 'synthetic-schema.json' }));
+  assert.doesNotThrow(() => prepareInput('custom', custom, 17, gold, ids, 'synthetic-schema.json', recalculate));
+  assert.throws(() => input('bad', 17, custom), /スキーマ/);
+  assert.throws(() => prepareInput('bad', ids.map((id) => raw(id)), 17, gold, ids,
+    'synthetic-schema.json', recalculate), /スキーマ/);
+});
+
+function ledgerEntry(runId: string, attemptAt: string, costUsd: number | null): LedgerEntry {
+  return { runId, attemptAt, costUsd, model: 'model', pdfId: runId.split('-')[0]!, repeat: 1,
+    outcome: 'ok', tokensIn: null, tokensOut: null, thoughtsTokens: null, cachedTokensIn: null,
+    costSource: 'production_pricing', elapsedMs: 999 };
+}
+
+test('台帳の同じ runId の最後を除く費用を足し、null の行数と加算対象を残す', () => {
+  const ledger = [
+    ledgerEntry('a-run', '2026-12-09T02:00:00Z', 99),
+    ledgerEntry('b-run', '2026-12-09T01:00:00Z', 88),
+    ledgerEntry('a-run', '2026-12-09T01:00:00Z', 0.03),
+    ledgerEntry('other-run', '2026-12-09T00:00:00Z', 77),
+  ];
+  const prepared = prepareInput('old', ids.map((id) => raw(id)), 17, gold, ids,
+    'benchmark-schema.json', recalculate, ledger);
+  assert.equal(prepared.papers[0]!.costUsd, 0.05);
+  assert.equal(prepared.papers[1]!.costUsd, 0.02);
+  const result = compare(repeats(prepared), repeats(input('new', 18)), ids);
+  assert.equal(result.versions.v17.costs.runsWithPreviousAttempts, 3);
+  assert.equal(result.versions.v17.costs.previousCostUsd, 0.09);
+  assert.equal(result.versions.v17.costs.unknownPreviousCosts, 0);
+  assert.equal(result.versions.v17.costs.meanElapsedMs, 200);
+  assert.equal(result.costRatios.meanElapsedMs, 1);
+  const unknown = prepareInput('unknown', [raw()], 17, gold, ['a'], 'benchmark-schema.json', recalculate,
+    [ledgerEntry('a-run', '2026-12-09T00:00:00Z', null), ledgerEntry('a-run', '2026-12-09T01:00:00Z', 99)]);
+  assert.equal(unknown.papers[0]!.costUsd, 0.02);
+  assert.equal(unknown.papers[0]!.unknownPreviousCosts, 1);
+  const costs = compare(repeats(unknown), repeats(prepareInput('new', [raw('a', 18)], 18, gold, ['a'],
+    'benchmark-schema.json', recalculate)), ['a']).versions.v17.costs;
+  assert.equal(costs.runsWithPreviousAttempts, 3);
+  assert.equal(costs.unknownPreviousCosts, 3);
+  assert.equal(costs.previousCostUsd, 0);
+  assert.ok(markdown(result).includes('previousCostUsd'));
 });
