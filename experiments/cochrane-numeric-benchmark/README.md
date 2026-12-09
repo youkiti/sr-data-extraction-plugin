@@ -76,6 +76,10 @@ chunk ファイルは同じディレクトリの一時ファイルから原子�
 
 全 chunk の確定後、成功 chunk の項目と全 chunk の rejected を研究単位に連結し、試行数・時間・トークン数・費用を合算する。cachedTokensIn と thoughtsTokens は一つでも null なら集約値も null とする。どれか一つの chunk が失敗したら研究全体を run 失敗として採点する。研究の run に `requests` と chunk ごとの要約 `chunks` を残し、rawText は null とする。`outOfChunkItems` は、返された outcome_result のうち、その chunk に依頼した outcome ID の外にある項目数である。これらの項目は除かず保持する。台帳と chunk の `finishReason` は、応答取得時に completed、失敗時にプロバイダの failureKind または既存の失敗分類を記録する。
 
+2026-12-09 の探索（評価計画 §15）では、K=2、版数 18、`gemini-3.8-flash` と `gemini-4-hydrogen` で、主評価の値が 44 以上の 30 研究に絞って流す。`gemini-4-hydrogen` は `BENCH_MODELS` で明示したときだけ選ばれ、既定の選択は変わらない。単価（入力 1.50・出力 7.50 USD/100 万トークン）は本番の単価表に無いので、監視と報告ともハーネスの値を使う。
+
+全件で流した一括の run（§14 の `a-v18r1〜r3-20261209`）は入力 manifest が 138 研究で固定されているので、`BENCH_STUDIES` では採点できない。`BENCH_SCORE_SUBSET=<研究キーをカンマ区切りで書いたファイル>` と `BENCH_SCORE_SUBSET_NAME=<名前>` を付けて `npm run score` すると、全件で入力と gold を検査した後で研究と値を絞って採点し、`outputs/scores-<label>-sub-<名前>/` に保存する（既存の `scores-<label>/` は上書きしない）。
+
 K と各 chunk の依頼内容を入力ハッシュに含める。K を変えるとき、および分割の有無を切り替えるときは新しい `BENCH_RUN_LABEL` が必要。未指定時の依頼内容とハッシュは従来のままである。
 
 ## 保存と公開

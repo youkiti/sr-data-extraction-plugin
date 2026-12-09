@@ -68,7 +68,10 @@ export function requestHashes(set: EvaluationSet): Record<string, string> {
   const k = outcomesPerRequest();
   for (const model of selectedModels()) for (const study of set.studies) {
     if (k !== null) {
-      const chunks = buildStudyRequests(study, set.documents.get(study.studyKey)!, k);
+      // 項目の allowDerivation は #600 で足したキーで、送る本文は messages・chatOptions に現れる。
+      // それより前の分割 run（評価計画 §15）の manifest と照合できるよう、ハッシュからはこのキーだけ除く。
+      const chunks = buildStudyRequests(study, set.documents.get(study.studyKey)!, k).map((chunk) => ({ ...chunk,
+        fields: chunk.fields.map(({ allowDerivation: _omit, ...field }) => field) }));
       hashes[`request/${runIdFor(model.id, study.studyKey)}`] = sha256(JSON.stringify({ outcomesPerRequest: k, chunks,
         ...('keyEnv' in model ? {} : { codex: { reasoningEffort: codexEffort() } }) }));
       continue;
