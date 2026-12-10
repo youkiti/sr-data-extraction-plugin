@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { createServer, type RequestListener } from 'node:http';
 import test from 'node:test';
 import { createProvider } from '../../../src/lib/llm/providerFactory';
@@ -6,6 +7,7 @@ import type { ChatOptions } from '../../../src/lib/llm/LLMProvider';
 import { MODELS, selectedModels } from './config';
 import { guardCostUsd, listCostUsd, reportCostUsd, safeError } from './cost';
 import { loopbackFetch } from './loopbackFetch';
+import { classifyFailure, errorInfo, failureClass } from './retry';
 import { providerConfigFor, sentChatOptions, sharedTaker, timeoutFetch, timeoutFetchFor, workerKeys } from './runner';
 
 const qwen4 = MODELS.find((model) => model.id === 'qwen4-35b-a3b')!;
@@ -149,6 +151,31 @@ test('loopbackFetch は POST の本文と認証を送り、遅いヘッダーと
   } finally { clearTimeout(delay); }
 });
 
+test('loopbackFetch は環境変数のプロキシを使わず target に直接接続する', async () => {
+  let proxyRequests = 0;
+  await withServer((_req, res) => { proxyRequests++; res.end('プロキシの応答'); }, async (proxyURL) => {
+    await withServer((_req, res) => res.end('target の応答'), async (endpoint) => {
+      const moduleURL = new URL('./loopbackFetch.ts', import.meta.url).href;
+      const code = `import { loopbackFetch } from ${JSON.stringify(moduleURL)}; process.stdout.write(await (await loopbackFetch(5000)(${JSON.stringify(endpoint)})).text());`;
+      const child = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', code], {
+        cwd: new URL('../', import.meta.url), timeout: 10_000,
+        env: { ...process.env, NODE_USE_ENV_PROXY: '1', HTTP_PROXY: proxyURL, http_proxy: proxyURL, NO_PROXY: '', no_proxy: '' },
+      });
+      let stdout = '', stderr = '';
+      child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
+      child.stdout.on('data', (chunk: string) => { stdout += chunk; });
+      child.stderr.on('data', (chunk: string) => { stderr += chunk; });
+      const exitCode = await new Promise<number | null>((resolve, reject) => {
+        child.once('error', reject);
+        child.once('close', resolve);
+      });
+      assert.equal(exitCode, 0, stderr);
+      assert.equal(stdout, 'target の応答');
+      assert.equal(proxyRequests, 0);
+    });
+  });
+});
+
 test('loopbackFetch はヘッダーが返らなければ TimeoutError で中断する', async () => {
   await withServer(() => {}, async (endpoint) => {
     await assert.rejects(loopbackFetch(50)(endpoint), { name: 'TimeoutError' });
@@ -158,6 +185,39 @@ test('loopbackFetch はヘッダーが返らなければ TimeoutError で中断�
 test('loopbackFetch は応答本文の受信中も TimeoutError で中断する', async () => {
   await withServer((_req, res) => { res.writeHead(200); res.write('途中'); }, async (endpoint) => {
     await assert.rejects(loopbackFetch(50)(endpoint), { name: 'TimeoutError' });
+  });
+});
+
+test('loopbackFetch はヘッダー待ちの時間切れを timeout かつ再試行可能に分類する', async () => {
+  await withServer(() => {}, async (endpoint) => {
+    await assert.rejects(loopbackFetch(50)(endpoint), (error: unknown) => {
+      const info = errorInfo(error);
+      assert.equal(info.failureKind, 'timeout'); assert.equal(failureClass(info), 'timeout');
+      assert.equal(classifyFailure(info), 'retryable');
+      return true;
+    });
+  });
+});
+
+test('loopbackFetch は本文受信中の時間切れを timeout かつ再試行可能に分類する', async () => {
+  await withServer((_req, res) => { res.writeHead(200); res.write('途中'); }, async (endpoint) => {
+    await assert.rejects(loopbackFetch(50)(endpoint), (error: unknown) => {
+      const info = errorInfo(error);
+      assert.equal(info.failureKind, 'timeout'); assert.equal(failureClass(info), 'timeout');
+      assert.equal(classifyFailure(info), 'retryable');
+      return true;
+    });
+  });
+});
+
+test('loopbackFetch は呼び出し側の中断に failureKind を付けない', async () => {
+  const controller = new AbortController();
+  const reason = new Error('呼び出し側で中断');
+  await withServer(() => controller.abort(reason), async (endpoint) => {
+    await assert.rejects(loopbackFetch(5000)(endpoint, { signal: controller.signal }), (error: unknown) => {
+      assert.equal(error, reason); assert.equal(errorInfo(error).failureKind, null);
+      return true;
+    });
   });
 });
 

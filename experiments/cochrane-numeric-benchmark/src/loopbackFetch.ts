@@ -15,18 +15,23 @@ export function loopbackFetch(timeoutMs: number): typeof fetch {
     if (body !== undefined) headers['content-length'] = String(Buffer.byteLength(body));
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const signal = init?.signal != null ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
-    signal.throwIfAborted();
+    const abortReason = () => timeoutSignal.aborted && signal.reason === timeoutSignal.reason
+      ? Object.assign(new Error(`Qwen の要求が ${timeoutMs} ms で時間切れになりました`), { name: 'TimeoutError', failureKind: 'timeout' })
+      : signal.reason;
+    const throwIfAborted = () => { if (signal.aborted) throw abortReason(); };
+    throwIfAborted();
 
     return new Promise<Response>((resolve, reject) => {
       let response: IncomingMessage | undefined;
       const cleanup = () => signal.removeEventListener('abort', abort);
-      const fail = (error: unknown) => { cleanup(); reject(signal.aborted ? signal.reason : error); };
-      const req = request(url, { method: init?.method ?? 'GET', headers }, async (res) => {
+      const fail = (error: unknown) => { cleanup(); reject(signal.aborted ? abortReason() : error); };
+      // 環境変数のプロキシを有効にした Node の globalAgent に論文本文と鍵を渡さないよう、専用の接続にする。
+      const req = request(url, { method: init?.method ?? 'GET', headers, agent: false }, async (res) => {
         response = res;
         try {
           const chunks: Buffer[] = [];
           for await (const chunk of res) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-          signal.throwIfAborted();
+          throwIfAborted();
           const responseHeaders = new Headers();
           for (let i = 0; i < res.rawHeaders.length; i += 2) responseHeaders.append(res.rawHeaders[i]!, res.rawHeaders[i + 1]!);
           const status = res.statusCode!;

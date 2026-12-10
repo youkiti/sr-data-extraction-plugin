@@ -86,7 +86,7 @@ K と各 chunk の依頼内容を入力ハッシュに含める。K を変える
 
 `qwen4-35b-a3b`（DGX Spark の本番のローカル LLM、vLLM の OpenAI 互換の窓口 `http://127.0.0.1:8602/v1/chat/completions`、ループバック固定）も `BENCH_MODELS` で明示したときだけ選ばれる。鍵は `QWEN4_API_KEY` を環境変数で渡し Bearer で送る。
 1 要求の時間切れは 60 分（他の API モデルは 10 分のまま）。temperature・reasoning_effort・max_tokens は送らない。費用は監視・定価・報告とも 0 で、`BENCH_COST_LIMIT_USD` は今までどおり必須。
-Qwen の要求は組み込みの fetch ではなく `node:http` で送り、ヘッダー待ちの上限は 60 分の時間切れだけで、リダイレクトは追わない。
+Qwen の要求は組み込みの fetch ではなく `node:http` で送り、ヘッダー待ちの上限は 60 分の時間切れだけで、リダイレクトは追わない。環境変数のプロキシは使わない（専用の接続）。60 分の時間切れは台帳で `timeout` に分類する。
 窓口はほかの処理も使うので、既定では依頼は鍵ごとに 1 本ずつ順に流れる（同時数 1）。`BENCH_API_CONCURRENCY` を 2 以上にすると Qwen にも同時に送る。
 
 ## 保存と公開
