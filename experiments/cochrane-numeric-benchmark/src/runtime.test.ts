@@ -11,13 +11,19 @@ import { sha256 } from './io';
 import { anchorItems, interruptedRecord } from './runner';
 import { parseExtractDataResponse } from '../../../src/features/extraction/skills/extractData';
 import { buildFields } from './schema';
-import { cochraneRoot, readSubset, selectedModels, codexEffort, codexConcurrency, codexTimeoutMs } from './config';
+import { cochraneRoot, readSubset, selectedModels, codexEffort, codexConcurrency, apiConcurrency, codexTimeoutMs } from './config';
 import { pickPilot, pilotArgs } from './pickPilot';
 import type { Study } from './evaluationSet';
 
 async function temporary() {
   return mkdtemp(path.join(os.tmpdir(), 'cochrane-test-'));
 }
+
+test('API の鍵ごとの並列数は既定 1 で 1〜4 の整数に限る', () => {
+  assert.equal(apiConcurrency({}), 1); assert.equal(apiConcurrency({ BENCH_API_CONCURRENCY: '4' }), 4);
+  for (const value of ['', '0', '5', '1.5', 'NaN']) assert.throws(() => apiConcurrency({ BENCH_API_CONCURRENCY: value }),
+    { message: 'BENCH_API_CONCURRENCY は 1〜4 の整数で指定してください' });
+});
 
 test('codex は明示選択のみで effort は必須、並列数と時間上限を検査する', () => {
   const previous = process.env.BENCH_MODELS;
