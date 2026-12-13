@@ -23,9 +23,10 @@ task gold が trim 後に空の値は参照行の検索・整合性検査・採�
 | 名前 | 内容 |
 |---|---|
 | `COCHRANE_BENCH_ROOT` | 必須。上流ルートの絶対パス |
-| `BENCH_MODELS` | モデル ID の部分集合で限定できる。既定は `MODELS` の全件（gemini-3.8-flash、claude-sonnet-5-5、claude-haiku-5-5） |
+| `BENCH_MODELS` | モデル ID の部分集合で限定できる。既定は `MODELS` の全件（gemini-3.8-flash、claude-sonnet-5-5、claude-haiku-5-5）。`optIn` のモデル（gemini-4-hydrogen、qwen4-35b-a3b）は明示したときだけ |
 | `BENCH_CODEX_EFFORT` | codex 選択時は dry run でも必須。low / medium / high。既定値なし |
 | `BENCH_CODEX_CONCURRENCY` | codex の並列数。1〜4 の整数、既定 1 |
+| `BENCH_API_CONCURRENCY` | API のモデル（鍵を持つもの）の鍵ごとの worker の数。1〜4 の整数、既定 1。同じ鍵の worker は研究を 1 つずつ取り合い、小分けの依頼は研究を取った worker が順に流す。台帳と費用の見張りは全 worker で共有。評価計画 §7.2 により、Gemini・Anthropic の本走は 1 のまま流す。2 以上では各 worker が完了した依頼の費用だけを見て次を送るので、停止の閾値を最大で（worker の数 − 1）依頼分超えうる |
 | `BENCH_CODEX_TIMEOUT_MS` | codex の時間上限（ミリ秒）。正の整数、既定 1800000（30 分） |
 | `BENCH_CODEX_JS` | codex.js のパス。指定時は Node 経由で起動。未指定の Windows は APPDATA 配下の npm の導入先、他の OS は PATH の codex |
 | `BENCH_TIERS` | cc-by / cc-by-nc の部分集合。既定は両方 |
@@ -37,6 +38,7 @@ task gold が trim 後に空の値は参照行の検索・整合性検査・採�
 | `BENCH_COST_PAUSE_USD` | 正かつ上限以下。既定は上限 × 0.875 |
 | `BENCH_OTHER_SPEND_USD` | 0 以上の数値、既定 0。評価 B と、同じ予算から使ったその他の費用 |
 | `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | 本走に必要。環境変数、当フォルダ `.env`、リポジトリ `.env` の順で優先 |
+| `QWEN4_API_KEY` | qwen4-35b-a3b を選ぶときに必要。環境変数か `.env` で渡す。値はログに出さない |
 
 未対応の部分集合は拒否する。キーはログに出さない。評価 B と同じキーを使う実行や拡張の利用を重ねない（キーごとの並列制約は当プロセス内で保証する）。入力 manifest は対象集合も固定するため、部分集合を変えるときも新しいラベルを使う。
 
@@ -76,7 +78,16 @@ chunk ファイルは同じディレクトリの一時ファイルから原子�
 
 全 chunk の確定後、成功 chunk の項目と全 chunk の rejected を研究単位に連結し、試行数・時間・トークン数・費用を合算する。cachedTokensIn と thoughtsTokens は一つでも null なら集約値も null とする。どれか一つの chunk が失敗したら研究全体を run 失敗として採点する。研究の run に `requests` と chunk ごとの要約 `chunks` を残し、rawText は null とする。`outOfChunkItems` は、返された outcome_result のうち、その chunk に依頼した outcome ID の外にある項目数である。これらの項目は除かず保持する。台帳と chunk の `finishReason` は、応答取得時に completed、失敗時にプロバイダの failureKind または既存の失敗分類を記録する。
 
+2026-12-09 の探索（評価計画 §15）では、K=2、版数 18、`gemini-3.8-flash` と `gemini-4-hydrogen` で、主評価の値が 44 以上の 30 研究に絞って流す。`gemini-4-hydrogen` は `BENCH_MODELS` で明示したときだけ選ばれ、既定の選択は変わらない。単価（入力 1.50・出力 7.50 USD/100 万トークン）は本番の単価表に無いので、監視と報告ともハーネスの値を使う。
+
+全件で流した一括の run（§14 の `a-v18r1〜r3-20261209`）は入力 manifest が 138 研究で固定されているので、`BENCH_STUDIES` では採点できない。`BENCH_SCORE_SUBSET=<研究キーをカンマ区切りで書いたファイル>` と `BENCH_SCORE_SUBSET_NAME=<名前>` を付けて `npm run score` すると、全件で入力と gold を検査した後で研究と値を絞って採点し、`outputs/scores-<label>-sub-<名前>/` に保存する（既存の `scores-<label>/` は上書きしない）。
+
 K と各 chunk の依頼内容を入力ハッシュに含める。K を変えるとき、および分割の有無を切り替えるときは新しい `BENCH_RUN_LABEL` が必要。未指定時の依頼内容とハッシュは従来のままである。
+
+`qwen4-35b-a3b`（DGX Spark の本番のローカル LLM、vLLM の OpenAI 互換の窓口 `http://127.0.0.1:8602/v1/chat/completions`、ループバック固定）も `BENCH_MODELS` で明示したときだけ選ばれる。鍵は `QWEN4_API_KEY` を環境変数で渡し Bearer で送る。
+1 要求の時間切れは 60 分（他の API モデルは 10 分のまま）。temperature・reasoning_effort・max_tokens は送らない。費用は監視・定価・報告とも 0 で、`BENCH_COST_LIMIT_USD` は今までどおり必須。
+Qwen の要求は組み込みの fetch ではなく `node:http` で送り、ヘッダー待ちの上限は 60 分の時間切れだけで、リダイレクトは追わない。環境変数のプロキシは使わない（専用の接続）。60 分の時間切れは台帳で `timeout` に分類する。
+窓口はほかの処理も使うので、既定では依頼は鍵ごとに 1 本ずつ順に流れる（同時数 1）。`BENCH_API_CONCURRENCY` を 2 以上にすると Qwen にも同時に送る。
 
 ## 保存と公開
 
@@ -124,3 +135,13 @@ npm run analyses -- --source scores
 既定の `upstream` は `COCHRANE_BENCH_ROOT`、文字層、gold lock、再裁定ラベルを必要とし、入力ハッシュとプロンプト版数を検証する。`BENCH_STUDIES` は設定できない。`scores` は上流データなしで values.jsonl の順序から項目番号を復元し、run の利用可能な候補と保存状態を照合する。不一致は件数を JSON に残して停止する。このモードの解析1・解析4・解析3の脚注集計は `status: needs_upstream` となる。
 
 入力の既定ラベルは `--main-label a-v1-20261125`、`--sol-label sol-med-v1-20261126`、`--smoke-label smoke`。pilot は `--pilot outputs/pilot-seed20261126-n10.json` で変更できる。出力は既定で `outputs/analyses-20261201/analyses.json` と `analyses.md`（`--out <dir>` で変更）。相対パスはハーネスのフォルダを基準とする。JSON は全集計と本文の文脈標本を含むため、従来の outputs と同じく git に含めない。Markdown は解析ごとの要約表と誤値細分類の優先規則を含む。
+
+## プロンプト版数の比較
+
+版数 17 の run は `06a78a01` の checkout で採点する。比較に必要な採点出力はその `values.jsonl` だけであり、現在の版数の採点コードで旧 run を採点し直さない。各側のプロンプト版数（17 / 18）と、両側を通じた絶対 run パスの重複を検査する。3 回未満の入力もスモーク確認用に受け付け、警告を出す。保存状態と run の構造的な回答状態を照合し、summary があればラベル・版数も検証する。`values.jsonl` に gold がないため、一意な回答の match / wrong_value は保存状態を引き継ぐ。計算値は値数とラベル×状態を残し、再計算一致・全入力照合の分母は導出 ID ごとのレコード数とする。直接記載候補は導出集計に含めず、ID 欠落の導出候補は各項目を別レコードとする。
+
+`docs/evaluation-plan.md` §14 の反復平均と対応差の区間・後退判定を、保存済みの採点値、run、台帳から求める。各版は 3 回を用意し、`--v17` と `--v18` に `ラベル@outputsフォルダ` をそれぞれ繰り返して渡す。フォルダの相対パスはハーネス基準で、別チェックアウトの絶対パスも使える。件数照合後、出力先に `compare.json` と `compare.md` を保存する。
+
+```bash
+npm run compare-versions -- --v17 old1@outputs --v17 old2@outputs --v17 old3@outputs --v18 new1@outputs --v18 new2@outputs --v18 new3@outputs --model gemini-3.8-flash --out outputs/comparison
+```

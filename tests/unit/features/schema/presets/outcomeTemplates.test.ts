@@ -79,11 +79,17 @@ describe('outcomeTemplates', () => {
     expect(unitRow?.example).toBe('mmHg');
   });
 
-  test('連続: outcome_sd は SD 換算を禁じ代替項目へ誘導する指示を持つ', () => {
+  test('連続: outcome_sd は 根拠付き SD 計算を許し代替項目へ誘導する指示を持つ', () => {
     const sdRow = OUTCOME_TEMPLATE_CONTINUOUS.find((row) => row.fieldName === 'outcome_sd');
-    expect(sdRow?.extractionInstruction).toContain('Never compute SD from SE, CI, IQR or range');
+    expect(sdRow?.extractionInstruction).toContain('Never estimate SD from a median, IQR or range');
     expect(sdRow?.extractionInstruction).toContain('outcome_ci_lower');
     expect(sdRow?.extractionInstruction).toContain('outcome_q1');
+  });
+
+  test('連続: outcome_sd の計算は計算の許可が ON の項目に限る指示で、プリセットの既定は OFF（issue #600）', () => {
+    const sdRow = OUTCOME_TEMPLATE_CONTINUOUS.find((row) => row.fieldName === 'outcome_sd');
+    expect(sdRow?.extractionInstruction).toContain('Only when calculation is allowed for this field ("derivation: allowed")');
+    expect(sdRow?.allowDerivation).toBe(false);
   });
 
   test('連続: outcome_mean は median のみ報告時に outcome_median へ誘導する指示を持つ', () => {

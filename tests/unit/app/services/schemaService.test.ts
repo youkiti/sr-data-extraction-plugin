@@ -929,6 +929,7 @@ describe('エディタ操作', () => {
     addEditorRow(store);
     expect(store.getState().schema.editorRows).toHaveLength(2);
     expect(store.getState().schema.editorRows?.[1]).toEqual(emptyEditorRow());
+    expect(store.getState().schema.editorRows?.[1]?.allowDerivation).toBe(false);
     expect(store.getState().schema.editorErrors.length).toBeGreaterThan(0); // 空行は必須エラー
 
     removeEditorRow(store, 1);
@@ -1420,11 +1421,12 @@ describe('エディタ操作', () => {
     expect(store.getState().schema.editorRows).toBeNull();
 
     store.setState({
-      schema: { ...store.getState().schema, currentFields: [makeField({ fieldId: 'f-keep', maxQuotes: 12 })] },
+      schema: { ...store.getState().schema, currentFields: [makeField({ fieldId: 'f-keep', maxQuotes: 12, allowDerivation: false })] },
     });
     startEditorFromCurrent(store);
     expect(store.getState().schema.editorRows?.[0]).toMatchObject({
       fieldId: 'f-keep',
+      allowDerivation: false,
       maxQuotes: 12,
       fieldName: 'study_design',
     });

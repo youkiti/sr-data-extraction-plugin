@@ -13,6 +13,7 @@
 //   （ページ数 × 画像トークン単価）を別建てで計算してから合算する
 // - 実行（API 呼び出し・進捗・partial_failure）は executeRun の責務。ここは純粋関数のみ
 import { isMultiSelectField, multiSelectConfigOf, splitPipeList } from '../../domain/multiSelect';
+import { derivationAllowed } from '../../domain/derivation';
 import { DOCUMENT_ROLE_ORDER, type DocumentRecord } from '../../domain/document';
 import type { InputMode } from '../../domain/extractionRun';
 import type { LlmProviderId } from '../../domain/llmApiLog';
@@ -28,6 +29,8 @@ import { resolveEffectivePageImages, resolveProviderId } from '../../lib/llm/pro
 import {
   EXTRACT_DATA_ARM_COMPLETENESS_RULE,
   EXTRACT_DATA_OUTCOME_SOURCE_RULE,
+  EXTRACT_DATA_DERIVED_VALUES_RULE,
+  hasDerivableField,
   EXTRACT_DATA_SYSTEM_PROMPT,
   EXTRACT_DATA_PAGE_IMAGES_RULE,
 } from './skills/extractData';
@@ -48,6 +51,18 @@ export const FIELD_PROMPT_OVERHEAD_CHARS = 120;
 /** 応答 JSON の 1 要素あたり文字数概算（固定キー + value + quote ≤300 文字の中間値） */
 // 従来の 300 文字 + section のキー・区切り 15 文字 + 見出しの目安 20 文字。
 export const OUTPUT_CHARS_PER_ITEM = 300 + '"section": "", '.length + 20;
+
+/** 計算値 1 件の追加文字数（式・固定キーと、3 入力ぶんの 300 文字の引用 + ラベル等）。 */
+export const DERIVATION_FULL_OUTPUT_CHARS = 500 + 3 * (300 + 150);
+
+/**
+ * 計算を許す項目 1 件あたりの出力の追加概算。全要素に付く `"derivation": null, ` と、
+ * 計算値になる割合の期待値 5%（評価 A の参照で derivable は 5,080 値中 247 値）ぶんの
+ * DERIVATION_FULL_OUTPUT_CHARS を足す。全要素が計算値になる前提で見積もると、
+ * 出力の上限によるバッチの分割が増え、版数 17 との比較で分割の違いが精度に混ざるため。
+ */
+export const DERIVATION_OUTPUT_CHARS_PER_ITEM =
+  '"derivation": null, '.length + Math.ceil(0.05 * DERIVATION_FULL_OUTPUT_CHARS);
 
 /** 文書 1 件ぶんの連結見出し（`=== Document i/N [role] filename ===`）の文字数概算 */
 export const DOCUMENT_SEPARATOR_CHARS = 60;
@@ -195,6 +210,7 @@ function fieldPromptChars(field: SchemaField): number {
     }
   }
   return (
+    (derivationAllowed(field) ? '  derivation: allowed\n'.length : 0) +
     multiSelectChars +
     FIELD_PROMPT_OVERHEAD_CHARS +
     field.fieldId.length +
@@ -240,6 +256,7 @@ function estimateBatch(
     ? EXTRACT_DATA_OUTCOME_SOURCE_RULE.length + 2
     : 0;
   const promptChars =
+    (hasDerivableField(fields) ? EXTRACT_DATA_DERIVED_VALUES_RULE.length + 2 : 0) +
     (pageImages && textDocs.length > 0 ? EXTRACT_DATA_PAGE_IMAGES_RULE.length + 2 : 0) +
     PROMPT_SCAFFOLD_CHARS +
     protocolChars +
@@ -254,12 +271,15 @@ function estimateBatch(
     : (field.maxQuotes ?? 1));
   }, 0);
   const imageTokens = imageDocs.reduce((sum, doc) => sum + imageDocumentTokens(doc), 0);
+  const derivationChars = fields.filter(derivationAllowed).reduce(
+    (sum, field) => sum + ENTITY_INSTANCE_ESTIMATE[field.entityLevel] * DERIVATION_OUTPUT_CHARS_PER_ITEM, 0,
+  );
   const extraImageTokens = pageImages
     ? textDocs.reduce((sum, doc) => sum + imageDocumentTokens(doc), 0)
     : 0;
   return {
     tokensIn: Math.ceil(promptChars / APPROX_CHARS_PER_TOKEN) + imageTokens + extraImageTokens,
-    tokensOut: Math.ceil((items * OUTPUT_CHARS_PER_ITEM) / APPROX_CHARS_PER_TOKEN),
+    tokensOut: Math.ceil((items * OUTPUT_CHARS_PER_ITEM + derivationChars) / APPROX_CHARS_PER_TOKEN),
   };
 }
 

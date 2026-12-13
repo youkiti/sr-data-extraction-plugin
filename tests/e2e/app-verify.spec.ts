@@ -9,6 +9,48 @@ import { createSheetsDataStore } from './helpers/sheetsStore';
 
 const QUOTE = 'Mortality was 12 percent';
 
+for (const { layout, warning } of (['focus', 'list'] as const)
+  .flatMap((layout) => [false, true].map((warning) => ({ layout, warning })))) {
+  test(`計算セルの式・入力引用・編集制限と accept の確認（${layout}、警告 ${warning}）`, async ({ page }) => {
+    const derivation = { derivationId: '00000000-0000-4000-8000-000000000592', formula: 'round(v1/100*v2)', inputs: [
+      { id: 'v1', label: '割合', value: '12' }, { id: 'v2', label: '解析人数', value: '100' },
+    ] };
+    const schema = [...STUDY_FIELD_ROW];
+    schema[7] = 'integer';
+    const rows = derivation.inputs.map((input, i) => EVIDENCE_HEADERS.map((header) => ({
+      evidence_id: `calculated-${i}`, run_id: 'run-1', study_id: 'study-1', field_id: 'f-total',
+      document_id: 'doc-1', entity_key: '-', value: '12', not_reported: 'FALSE',
+      quote: i === 0 ? QUOTE : 'Analysed n was 100', page: '1', confidence: 'high',
+      anchor_status: warning && i === 1 ? 'failed' : 'exact', quote_seq: String(i + 1),
+      derivation: JSON.stringify(derivation),
+    } as Record<string, string>)[header] ?? ''));
+    const text = `${QUOTE}. Analysed n was 100`;
+    const { appendUrls } = await setupRoutes(page, { schemaRows: [schema], evidenceRows: rows,
+      extractedText: text, pdfBuilder: () => minimalPdf(text) });
+    await initApp(page, '#/verify?study=study-1');
+    await expect(page.locator('.verify__panes')).toBeVisible();
+    if (layout === 'list') await page.locator('#verify-layout-toggle').click();
+    const card = layout === 'focus' ? page.locator('#verify-focus-detail') : page.locator('.verify__cell');
+    await expect(card.locator('.verify__badge--calculated')).toHaveText('計算値');
+    await expect(card.locator('.verify__derivation')).toContainText('round(v1/100*v2) = round(12/100*100) = 12');
+    await expect(card.locator('.verify__quotes-item')).toHaveCount(2);
+    await expect(card).toContainText('v1 割合: 12');
+    await expect(card).toContainText('v2 解析人数: 100');
+    await expect(card).toContainText(QUOTE);
+    await expect(card).toContainText('Analysed n was 100');
+    await expect(card.locator('.verify__quote-jump')).toHaveCount(warning ? 1 : 2);
+    await expect(card.locator('.verify__quote-add, .verify__quote-remove, .verify__quote-reset, .verify__quote-move-up, .verify__quote-move-down')).toHaveCount(0);
+    await expect(card.locator('.verify__derivation--warning')).toHaveCount(warning ? 1 : 0);
+    await card.locator('.verify__action--accept').click();
+    if (warning) {
+      await expect(card.locator('.verify__unanchored-warning')).toBeVisible();
+      expect(appendUrls.some((url) => url.includes('/values/Decisions!A1:append'))).toBe(false);
+      await card.locator('.verify__action--accept').click();
+    }
+    await expect.poll(() => appendUrls.some((url) => url.includes('/values/Decisions!A1:append'))).toBe(true);
+  });
+}
+
 test('一覧モードの検証はスキーマ編集への案内を出し、一覧外のキーをセルに出さない', async ({ page }) => {
   const evidence = [...EVIDENCE_ROW_1];
   evidence[3] = OUTCOME_FIELD_ROW[1]!;
@@ -456,6 +498,7 @@ async function setupRoutes(
   const store = createSheetsDataStore({
     studyHeader: STUDY_DATA_HEADERS,
     resultsHeader: RESULTS_DATA_HEADERS,
+    evidenceRows: options.evidenceRows,
   });
 
   await page.route('https://sheets.googleapis.com/**', async (route) => {
@@ -483,7 +526,9 @@ async function setupRoutes(
       if (url.includes(':append')) {
         schemaTables[schemaTable]!.push(...rows);
       } else if (method === 'PUT') {
-        schemaTables[schemaTable] = rows;
+        // 実 Sheets と同じく、範囲の開始行から書いた行だけを置き換える（見出し行の拡張で表全体を消さない）
+        const startRow = Number(/!A(\d+)/.exec(url)?.[1] ?? '1');
+        rows.forEach((row, index) => { schemaTables[schemaTable]![startRow - 1 + index] = row; });
       }
     }
     if (method === 'GET') {
@@ -515,7 +560,7 @@ async function setupRoutes(
       } else if (url.includes('/values/QuoteSets')) {
         await route.fulfill({ json: { values: quoteValues } });
       } else if (url.includes('/values/Evidence')) {
-        await route.fulfill({ json: { values: [EVIDENCE_HEADERS, ...options.evidenceRows] } });
+        await route.fulfill({ json: { values: store.evidenceValues() } });
       } else if (url.includes('/values/ExtractionRuns')) {
         await route.fulfill({ json: { values: [RUNS_HEADERS, RUN_ROW] } });
       } else if (url.includes('values:batchGet') && url.includes('Decisions')) {

@@ -46,5 +46,8 @@ export async function loadBenchmarkSchema(): Promise<SchemaField[]> {
     // 版数 10（issue #275）で SchemaField に追加。ベンチの項目は全て単一引用
     maxQuotes: null,
     multiSelect: null,
+    // 版数 18 の評価（docs/evaluation-plan.md §14）は計算を許す条件で流した。issue #600 で本番の既定が
+    // OFF になったため、当時のリクエストを再現するよう明示する
+    allowDerivation: true,
   }));
 }

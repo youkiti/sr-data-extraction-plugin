@@ -16,6 +16,7 @@ export const EVIDENCE_QUOTES_HEADER = [
   'study_label', 'study_id', 'field_name', 'field_id', 'entity_key', 'annotator',
   'annotator_type', 'source', 'origin_annotator', 'theme', 'quote', 'page', 'section',
   'document_id', 'document_filename', 'anchor_status', 'is_final',
+  'derivation_formula', 'derivation_input',
 ] as const;
 
 /** 引用の出所と最終採用状態を含む CSV を生成する。 */
@@ -71,6 +72,10 @@ export function buildEvidenceQuotesCsv(params: {
       || compareText(a.annotator, b.annotator));
     if (items.length > 0) studyCount++;
     for (const { quote, annotator, annotatorType, field } of items) {
+      const evidence = annotatorType === 'ai' && quote.evidenceId !== null
+        ? evidenceById.get(quote.evidenceId) : undefined;
+      const derivation = evidence?.derivation;
+      const input = derivation?.inputs[(evidence?.quoteSeq ?? 0) - 1];
       const final = field.entityLevel === 'study' ? studyFinal : resultsFinal;
       let isFinal = false;
       if (final !== null) {
@@ -88,6 +93,8 @@ export function buildEvidenceQuotesCsv(params: {
         quote.quote, quote.page === null ? '' : String(quote.page), quote.section ?? '',
         quote.documentId ?? '', filenames.get(quote.documentId ?? '') ?? '', quote.anchorStatus ?? '',
         isFinal ? 'TRUE' : 'FALSE',
+        derivation?.formula ?? '',
+        input === undefined ? '' : `${input.id} ${input.label}: ${input.value}`,
       ]);
     }
   }

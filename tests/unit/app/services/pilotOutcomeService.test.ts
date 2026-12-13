@@ -52,13 +52,14 @@ function setup() {
 
 test('最新の項目と一覧から版を作り、全パイロットの文脈と S5 の状態を更新する', async () => {
   const { store, deps, fields } = setup();
+  fields[0] = { ...fields[0]!, allowDerivation: false };
   await addPilotOutcome(store, deps, row);
   expect(getSchemaFieldsByVersion).toHaveBeenCalledWith('sheet', 3, deps.google);
   expect(saveSchemaVersion).toHaveBeenCalledWith(expect.objectContaining({
     parentVersion: 3, protocolVersion: 4, createdByType: 'pilot_revision',
     note: 'パイロットの検証でアウトカム sleep を追加',
     outcomes: expect.arrayContaining([expect.objectContaining({ outcomeId: 'mortality' }), expect.objectContaining({ outcomeId: 'sleep', addedVia: 'pilot_verify', typicalTimepoints: null })]),
-    rows: [expect.objectContaining({ fieldId: 'f' })],
+    rows: [expect.objectContaining({ fieldId: 'f', allowDerivation: false })],
   }), deps);
   expect(store.getState().pilot.outcomeList?.currentIds).toEqual(new Set(['pain', 'mortality', 'sleep']));
   expect(store.getState().schema.currentFields).toBe(fields);

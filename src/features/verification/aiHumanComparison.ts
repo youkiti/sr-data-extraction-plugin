@@ -13,6 +13,7 @@ import { STUDY_ENTITY_KEY } from '../../utils/entityKey';
 import { composeEvidenceByStudy } from './composeEvidence';
 import { bundleEvidence, type EvidenceBundle } from './evidenceBundles';
 import { cellKeyOf } from './cellState';
+import { bundleQuoteFailed } from './derivedCell';
 import { isEntityKeyInOutcomeList, type OutcomeListContext } from '../schema/outcomeListContext';
 
 export type ComparisonGroup = 'independent' | 'consensus' | 'human_independent' | 'human_with_ai';
@@ -71,8 +72,7 @@ export function classifyComparisonCell(
   const aiValue = bundle === undefined ? null : bundle.evidence.notReported ? NOT_REPORTED_TOKEN : bundle.evidence.value;
   const ai = normalized(field, aiValue);
   const hasAiValue = (bundle?.evidence.value ?? '').trim() !== '' && bundle?.evidence.notReported !== true;
-  const quotes = bundle === undefined ? [] : bundle.quotes.length === 0 ? [bundle.evidence] : bundle.quotes;
-  const failed = quotes.length > 0 && quotes.every((quote) => quote.anchorStatus === 'failed');
+  const failed = bundle !== undefined && bundleQuoteFailed(bundle);
   let category: ComparisonCategory;
   let reason: ComparisonReason = null;
   if (human === '') {

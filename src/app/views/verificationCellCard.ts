@@ -15,6 +15,7 @@ import { renderMultiEnumChoiceEditor } from './multiEnumChoiceEditor';
 import type { VerificationCell } from '../../features/verification/cells';
 import type { CellStatus } from '../../features/verification/cellState';
 import { quoteKeyOf } from '../../features/verification/evidenceBundles';
+import { derivedCellView, hasDerivationWarning, isCalculatedCell } from '../../features/verification/derivedCell';
 import {
   isMermaidPreviewField,
   renderMermaid,
@@ -240,6 +241,9 @@ function renderAiSummary(cell: VerificationCell): HTMLElement {
         : (formatCardValue(cell, evidence.value) ?? t('verify.aiValueNone')),
     }),
   ];
+  if (isCalculatedCell({ evidence, quotes: cell.quotes })) {
+    parts.push(el('span', { className: 'verify__badge verify__badge--calculated', text: t('verify.calculated') }));
+  }
   if (evidence.confidence !== null) {
     parts.push(
       el('span', {
@@ -257,6 +261,31 @@ function renderAiSummary(cell: VerificationCell): HTMLElement {
     );
   }
   return el('p', { className: 'verify__ai' }, [el('span', { text: 'AI: ' }), ...parts]);
+}
+
+function renderDerivation(cell: VerificationCell): HTMLElement | null {
+  if (cell.evidence === null) return null;
+  const view = derivedCellView({ evidence: cell.evidence, quotes: cell.quotes }, cell.field.dataType);
+  if (view.kind === 'none') return null;
+  const children: HTMLElement[] = [];
+  if (view.kind === 'broken') {
+    children.push(el('p', { text: t('verify.derivationBroken') }));
+  } else {
+    children.push(el('p', { text: t('verify.derivationFormula', {
+      formula: view.derivation.formula, substituted: view.substitutedFormula,
+      result: view.evaluation.ok ? String(view.evaluation.result) : '—',
+    }) }));
+    if (!view.evaluation.ok) {
+      children.push(el('p', { text: t('verify.derivationError', { error: view.evaluation.error }) }));
+    } else if (view.comparison !== 'match') {
+      children.push(el('p', { text: t('verify.derivationMismatch') }));
+    }
+    if (view.anyInputFailed) children.push(el('p', { text: t('verify.derivationInputFailed') }));
+  }
+  return el('div', {
+    className: `verify__derivation${hasDerivationWarning(view) ? ' verify__derivation--warning' : ''}`,
+    attributes: { role: 'note' },
+  }, children);
 }
 
 /**
@@ -483,6 +512,9 @@ function renderQuoteControls(
 function renderQuote(
   cell: VerificationCell, model: CellCardModel, handlers: CellCardHandlers,
 ): HTMLElement | null {
+  if (model.mode !== 'independent' && cell.evidence !== null && isCalculatedCell({ evidence: cell.evidence, quotes: cell.quotes })) {
+    return renderQuoteContent(cell, model, handlers);
+  }
   const state = model.quoteEdit?.get(cell.cellKey);
   if (model.mode === 'independent' && (state === undefined || state.quotes.length === 0)) {
     return state?.error ? el('p', { className: 'verify__quote-error', text: state.error,
@@ -527,9 +559,12 @@ function renderQuoteContent(
       el('p', { text: t('verify.quotesCount', { n: cell.quotes.length }) }),
       el('ol', { className: 'verify__quotes' }, cell.quotes.map((evidence) =>
         el('li', { className: 'verify__quotes-item' }, [
-          ...(cell.field.maxQuotes !== null || isMultiSelectField(cell.field) ? [el('strong', {
+          ...(evidence.derivation != null || cell.field.maxQuotes !== null || isMultiSelectField(cell.field) ? [el('strong', {
             className: 'verify__quotes-theme',
-            text: evidence.quoteTheme ?? t('verify.noTheme'),
+            text: evidence.derivation != null && evidence.quoteSeq !== null
+              && evidence.derivation.inputs[evidence.quoteSeq - 1] !== undefined
+              ? ((input) => `${input.id} ${input.label}: ${input.value}`)(evidence.derivation.inputs[evidence.quoteSeq - 1]!)
+              : evidence.quoteTheme ?? t('verify.noTheme'),
           })] : []),
           renderSingleQuote({ ...cell, cellKey: quoteKeyOf(evidence), evidence }, model, handlers),
         ]),
@@ -559,7 +594,7 @@ function renderSingleQuote(
       className: 'verify__quote-section', text: t('verify.quoteSection', { section: evidence.section }),
     }));
   }
-  if (anchored) {
+  if (anchored || (evidence.derivation != null && evidence.anchorStatus === null && evidence.page !== null)) {
     const jumpButton = el('button', {
       className: 'verify__quote-jump',
       text: t(evidence.quoteSeq === null ? 'verify.jumpToHighlight' : 'verify.quoteJump'),
@@ -567,7 +602,7 @@ function renderSingleQuote(
     });
     jumpButton.addEventListener('click', () => handlers.onJump(cell.cellKey));
     children.push(jumpButton);
-    if (info.matchCount > 1) {
+    if (info !== undefined && info.matchCount > 1) {
       const cycleButton = el('button', {
         className: 'verify__quote-cycle',
         text: t('verify.cycleMatch', {
@@ -1026,6 +1061,8 @@ export function renderCell(
   if (sqQuestion !== null) children.push(sqQuestion);
   children.push(mode === 'independent' ? renderExtractionInstruction(cell) : renderAiSummary(cell));
   if (mode === 'review') {
+    const derivation = renderDerivation(cell);
+    if (derivation !== null) children.push(derivation);
     // with_ai レビューは AI 値が主表示のため、抽出指示は既定で畳んだ折りたたみとして併記する
     // （issue #81）。独立入力モードは既に extraction_instruction を常時表示しているため対象外
     children.push(renderExtractionInstructionToggle(cell));
@@ -1074,11 +1111,12 @@ export function renderCell(
     children.push(renderEditor(cell, model.editing.action, handlers, mode, model));
   } else {
     const warning = model.unanchoredAcceptWarning;
-    if (warning != null && warning.cellKey === cell.cellKey) {
+    if (mode === 'review' && warning != null && warning.cellKey === cell.cellKey) {
       children.push(el('p', {
         className: 'verify__unanchored-warning',
         attributes: { role: 'alert' },
-        text: t(warning.reason === 'failed' ? 'verify.unanchoredAcceptFailed' : 'verify.unanchoredAcceptUnchecked'),
+        text: t(warning.reason === 'derivation' ? 'verify.derivationAcceptWarning'
+          : warning.reason === 'failed' ? 'verify.unanchoredAcceptFailed' : 'verify.unanchoredAcceptUnchecked'),
       }));
     }
     children.push(...renderActionArea(cell, handlers, mode, model));

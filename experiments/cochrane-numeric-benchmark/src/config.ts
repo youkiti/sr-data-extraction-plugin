@@ -13,6 +13,11 @@ export const MODELS = [
   { id: 'claude-sonnet-5-5', keyEnv: 'ANTHROPIC_API_KEY' },
   { id: 'claude-haiku-5-5', keyEnv: 'ANTHROPIC_API_KEY' },
   { id: 'gpt-6.2-sol', route: 'codex' },
+  // 計画外の小分けの感度解析（評価計画 §15）で足した。BENCH_MODELS で明示したときだけ選ぶ。
+  { id: 'gemini-4-hydrogen', keyEnv: 'GEMINI_API_KEY', optIn: true },
+  // DGX Spark の本番のローカル LLM。窓口はループバック固定で、出力が約 30 tok/s なので 1 要求の時間切れを 60 分にする。
+  // 評価計画 §15 の小分けの探索で足した。BENCH_MODELS で明示したときだけ選ぶ。
+  { id: 'qwen4-35b-a3b', keyEnv: 'QWEN4_API_KEY', optIn: true, provider: 'openai_compatible', endpoint: 'http://127.0.0.1:8602/v1/chat/completions', requestTimeoutMs: 3_600_000, omitTemperature: true },
 ] as const;
 export const GUARD_PRICING: Readonly<Record<string, ModelPricing>> = {
   'gpt-6.2-sol': { inputPerMillion: 0, outputPerMillion: 0 },
@@ -21,6 +26,10 @@ export const GUARD_PRICING: Readonly<Record<string, ModelPricing>> = {
   // 推定入力が実際より少なく境界を下回る可能性があるため、監視は常に高い段で数える。
   // Haiku の差額は小さいので、上限を過少に数えないことを優先する。
   'claude-haiku-5-5': { inputPerMillion: 0.5, outputPerMillion: 2.5 },
+  // 2026-12-09 に公式の料金ページ（https://ai.google.dev/gemini-api/docs/pricing）で確認。段は無い。
+  'gemini-4-hydrogen': { inputPerMillion: 1.5, outputPerMillion: 7.5 },
+  // ローカルで動くので費用は 0。
+  'qwen4-35b-a3b': { inputPerMillion: 0, outputPerMillion: 0 },
 };
 // 定価はキャッシュ割引を適用せず、各リクエストの入力トークン数で段を選ぶ。
 export const LIST_PRICING: Readonly<Record<string, ModelPricing>> = {
@@ -37,6 +46,10 @@ export const REPORT_FALLBACK_PRICING: Readonly<Record<string, ModelPricing>> = {
     inputPerMillion: 0.1, outputPerMillion: 0.5, cachedInputPerMillion: 0.01,
     longContext: { thresholdTokensIn: 100_000, inputPerMillion: 0.5, outputPerMillion: 2.5, cachedInputPerMillion: 0.05 },
   },
+  // 2026-12-09 に公式の料金ページで確認。本番の単価表に無いので常にこちらを使う。
+  'gemini-4-hydrogen': { inputPerMillion: 1.5, outputPerMillion: 7.5, cachedInputPerMillion: 0.075 },
+  // ローカルで動くので費用は 0。
+  'qwen4-35b-a3b': { inputPerMillion: 0, outputPerMillion: 0, cachedInputPerMillion: 0 },
 };
 export const EXPECTED_SHA256_PREFIX: Record<Tier, Record<string, string>> = {
   'cc-by': { 'task3_numeric.jsonl': 'e28acce8f901', 'final.jsonl': '8fa31935d224' },
@@ -64,7 +77,7 @@ export function readSubset<T extends string>(envName: string, allowed: readonly 
   return requested as T[];
 }
 export const selectedModels = () => MODELS.filter((model) => process.env.BENCH_MODELS?.trim()
-  ? readSubset('BENCH_MODELS', MODELS.map((m) => m.id)).includes(model.id) : 'keyEnv' in model);
+  ? readSubset('BENCH_MODELS', MODELS.map((m) => m.id)).includes(model.id) : 'keyEnv' in model && !('optIn' in model));
 export type CodexEffort = 'low' | 'medium' | 'high';
 export function codexEffort(env: NodeJS.ProcessEnv = process.env): CodexEffort {
   const value = env.BENCH_CODEX_EFFORT;
@@ -74,6 +87,11 @@ export function codexEffort(env: NodeJS.ProcessEnv = process.env): CodexEffort {
 export function codexConcurrency(env: NodeJS.ProcessEnv = process.env): number {
   const value = env.BENCH_CODEX_CONCURRENCY === undefined ? 1 : Number(env.BENCH_CODEX_CONCURRENCY);
   if (!Number.isInteger(value) || value < 1 || value > 4) throw new Error('BENCH_CODEX_CONCURRENCY は 1〜4 の整数で指定してください');
+  return value;
+}
+export function apiConcurrency(env: NodeJS.ProcessEnv = process.env): number {
+  const value = env.BENCH_API_CONCURRENCY === undefined ? 1 : Number(env.BENCH_API_CONCURRENCY);
+  if (!Number.isInteger(value) || value < 1 || value > 4) throw new Error('BENCH_API_CONCURRENCY は 1〜4 の整数で指定してください');
   return value;
 }
 export function codexTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {

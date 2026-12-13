@@ -1445,6 +1445,52 @@ describe('loadPilotVerification', () => {
     expect(pdf.destroy).toHaveBeenCalledTimes(1);
     expect(store.getState().pilot.verifyStudyId).toBe('study-doc-2');
   });
+
+  // 最初の study の Decisions 読み込みを止めておき、その間に別の study へ切り替える
+  async function startHeldLoad(store: ReturnType<typeof makeRanStore>): Promise<{
+    first: Promise<void>;
+    release: (rows: Decision[]) => void;
+    fail: (error: Error) => void;
+  }> {
+    let release: ((rows: Decision[]) => void) | undefined;
+    let fail: ((error: Error) => void) | undefined;
+    readAllDecisionsMock.mockImplementationOnce(() => new Promise<Decision[]>((resolve, reject) => {
+      release = resolve;
+      fail = reject;
+    }));
+    const first = loadPilotVerification(store, makeDeps(), 'study-doc-1');
+    // 前の study のパネルを操作できる隙間を残さない（PDF の破棄・Studies の解決より前に読み込み中にする）
+    expect(store.getState().pilot.verifyLoading).toBe(true);
+    expect(store.getState().pilot.verifyStudyId).toBe('study-doc-1');
+    expect(store.getState().pilot.verification).toBeNull();
+    for (let i = 0; i < 100 && release === undefined; i += 1) {
+      await Promise.resolve();
+    }
+    return { first, release: release as (rows: Decision[]) => void, fail: fail as (error: Error) => void };
+  }
+
+  test('読み込み中に別の study へ切り替えると、先に始めた読み込みの結果は反映しない', async () => {
+    const store = makeRanStore();
+    const held = await startHeldLoad(store);
+    await loadPilotVerification(store, makeDeps(), 'study-doc-2');
+    held.release([]);
+    await held.first;
+    const { pilot } = store.getState();
+    expect(pilot.verifyStudyId).toBe('study-doc-2');
+    expect(pilot.verifyLoading).toBe(false);
+    expect(pilot.verification?.documents.map((doc) => doc.document.documentId)).toEqual(['doc-2']);
+  });
+
+  test('先に始めた読み込みが後から失敗しても、切り替え後の表示に verifyError を出さない', async () => {
+    const store = makeRanStore();
+    const held = await startHeldLoad(store);
+    await loadPilotVerification(store, makeDeps(), 'study-doc-2');
+    held.fail(new Error('権限がありません'));
+    await held.first;
+    const { pilot } = store.getState();
+    expect(pilot.verifyError).toBeNull();
+    expect(pilot.verification?.documents.map((doc) => doc.document.documentId)).toEqual(['doc-2']);
+  });
 });
 
 describe('setPilotLayoutMode（issue #38）', () => {

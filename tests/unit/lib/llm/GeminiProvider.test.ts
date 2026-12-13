@@ -1,6 +1,7 @@
 // GeminiProvider（API キー方式 / systemInstruction 分離 / 構造化出力）の単体テスト
 // （sr-query-builder から流用。nullable union → nullable 変換のテストを追加）
 import { GeminiProvider, toGeminiSchema } from '../../../../src/lib/llm/GeminiProvider';
+import { extractDataResponseSchema } from '../../../../src/features/extraction/skills/extractData';
 import { estimateCostUsd } from '../../../../src/lib/llm/pricing';
 import { LlmProviderError } from '../../../../src/lib/llm/LLMProvider';
 
@@ -12,6 +13,29 @@ function jsonResponse(body: unknown, status = 200): Response {
     text: async () => JSON.stringify(body),
   } as Response;
 }
+
+test.each([[false, false], [false, true], [true, false], [true, true]])(
+  '計算記録の Gemini スキーマ変換: box=%s derivation=%s', (box, derivation) => {
+    const converted = toGeminiSchema(extractDataResponseSchema(box, derivation));
+    const items = converted['items'] as Record<string, unknown>;
+    const properties = items['properties'] as Record<string, unknown>;
+    expect(properties['box_2d'] !== undefined).toBe(box);
+    if (!derivation) {
+      expect(properties['derivation']).toBeUndefined();
+      return;
+    }
+    expect(items['required']).toContain('derivation');
+    expect(properties['derivation']).toEqual({
+      type: 'OBJECT', nullable: true, required: ['formula', 'inputs'],
+      properties: { formula: { type: 'STRING' }, inputs: { type: 'ARRAY', items: {
+        type: 'OBJECT', required: ['id', 'label', 'value', 'quote', 'page', 'section', 'document_index'],
+        properties: { id: { type: 'STRING' }, label: { type: 'STRING' }, value: { type: 'STRING' },
+          quote: { type: 'STRING' }, page: { type: 'INTEGER', nullable: true },
+          section: { type: 'STRING', nullable: true }, document_index: { type: 'INTEGER' } },
+      } } },
+    });
+  },
+);
 
 function errorResponse(status: number, body = 'err', retryAfter: string | null = null): Response {
   return {

@@ -209,8 +209,15 @@ test('独立入力で実 PDF の選択を自分の引用として保存し、AI 
   const { getUrls } = await setupRoutes(page);
   const aiQuote = 'AI evidence must remain hidden';
   await page.route(/sheets\.googleapis\.com\/.*\/values\/Evidence/, async (route) => {
+    const derivation = { derivationId: '00000000-0000-4000-8000-000000000212', formula: 'v1+v2', inputs: [
+      { id: 'v1', label: '秘密の入力', value: '5' }, { id: 'v2', label: '別の入力', value: '7' },
+    ] };
     await route.fulfill({ json: { values: [SHEET_HEADERS.Evidence,
-      SHEET_HEADERS.Evidence.map((key) => key === 'quote' ? aiQuote : '')] } });
+      ...derivation.inputs.map((input, i) => SHEET_HEADERS.Evidence.map((key) => ({
+        evidence_id: `hidden-${i}`, run_id: 'run', study_id: 'study-1', field_id: 'f-total',
+        document_id: 'doc-1', entity_key: '-', value: '12', not_reported: 'FALSE',
+        quote: aiQuote, quote_seq: String(i + 1), derivation: JSON.stringify(derivation),
+      } as Record<string, string>)[key] ?? ''))] } });
   });
   const text = 'Independently selected sentence';
   const stream = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`;
@@ -258,6 +265,8 @@ test('独立入力で実 PDF の選択を自分の引用として保存し、AI 
   await expect(page.locator('.verify__quote-source')).toHaveText('人が追加');
   await expect(page.locator('body')).not.toContainText(aiQuote);
   await expect(page.locator('.verify__ai, .verify__quote-reset, .verify__quote-newer, .verify__quote-relocate')).toHaveCount(0);
+  await expect(page.locator('.verify__badge--calculated, .verify__derivation')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('秘密の入力');
   expect(getUrls.some((url) => url.includes('/values/Evidence'))).toBe(false);
 });
 

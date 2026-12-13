@@ -43,7 +43,8 @@ export function resolveAdjudicateQuotes(input: {
   }))).get(key) ?? null;
   const resolve = (annotator: string, annotatorType: AnnotatorType) => resolveCellQuotes(
     annotatorType === 'human_with_ai' ? (annotator === input.annotatorB ? bundleB : bundleA) : null,
-    snapshots.get(quoteSetKeyOf({ ...input, annotator, annotatorType })) ?? null, evidenceById);
+    snapshots.get(quoteSetKeyOf({ ...input, annotator, annotatorType })) ?? null, evidenceById,
+    { calculatedOverridesSnapshot: false });
   const quotesA = resolve(input.annotatorA, input.annotatorTypeA).quotes;
   const quotesB = resolve(input.annotatorB, input.annotatorTypeB).quotes;
   const consensus = resolve('consensus', 'consensus');

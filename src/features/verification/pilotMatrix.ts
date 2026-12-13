@@ -4,6 +4,7 @@ import type { SchemaField } from '../../domain/schemaField';
 import type { ExtractionRun } from '../../domain/extractionRun';
 import { deriveCellStates } from './cellState';
 import { bundleEvidence } from './evidenceBundles';
+import { bundleQuoteFailed } from './derivedCell';
 import { isEntityKeyInOutcomeList, type OutcomeListContext } from '../schema/outcomeListContext';
 import { applyOutcomeAliases } from '../schema/applyOutcomeAliases';
 
@@ -66,9 +67,7 @@ export function buildPilotMatrix(
         } else if (bundle.evidence.notReported) {
           status = 'nr';
         } else {
-          // 複数引用にセル単位の失敗規則がないため、全引用の失敗だけを外れとする。
-          const quotes = bundle.quotes.length > 0 ? bundle.quotes : [bundle.evidence];
-          status = quotes.every((quote) => quote.anchorStatus === 'failed') ? 'failed' : 'unverified';
+          status = bundleQuoteFailed(bundle) ? 'failed' : 'unverified';
         }
         return { evidence: bundle.evidence, decision, status,
           miss: ['edit', 'reject', 'nrMiss', 'failed'].includes(status) };

@@ -224,11 +224,11 @@ describe('toStudyLabels', () => {
   });
 });
 
-test('根拠の表は引用を 17 列で出し、audit と同じ未検証警告を持つ', () => {
+test('根拠の表は引用を 19 列で出し、audit と同じ未検証警告を持つ', () => {
   const materials = makeMaterials({ bundlesByStudy: new Map([['doc-1', bundleEvidence([makeEvidence()])]]) });
   const built = buildExport('evidence_quotes', materials);
   expect(built.header[0]).toBe('study_label');
-  expect(built.header).toHaveLength(17);
+  expect(built.header).toHaveLength(19);
   expect(built.rowCount).toBe(1);
   expect(built.studyCount).toBe(1);
   expect(built.unverifiedCellCount).toBe(buildExport('audit', materials).unverifiedCellCount);

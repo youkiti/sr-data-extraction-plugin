@@ -27,7 +27,8 @@ export function bundleEvidence(evidence: readonly Evidence[]): Map<string, Evide
       }
     }
     const quotes = [...bySeq.entries()].sort(([a], [b]) => a - b).map(([, item]) => item);
-    bundles.set(key, { evidence: quotes[0] ?? latest, quotes });
+    const calculated = latest.derivation != null || latest.derivationBroken === true;
+    bundles.set(key, { evidence: calculated && latest.quoteSeq === null ? latest : quotes[0] ?? latest, quotes });
   }
   return bundles;
 }

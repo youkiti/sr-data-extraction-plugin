@@ -12,6 +12,9 @@
 // 突合キーになる field_id / entity_key / value / not_reported / document_index は厳格に検証し、
 // 補助ヒントの page / confidence / box_2d は寛容にパースして不正値を null へ落とす
 import { z } from 'zod';
+import { derivationAllowed, type Derivation } from '../../domain/derivation';
+import { generateUuid } from '../../utils/uuid';
+import { compareDerivedValue, evaluateDerivation, parseFormula, parseSingleNumber } from './derivation/formula';
 import { isMultiSelectField, multiSelectConfigOf, parseMultiSelectValue, formatMultiSelectValue, sanitizeFreeText, splitPipeList } from '../../domain/multiSelect';
 import type { Confidence, EvidenceBbox } from '../../domain/evidence';
 import type { SchemaField } from '../../domain/schemaField';
@@ -23,12 +26,16 @@ export class AiOutputFormatError extends Error {}
 
 /** confidence=low を強制した理由（Evidence 保存前の UI 表示・ログ用） */
 export type ForcedLowReason =
+  | 'derivation_mismatch'
+  | 'input_not_in_quote'
   | 'exclusive_conflict' // 単独選択肢と他の選択肢が競合
   | 'missing_quote' // 値があるのに quote が無い
   | 'number_not_in_quote' // 値に含まれる数値が quote 内に見つからない
   | 'value_with_not_reported'; // not_reported=true なのに値がある
 
 export type RejectReason =
+  | 'derivation_not_allowed'
+  | 'invalid_derivation'
   | 'duplicate_option'
   | 'quote_limit'
   | 'invalid_shape'
@@ -38,6 +45,7 @@ export type RejectReason =
 
 /** 検証を通過した 1 要素。Evidence への追記と ai annotator 行への転記の素材 */
 export interface ValidatedAiItem {
+  derivation: Derivation | null;
   fieldId: string;
   entityKey: string;
   value: string | null;
@@ -114,6 +122,7 @@ const aiOutputItemSchema = z.object({
   // box_2d（bbox。requestBox=true のときだけモデルが返す）は形は問わず素通しし、
   // validateBox() が別途厳密に検証する（壊れていても要素自体は破棄しない。§7.4 PR3）
   box_2d: z.unknown().nullish(),
+  derivation: z.unknown().nullish(),
 });
 
 type ParsedAiItem = z.infer<typeof aiOutputItemSchema>;
@@ -134,9 +143,13 @@ const NUMBER_TOKEN_RE = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
  * テキストから数値を抽出する。anchoring と同じ正規化（NFKC で全角→半角等）を通し、
  * 医学誌の中黒小数点（12·5）を '.' に読み替え、桁区切りカンマを外して数値比較できる形にする
  */
-function extractNumbers(text: string): number[] {
+function extractNumbers(text: string, signed = false): number[] {
   const normalized = normalizeText(text).replace(/(\d)[·⋅](\d)/g, '$1.$2');
-  const tokens = normalized.match(NUMBER_TOKEN_RE) ?? [];
+  // 符号つきの照合では、英数字・小数点・閉じ括弧の直後の + / - を符号と読まない
+  // （範囲の「5-10」を 5 と -10 に分けて、入力 10 を「引用に無い」とする誤りを防ぐ）
+  const tokens = signed
+    ? normalized.replace(/−/g, '-').match(/(?:(?<![\w.)])[+-])?(?:\d+(?:\.\d+)?[eE][+-]?\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)/g) ?? []
+    : normalized.match(NUMBER_TOKEN_RE) ?? [];
   return tokens.map((token) => Number.parseFloat(token.replace(/,/g, '')));
 }
 
@@ -236,6 +249,7 @@ export function validateAiOutput(
   raw: unknown,
   fields: readonly SchemaField[],
   documentCount: number,
+  uuid: () => string = generateUuid,
 ): ValidateAiOutputResult {
   if (!Array.isArray(raw)) {
     throw new AiOutputFormatError('AI 応答が配列ではありません（構造化出力の形式不正）');
@@ -313,6 +327,66 @@ export function validateAiOutput(
       }
       entityKey = parsed.data.entity_key;
     }
+    const hasQuoteOrNotReported = parsed.data.quote !== null || parsed.data.not_reported;
+    const calculationAllowed = derivationAllowed(field);
+    const ignoreDerivation = (!calculationAllowed && hasQuoteOrNotReported) || z.object({
+      formula: z.string().trim().length(0), inputs: z.array(z.unknown()).length(0),
+    }).safeParse(parsed.data.derivation).success;
+    if (parsed.data.derivation != null && !ignoreDerivation) {
+      const reject = (reason: RejectReason): void => {
+        rejected.push({ index, reason, detail: '計算記録が項目の設定または入力・式の規則と整合しません', raw: element });
+      };
+      if (!calculationAllowed) {
+        reject('derivation_not_allowed');
+        return;
+      }
+      const inputSchema = z.object({
+        id: z.string(), label: z.string().trim().min(1), value: z.string().refine((value) => value.trim() !== ''),
+        quote: z.string().refine((value) => value.trim() !== ''),
+        page: z.number().int().min(1).nullable().catch(null),
+        section: z.string().nullish().transform((value) => value?.trim() || null),
+        document_index: z.number().int().min(1).max(documentCount),
+      });
+      const record = z.object({ formula: z.string(), inputs: z.array(inputSchema).min(1).max(20) })
+        .safeParse(parsed.data.derivation);
+      const expression = parseFormula(record.success ? record.data.formula : '');
+      if (!record.success || parsed.data.not_reported || parsed.data.value === null
+        || !expression.ok
+        || record.data.inputs.some((input, i) => input.id !== `v${i + 1}`
+          || !expression.usedIds.includes(input.id))
+        || expression.usedIds.some((id) => !record.data.inputs.some((input) => input.id === id))) {
+        // 引用または未報告があれば、計算記録だけを外して通常の検証へ進む。
+        if (!hasQuoteOrNotReported) {
+          reject('invalid_derivation');
+          return;
+        }
+      } else {
+        const { formula, inputs } = record.data;
+        const forcedLowReasons: ForcedLowReason[] = [];
+        const evaluated = evaluateDerivation(formula, inputs);
+        if (!evaluated.ok || compareDerivedValue(evaluated.result, parsed.data.value, field.dataType) !== 'match') {
+          forcedLowReasons.push('derivation_mismatch');
+        }
+        if (inputs.some((input) => {
+          const number = parseSingleNumber(input.value);
+          return number === null || !extractNumbers(input.quote, true).includes(number.value);
+        })) forcedLowReasons.push('input_not_in_quote');
+        const derivation: Derivation = {
+          derivationId: uuid(), formula,
+          inputs: inputs.map(({ id, label, value }) => ({ id, label, value })),
+        };
+        inputs.forEach((input, i) => {
+          items.push({
+            fieldId: field.fieldId, entityKey, value: parsed.data.value, notReported: false,
+            quote: input.quote, quoteTheme: null, quoteSeq: i + 1, section: input.section,
+            page: input.page, documentIndex: input.document_index,
+            confidence: forcedLowReasons.length > 0 ? 'low' : parsed.data.confidence,
+            forcedLowReasons, box: null, derivation,
+          });
+        });
+        return;
+      }
+    }
     // document_index（v0.10）: quote があるのに欠落・範囲外なら破棄（field_id 不明と同じ扱い）
     const documentIndex = resolveDocumentIndex(
       parsed.data.document_index,
@@ -330,6 +404,7 @@ export function validateAiOutput(
     }
     const forcedLowReasons = detectContradictions(parsed.data);
     const item: ValidatedAiItem = {
+      derivation: null,
       fieldId: parsed.data.field_id,
       entityKey,
       value: parsed.data.value,
@@ -347,8 +422,28 @@ export function validateAiOutput(
     items.push(item);
     sourceByItem.set(item, { index, raw: element });
   });
-  const groups = new Map<string, ValidatedAiItem[]>();
+  // 直接記載を優先し、計算値はセルごとに最初の記録だけを残す。
+  const cells = new Map<string, ValidatedAiItem[]>();
   for (const item of items) {
+    const key = JSON.stringify([item.fieldId, item.entityKey]);
+    const cell = cells.get(key);
+    if (cell === undefined) cells.set(key, [item]);
+    else cell.push(item);
+  }
+  const removed = new Set<ValidatedAiItem>();
+  for (const cell of cells.values()) {
+    const stated = cell.some((item) => item.derivation === null && !item.notReported && item.value !== null && item.quote !== null);
+    if (stated) cell.filter((item) => item.notReported).forEach((item) => removed.add(item));
+    const derived = cell.find((item) => item.derivation !== null);
+    if (derived === undefined) continue;
+    cell.forEach((item) => {
+      if (stated ? item.derivation !== null : item.derivation !== derived.derivation) removed.add(item);
+    });
+  }
+  const resolvedItems = items.filter((item) => !removed.has(item));
+  const groups = new Map<string, ValidatedAiItem[]>();
+  for (const item of resolvedItems) {
+    if (item.derivation !== null) continue;
     const field = fieldById.get(item.fieldId) as SchemaField;
     if (field.maxQuotes === null) continue;
     const key = JSON.stringify([item.fieldId, item.entityKey]);
@@ -356,7 +451,6 @@ export function validateAiOutput(
     if (group === undefined) groups.set(key, [item]);
     else group.push(item);
   }
-  const removed = new Set<ValidatedAiItem>();
   for (const group of groups.values()) {
     const first = group[0] as ValidatedAiItem;
     const limit = (fieldById.get(first.fieldId) as SchemaField).maxQuotes as number;
@@ -381,7 +475,8 @@ export function validateAiOutput(
     });
   }
   const multiGroups = new Map<string, { items: ValidatedAiItem[]; config: NonNullable<SchemaField['multiSelect']> }>();
-  for (const item of items) {
+  for (const item of resolvedItems) {
+    if (item.derivation !== null) continue;
     const field = fieldById.get(item.fieldId) as SchemaField;
     const config = multiSelectConfigOf(field);
     if (config === null || !isMultiSelectField(field)) continue;

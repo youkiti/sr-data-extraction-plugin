@@ -17,6 +17,7 @@
     "score": "tsx src/score.ts",
     "score-anchor-segments": "tsx src/scoreAnchorSegments.ts",
     "score-models": "tsx src/scoreModels.ts",
+    "compare-versions": "tsx src/compareVersions.ts",
     "score-arm-invariant": "tsx src/scoreArmInvariant.ts",
     "test": "tsx --test src/*.test.ts",
     "typecheck": "tsc --noEmit",

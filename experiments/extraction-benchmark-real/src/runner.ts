@@ -9,7 +9,8 @@ import dotenv from 'dotenv';
 import {
   buildExtractDataUserContent,
   EXTRACT_DATA_PROMPT_VERSION,
-  EXTRACT_DATA_RESPONSE_SCHEMA,
+  extractDataResponseSchema,
+  hasDerivableField,
   EXTRACT_DATA_SYSTEM_PROMPT,
   parseExtractDataResponse,
   type ExtractDataPage,
@@ -394,7 +395,7 @@ async function main(): Promise<void> {
         ],
         // maxOutputTokens: 68 項目 ×（最大 6 arm）で応答が数万トークンになりうる。
         // プロバイダ既定では低すぎて JSON 途中切れ（FORMAT_ERROR）が頻発するため明示的に上げる。
-        { temperature: 0, maxOutputTokens: MAX_OUTPUT_TOKENS, responseSchema: EXTRACT_DATA_RESPONSE_SCHEMA },
+        { temperature: 0, maxOutputTokens: MAX_OUTPUT_TOKENS, responseSchema: extractDataResponseSchema(false, hasDerivableField(runFields)) },
       );
       sentSettings = res.sentSettings ?? null;
     } catch (error) {

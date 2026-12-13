@@ -3,7 +3,7 @@ import test from 'node:test';
 import { filterItems, filterGoldItems, evaluationValues, usableDocuments, reportBelongsTo, type Study, type Reference, type Provenance, type Judgment } from './evaluationSet';
 import { buildFields, buildOutcomeList, cleanFootnotes, resolveContext, schemaInput, protocolContext } from './schema';
 import { buildStudyRequest, EXTRACT_DATA_TEMPERATURE } from './prompt';
-import { buildExtractDataSystemPrompt, buildExtractDataUserContent, extractDataResponseSchema } from '../../../src/features/extraction/skills/extractData';
+import { buildExtractDataSystemPrompt, buildExtractDataUserContent, extractDataResponseSchema, hasDerivableField } from '../../../src/features/extraction/skills/extractData';
 import { applyRecheckLabels, assertRechecked } from './recheck';
 import { assertLabels } from './goldLock';
 import { evaluationCounts, sha256 } from './io';
@@ -173,7 +173,7 @@ test('本番と同じプロンプトと生成設定を組み立てる', () => {
     { role: 'system', content: buildExtractDataSystemPrompt(false, false) },
     { role: 'user', content: buildExtractDataUserContent({ ...schemaInput(study), documents: [{ role: 'article', filename: 'DOC1.pdf', mode: 'text', pages: docs[0]!.pages }] }) },
   ]);
-  assert.deepEqual(request.chatOptions, { temperature: EXTRACT_DATA_TEMPERATURE, responseSchema: extractDataResponseSchema(false) });
+  assert.deepEqual(request.chatOptions, { temperature: EXTRACT_DATA_TEMPERATURE, responseSchema: extractDataResponseSchema(false, hasDerivableField(request.fields)) });
   assert.equal(request.chatOptions.temperature, 0); assert.ok(!('maxOutputTokens' in request.chatOptions));
 });
 

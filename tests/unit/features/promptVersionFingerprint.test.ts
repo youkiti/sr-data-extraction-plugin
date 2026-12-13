@@ -104,6 +104,7 @@ const FIELDS: readonly SchemaField[] = [
     entityLevel: 'arm',
     dataType: 'integer',
     unit: 'participants',
+    allowDerivation: true,
   }),
   makeField({
     fieldId: 'f_mortality',
@@ -111,6 +112,7 @@ const FIELDS: readonly SchemaField[] = [
     entityLevel: 'outcome_result',
     dataType: 'integer',
     section: 'results',
+    allowDerivation: true,
   }),
   makeField({
     fieldId: 'f_rob',
@@ -154,6 +156,8 @@ function extractDataFingerprint(): string {
     systemBox: buildExtractDataSystemPrompt(true),
     schemaText: extractDataResponseSchema(false),
     schemaBox: extractDataResponseSchema(true),
+    schemaDerived: extractDataResponseSchema(false, true),
+    schemaBoxDerived: extractDataResponseSchema(true, true),
     userText: buildExtractDataUserPrompt(textInput),
     userImage: buildExtractDataUserContent(imageInput),
     userKnownOutcomes: buildExtractDataUserPrompt({
@@ -253,8 +257,8 @@ const EXPECTED = {
     actual: () => ({ version: HELP_CONSULT_PROMPT_VERSION, hash: helpConsultFingerprint() }),
   },
   'extract-data（EXTRACT_DATA_PROMPT_VERSION）': {
-    version: 17,
-    hash: '59718e867fb906552734eef049fe0d9f',
+    version: 18,
+    hash: '0f5d0d9c400e16aba7a0907c3acbc033',
     actual: () => ({ version: EXTRACT_DATA_PROMPT_VERSION, hash: extractDataFingerprint() }),
   },
   'draft-schema（DRAFT_SCHEMA_PROMPT_VERSION）': {

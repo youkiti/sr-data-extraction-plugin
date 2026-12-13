@@ -22,6 +22,7 @@ import { BUILD_DATE } from '../../../src/build-info';
 import { makeField as matrixField, makeRun as matrixRun, makeEvidence as matrixEvidence } from '../features/verification/pilotMatrixFixtures';
 import { emptyPilotMatrix } from '../../../src/app/services/pilotMatrixService';
 import * as reviewSetServices from '../../../src/app/services/reviewSetService';
+import * as verifyServices from '../../../src/app/services/verifyService';
 import * as schemaServices from '../../../src/app/services/schemaService';
 import * as schemaTransferServices from '../../../src/app/services/schemaTransferService';
 import { configureApiErrorLog, recordApiErrorLog } from '../../../src/lib/diagnostics/apiErrorLog';
@@ -3635,6 +3636,86 @@ describe('bootstrapApp: #/verify・#/dashboard', () => {
       expect(loadAdjudicateTargets).not.toHaveBeenCalled();
     },
   );
+
+  test('担当セット確認中に URL の研究が変わったら古い同期は研究を開かない', async () => {
+    const initial = createInitialState();
+    const stub = createWindowStub({
+      ...verifyPreloaded([DOC_RECORD_1, DOC_RECORD_2]),
+      role: { ...initial.role, role: 'reviewer_with_ai', folderAccessGranted: true },
+      reviewSets: {
+        ...initial.reviewSets,
+        sets: [{
+          setId: 'group-1',
+          studyIds: ['study-1', 'study-2'],
+          reviewerEmails: ['tester@example.com'],
+          seed: null,
+          updatedBy: 'tester@example.com',
+          updatedAt: 't0',
+        }],
+      },
+    });
+    const { deps } = createVerifyFakeDeps({
+      ...BASE_TABS,
+      Studies: [
+        [...SHEET_HEADERS.Studies],
+        [...STUDY_ROW.slice(0, 6), 'group-1'],
+        ['study-2', ...STUDY_ROW.slice(1, 6), 'group-1'],
+      ],
+      // study-2 も検証対象に入れる（Evidence が無いと先頭の研究へ戻す分岐を通り、判定に届かない）
+      Evidence: [
+        [...SHEET_HEADERS.Evidence],
+        EVIDENCE_ROW,
+        ['ev-2', 'run-1', 'study-2', 'f-total', 'doc-2', ...EVIDENCE_ROW.slice(5)],
+      ],
+      SchemaVersions: [
+        [...SHEET_HEADERS.SchemaVersions],
+        ['1', '', '1', 'user_edit', 't0', 'tester@example.com', ''],
+      ],
+    });
+    const store = (await bootstrapApp(asWindow(stub), deps))!;
+    stub.location.hash = '#/verify?study=study-1';
+    stub.fireHashChange();
+    await flush();
+    await flush();
+    const latest = store.getState().verify.verification;
+    expect(latest).not.toBeNull();
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const reviewSetStudies = reviewSetServices.reviewSetStudies;
+    const studiesSpy = jest.spyOn(reviewSetServices, 'reviewSetStudies')
+      .mockImplementationOnce(async (...args) => {
+        const studies = await reviewSetStudies(...args);
+        await gate;
+        return studies;
+      });
+    const openSpy = jest.spyOn(verifyServices, 'openVerifyStudy');
+    try {
+      stub.location.hash = '#/verify?study=study-2';
+      stub.fireHashChange();
+      await flush();
+      expect(studiesSpy).toHaveBeenCalledTimes(1);
+      expect(openSpy).not.toHaveBeenCalled();
+
+      stub.location.hash = '#/verify?study=study-1';
+      stub.fireHashChange();
+      await flush();
+      await flush();
+      release();
+      await flush();
+      await flush();
+
+      expect(openSpy).not.toHaveBeenCalled();
+      expect(stub.location.hash).toBe('#/verify?study=study-1');
+      expect(store.getState().verify.selectedStudyId).toBe('study-1');
+      expect(store.getState().verify.verification).toBe(latest);
+      expect(store.getState().verify.verifyLoading).toBe(false);
+    } finally {
+      release();
+      studiesSpy.mockRestore();
+      openSpy.mockRestore();
+    }
+  });
 
   test.each(['owner', 'reviewer_with_ai', 'reviewer_independent', 'adjudicator'] as const)(
     '起動時は %s の担当セットを素材ローダーより先に読み込む',

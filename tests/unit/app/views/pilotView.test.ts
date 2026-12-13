@@ -69,7 +69,7 @@ test.each(['openrouter', 'openai_compatible'] as const)('取得単価による S
   const state = makeState({
     pilot: { model },
     documents: [makeDocument({ charCount: 40_000 - PROMPT_SCAFFOLD_CHARS - 180 })],
-    fields: [makeField({ fieldId: '', fieldName: '', extractionInstruction: '' })],
+    fields: [makeField({ fieldId: '', fieldName: '', extractionInstruction: '', allowDerivation: false })],
   });
   state.llmProviderOverride = provider;
   state.fetchedModelPricing = {
@@ -314,6 +314,7 @@ function makeDocument(overrides: Partial<DocumentRecord> = {}): DocumentRecord {
 
 function makeField(overrides: Partial<SchemaField> = {}): SchemaField {
   return {
+    allowDerivation: true,
     maxQuotes: null,
     multiSelect: null,
     schemaVersion: 1,

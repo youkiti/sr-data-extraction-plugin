@@ -38,6 +38,7 @@ import {
   buildExtractDataSystemPrompt,
   buildExtractDataUserContent,
   extractDataResponseSchema,
+  hasDerivableField,
   parseExtractDataResponse,
   type ExtractDataDocument,
   type ExtractDataImagePage,
@@ -291,6 +292,7 @@ function buildEvidenceRows(
     const segments = anchorQuoteSegments(item.quote as string, normalizedPages as NormalizedPage[], item.page);
     if (segments !== null) {
       return segments.map((segment, index) => ({
+        derivation: item.derivation,
         evidenceId: uuid(),
         runId,
         studyId,
@@ -314,6 +316,7 @@ function buildEvidenceRows(
   }
   const hasBbox = targetIsImage && item.box !== null && item.page !== null;
   return [{
+    derivation: item.derivation,
     evidenceId: uuid(),
     runId,
     studyId,
@@ -743,7 +746,7 @@ export async function executeRun(
       response = await deps.provider.chat(messages, {
         logContext: { studyId: batch.studyId, section: batch.section },
         temperature: EXTRACT_DATA_TEMPERATURE,
-        responseSchema: extractDataResponseSchema(requestBox),
+        responseSchema: extractDataResponseSchema(requestBox, hasDerivableField(batchFields)),
       });
     } catch (err) {
       // failureKind は provider が構造化フィールドから判別できたときだけ持つ
@@ -769,7 +772,7 @@ export async function executeRun(
 
     let validated: ValidateAiOutputResult;
     try {
-      validated = parseExtractDataResponse(response.text, batchFields, resolved.length);
+      validated = parseExtractDataResponse(response.text, batchFields, resolved.length, uuid);
     } catch (err) {
       reportProgress(batch, await failBatch(batch, 'format_error', toDetail(err)));
       return;

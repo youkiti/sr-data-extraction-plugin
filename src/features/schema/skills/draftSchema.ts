@@ -282,6 +282,7 @@ export function parseDraftSchemaResponse(
     aiGenerated: true,
     note: null,
     maxQuotes: null,
+    allowDerivation: false,
     multiSelect: false,
     exclusiveValues: null,
     freeTextValues: null,

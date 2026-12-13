@@ -33,6 +33,14 @@ test('引用のないセルと独立抽出では AI を補わない', () => {
   expect(resolveAdjudicateQuotes({ ...input, evidence: [] }).candidates).toEqual([]);
   expect(resolveAdjudicateQuotes({ ...input, annotatorTypeA: 'human_independent' }).candidates).toEqual([]);
 });
+test('計算セルでも前の run で保存したレビュアーの引用を維持する', () => {
+  const calculated = { ...evidence, runId: 'new', quote: 'New input', derivation: {
+    derivationId: 'calc', formula: 'v1', inputs: [{ id: 'v1', label: '人数', value: '2' }],
+  } };
+  const saved = rows('a', [quote]).map((row) => ({ ...row, baseRunId: 'run' }));
+  const result = resolveAdjudicateQuotes({ ...input, evidence: [calculated], quoteSetRows: saved });
+  expect(result.quotesA).toEqual([quote]);
+});
 test('両者の同じ AI は一行へまとめて A を出所にする', () => {
   const result = resolveAdjudicateQuotes({ ...input, annotatorTypeB: 'human_with_ai' });
   expect(result.candidates).toEqual([{ quote, owner: 'both', originAnnotator: 'a', adopted: false }]);

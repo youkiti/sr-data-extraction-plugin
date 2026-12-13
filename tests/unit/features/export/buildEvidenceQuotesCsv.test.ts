@@ -31,9 +31,25 @@ test('BOM・ヘッダ・引用の各列を出力する', () => {
   const output = buildEvidenceQuotesCsv(input());
   expect(output).toEqual({
     csv: '\uFEFF' + EVIDENCE_QUOTES_HEADER.join(',') + '\r\n' +
-      'study,study,field,field,-,ai,ai,ai,,theme,quote,1,Results,doc,,exact,FALSE\r\n',
+      'study,study,field,field,-,ai,ai,ai,,theme,quote,1,Results,doc,,exact,FALSE,,\r\n',
     rowCount: 1, studyCount: 1,
   });
+});
+
+test('計算入力は AI 行だけに式と入力名を出し、人の引用一覧は空にする', () => {
+  const derivation = { derivationId: 'calc', formula: 'v1+v2', inputs: [
+    { id: 'v1', label: '介入群', value: '56' }, { id: 'v2', label: '対照群', value: '56' },
+  ] };
+  const evidences = [evidence({ derivation, quoteSeq: 1 }),
+    evidence({ evidenceId: 'second', derivation, quoteSeq: 2 })];
+  const rows = lines(input({ evidences, bundlesByStudy: new Map([['study', bundleEvidence(evidences)]]),
+    quoteSetRows: [quoteRow(), quoteRow({ annotator: 'other', evidenceId: 'missing' })] }));
+  expect(rows.map((row) => row.slice(-2))).toEqual([
+    ['v1+v2', 'v1 介入群: 56'], ['v1+v2', 'v2 対照群: 56'], ['', ''], ['', ''],
+  ]);
+  const incomplete = [evidence({ derivation, quoteSeq: null })];
+  expect(lines(input({ evidences: incomplete, bundlesByStudy: new Map([['study', bundleEvidence(incomplete)]]) }))
+    .map((row) => row.slice(-2))).toEqual([['v1+v2', '']]);
 });
 
 test.each([

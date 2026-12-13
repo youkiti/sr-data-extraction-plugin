@@ -7,6 +7,22 @@ import { evidence, quoteRow } from './quoteSetFixtures';
 const bundle = { evidence: evidence(), quotes: [] };
 const snapshot = (rows = [quoteRow()]) => foldQuoteSets(rows).values().next().value!;
 
+test('計算セルは既定で AI 入力を優先し、指定時は保存済み引用を維持する', () => {
+  const calculated = { evidence: evidence({ derivation: {
+    derivationId: 'calc', formula: 'v1', inputs: [{ id: 'v1', label: '人数', value: '2' }],
+  } }), quotes: [] };
+  const saved = snapshot([quoteRow({ quote: 'saved quote' })]);
+  expect(resolveCellQuotes(calculated, saved, new Map()).quotes).toEqual(aiCellQuotes(calculated));
+  const options = { calculatedOverridesSnapshot: false };
+  expect(resolveCellQuotes(calculated, saved, new Map(), options))
+    .toMatchObject({ edited: true, quotes: [{ quote: 'saved quote' }] });
+  expect(resolveCellQuotes(calculated, snapshot([quoteRow({ kind: 'empty' })]), new Map(), options).quotes)
+    .toEqual([]);
+  for (const value of [null, snapshot([quoteRow({ kind: 'reset' })])]) {
+    expect(resolveCellQuotes(calculated, value, new Map(), options).quotes).toEqual(aiCellQuotes(calculated));
+  }
+});
+
 test.each([null, 'reset'] as const)('%s は AI に従う', (kind) => {
   const saved = kind === null ? null : snapshot([quoteRow({ kind })]);
   expect(resolveCellQuotes(null, saved, new Map())).toEqual({
