@@ -128,7 +128,7 @@ PDF.js の Node.js 専用の任意依存 @napi-rs/canvas とそのプラット�
 | mammoth | 1.13.0 | BSD-2-Clause |
 | argparse | 1.0.10 | MIT |
 | marked | 16.4.2 | MIT |
-| mermaid | 12.3.0 | MIT |
+| mermaid | 12.4.1 | MIT |
 | option | 0.2.4 | BSD-2-Clause |
 | package-manager-detector | 1.7.0 | MIT |
 | pako | 1.0.11 | (MIT AND Zlib) |
@@ -6261,7 +6261,7 @@ Redistribution and use in source and binary forms, with or without modification,
 This software is provided by the copyright holders and contributors “as is” and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall the copyright owner or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.
 ```
 
-## mermaid (12.3.0)
+## mermaid (12.4.1)
 
 ライセンス: MIT
 
