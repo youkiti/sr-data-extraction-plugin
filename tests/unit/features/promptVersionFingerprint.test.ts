@@ -160,6 +160,11 @@ function extractDataFingerprint(): string {
     schemaBoxDerived: extractDataResponseSchema(true, true),
     userText: buildExtractDataUserPrompt(textInput),
     userImage: buildExtractDataUserContent(imageInput),
+    userOutcomeListOnly: buildExtractDataUserPrompt({
+      ...textInput,
+      outcomeList: [{ outcomeId: 'mortality', outcomeLabel: '全死亡', description: null, typicalTimepoints: null }],
+      outcomeListOnly: true,
+    }),
     userKnownOutcomes: buildExtractDataUserPrompt({
       ...textInput, knownOutcomeEntityKeys: ['outcome:mortality|arm:1|time:30d'],
     }),
@@ -257,8 +262,8 @@ const EXPECTED = {
     actual: () => ({ version: HELP_CONSULT_PROMPT_VERSION, hash: helpConsultFingerprint() }),
   },
   'extract-data（EXTRACT_DATA_PROMPT_VERSION）': {
-    version: 18,
-    hash: '0f5d0d9c400e16aba7a0907c3acbc033',
+    version: 19,
+    hash: '35420e7f713378ddd120435c038d339a',
     actual: () => ({ version: EXTRACT_DATA_PROMPT_VERSION, hash: extractDataFingerprint() }),
   },
   'draft-schema（DRAFT_SCHEMA_PROMPT_VERSION）': {

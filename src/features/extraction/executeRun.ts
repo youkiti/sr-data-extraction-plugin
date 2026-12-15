@@ -719,6 +719,18 @@ export async function executeRun(
     const outcomeList = outcomeIds === undefined
       ? input.outcomeList
       : input.outcomeList?.filter((row) => outcomeIds.includes(row.outcomeId));
+    const allowed = outcomeIds === undefined ? undefined : new Set<string | null>(outcomeIds);
+    let promptKeys: string[] | undefined;
+    if (allowed !== undefined) {
+      for (const row of outcomeList ?? []) {
+        for (const alias of row.aliases ?? []) {
+          allowed.add(alias);
+        }
+      }
+      promptKeys = [...knownOutcomeEntityKeys].filter((key) => allowed.has(outcomeIdOfEntityKey(key)));
+    } else {
+      promptKeys = outcomeFieldIds.size > 0 ? [...knownOutcomeEntityKeys] : undefined;
+    }
     const promptDocuments: ExtractDataDocument[] = resolved.map((doc) =>
       doc.mode === 'image'
         ? { role: doc.role, filename: doc.filename, mode: 'image', imagePages: doc.imagePages }
@@ -741,7 +753,8 @@ export async function executeRun(
           protocolContext: input.protocolContext,
           outcomeList,
           requestBox,
-          knownOutcomeEntityKeys: outcomeFieldIds.size > 0 ? [...knownOutcomeEntityKeys] : undefined,
+          outcomeListOnly: outcomeIds !== undefined,
+          knownOutcomeEntityKeys: promptKeys,
         }),
       },
     ];
@@ -783,13 +796,7 @@ export async function executeRun(
       return;
     }
     let { items, rejected } = validated;
-    if (outcomeIds !== undefined) {
-      const allowed = new Set<string | null>(outcomeIds);
-      for (const row of outcomeList ?? []) {
-        for (const alias of row.aliases ?? []) {
-          allowed.add(alias);
-        }
-      }
+    if (allowed !== undefined) {
       const inScope = (fieldId: string, entityKey: string) =>
         !outcomeFieldIds.has(fieldId) || allowed.has(outcomeIdOfEntityKey(entityKey));
       items = items.filter((item) => inScope(item.fieldId, item.entityKey));

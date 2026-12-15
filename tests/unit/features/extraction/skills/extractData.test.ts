@@ -133,6 +133,42 @@ describe('アウトカムの一覧', () => {
     { outcomeId: 'pain', outcomeLabel: '疼痛', description: null, typicalTimepoints: null },
   ];
 
+  const previous = 'Findings for outcomes not in this list may be returned with a new snake_case outcome id.\n\n';
+  const restricted = 'Return findings only for the outcomes in this list. Do not return any other outcome, even when the article reports it.\n\n';
+
+  test('小分けの指定で一覧外の規則だけを替え、false と省略では従来の文面を保つ', () => {
+    const input = { fields: [OUTCOME_FIELD], documents: DOCS, outcomeList };
+    const before = buildExtractDataUserContent(input);
+    const after = buildExtractDataUserContent({ ...input, outcomeListOnly: true }) as string;
+    expect(before).toContain(previous);
+    expect(buildExtractDataUserContent({ ...input, outcomeListOnly: false })).toBe(before);
+    expect(after).toContain(restricted);
+    expect(after).not.toContain(previous);
+    expect(after.replace(restricted, previous)).toBe(before);
+  });
+
+  test('画像文書でも小分けの指定で一覧外の規則だけを替える', () => {
+    const input = { fields: [OUTCOME_FIELD], documents: [makeImageDoc()], outcomeList };
+    const before = buildExtractDataUserContent(input);
+    const after = buildExtractDataUserContent({ ...input, outcomeListOnly: true }) as ChatContentPart[];
+    expect(buildExtractDataUserContent({ ...input, outcomeListOnly: false })).toEqual(before);
+    expect(after.some((part) => part.type === 'text' && part.text.includes(restricted))).toBe(true);
+    expect(after.map((part) => part.type === 'text'
+      ? { ...part, text: part.text.replace(restricted, previous) }
+      : part)).toEqual(before);
+  });
+
+  test('一覧が空か outcome_result がなければ小分けを指定しても変わらない', () => {
+    for (const documents of [DOCS, [makeImageDoc()]]) {
+      for (const input of [
+        { fields: [OUTCOME_FIELD], documents, outcomeList: [] },
+        { fields: [STUDY_FIELD], documents, outcomeList },
+      ]) {
+        expect(buildExtractDataUserContent({ ...input, outcomeListOnly: true })).toEqual(buildExtractDataUserContent(input));
+      }
+    }
+  });
+
   test('出所規則と既知キーの間に一覧・id・時点・一覧外の規則を載せる', () => {
     const input = { fields: [OUTCOME_FIELD], documents: DOCS, knownOutcomeEntityKeys: ['outcome:mortality|time:30d'] };
     const before = buildExtractDataUserPrompt(input);
@@ -234,8 +270,8 @@ describe('本文とページ画像の併用', () => {
 describe('extract-data skill 定数', () => {
   it('skill 名とプロンプト版数を公開する（LLMApiLog 記録用）', () => {
     expect(EXTRACT_DATA_SKILL_NAME).toBe('extract-data');
-    // 一覧がある場合だけアウトカムの id と抽出のヒントを載せる。
-    expect(EXTRACT_DATA_PROMPT_VERSION).toBe(18);
+    // 小分けの依頼では担当のアウトカムだけを求める。
+    expect(EXTRACT_DATA_PROMPT_VERSION).toBe(19);
   });
 
   it('システムプロンプトに verbatim quote の規約（300 文字上限）と document_index の規約を含む', () => {

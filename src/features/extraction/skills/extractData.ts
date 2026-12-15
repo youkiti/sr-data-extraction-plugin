@@ -67,8 +67,9 @@ export const EXTRACT_DATA_SKILL_NAME = 'extract-data';
  * v16（2026-11-11）: 抄録をその研究自身の結果に含め、設計の項目は方法・抄録から抽出すると明示。
  * v17（2026-11-16）: アウトカムの一覧があるときだけ suffix に載せ、一覧の id を使わせる（issue #539）。
  * v18（2026-12-07）: 報告数値からの計算値と全入力の引用・式を扱う (issue #592)。
+ * v19（2026-12-15）: 小分けの依頼では担当のアウトカムだけを求め、既知キーも担当分に絞る。
  */
-export const EXTRACT_DATA_PROMPT_VERSION = 18;
+export const EXTRACT_DATA_PROMPT_VERSION = 19;
 
 /** text_only モードで LLM へ渡すページ別本文（extracted_texts/{id}.txt 由来） */
 export interface ExtractDataPage {
@@ -143,6 +144,8 @@ export interface ExtractDataPromptInput {
   knownOutcomeEntityKeys?: readonly string[];
   /** 当該スキーマ版のアウトカムの一覧。論文単位モードでは省略する。 */
   outcomeList?: readonly ExtractDataOutcomeListEntry[];
+  /** 小分けのバッチで executeRun が true にする。省略時と false は従来の文面を使う。 */
+  outcomeListOnly?: boolean;
   /**
    * box_2d（quote の bounding box）の取得を要求するか。省略時 false。
    * true にできるのは「Gemini 系 provider」かつ「バッチに画像文書を含む」ときだけ
@@ -421,7 +424,9 @@ function buildSuffixSections(input: ExtractDataPromptInput): string[] {
         'For outcomes in this list, always use the exact outcome_id in "outcome:<outcome_id>" when constructing entity_key. ' +
         'Append "|time:<token>" according to the timepoint reported in the article. ' +
         'Typical timepoints are reference hints only; they do not fix or restrict the timepoints. ' +
-        'Findings for outcomes not in this list may be returned with a new snake_case outcome id.\n\n' +
+        (input.outcomeListOnly === true
+          ? 'Return findings only for the outcomes in this list. Do not return any other outcome, even when the article reports it.\n\n'
+          : 'Findings for outcomes not in this list may be returned with a new snake_case outcome id.\n\n') +
         input.outcomeList.map((outcome) => [
           `- outcome_id: ${outcome.outcomeId}; label: ${outcome.outcomeLabel}`,
           ...(outcome.description ? [`description: ${outcome.description}`] : []),
