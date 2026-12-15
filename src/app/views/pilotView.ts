@@ -17,6 +17,7 @@ import {
   filterFieldsBySelection,
   resolveFieldIdsForRun,
 } from '../../features/extraction/fieldSelection';
+import { resolveOutcomeChunkingFromSchemaState } from '../../features/extraction/outcomeChunking';
 import { planRun } from '../../features/extraction/planRun';
 import { revisionUsedStudyIds, usedPilotStudyIds } from '../../features/extraction/pilotSelection';
 import { t, type MessageKey } from '../../lib/i18n';
@@ -147,6 +148,7 @@ function renderEstimate(state: AppState): HTMLElement {
   );
   try {
     const plan = planRun({
+      outcomeChunking: resolveOutcomeChunkingFromSchemaState(state.schema, estimateFields),
       fallbackPricing: resolveFetchedPricing(state, state.pilot.model),
       documents: selected,
       fields: estimateFields,

@@ -11,6 +11,7 @@
 //   ごと（安全弁）＋ 全 study 完了時にまとめて appendEvidence する
 //   （Sheets の書き込みクォータ 60 回/分/ユーザーに対する 429 対策。
 //   docs/handoff-20260710-sheets-write-batching.md）
+import { outcomeIdOfEntityKey } from '../schema/outcomeListContext';
 import type { NormalizedPage } from '../../domain/anchor';
 import type { DocumentRecord } from '../../domain/document';
 import type { Evidence } from '../../domain/evidence';
@@ -165,7 +166,7 @@ export const DEFAULT_MAX_ROWS_PER_FLUSH = 500;
 
 export interface ExecuteRunInput {
   /** 当該スキーマ版のアウトカムの一覧。論文単位モードでは省略する。 */
-  outcomeList?: readonly ExtractDataOutcomeListEntry[];
+  outcomeList?: readonly (ExtractDataOutcomeListEntry & { aliases?: readonly string[] })[];
   /** 呼び出し側が発番した ExtractionRuns.run_id */
   runId: string;
   plan: RunPlan;
@@ -714,6 +715,10 @@ export async function executeRun(
     const outcomeFieldIds = new Set(
       batchFields.filter((field) => field.entityLevel === 'outcome_result').map((field) => field.fieldId),
     );
+    const { outcomeIds } = batch;
+    const outcomeList = outcomeIds === undefined
+      ? input.outcomeList
+      : input.outcomeList?.filter((row) => outcomeIds.includes(row.outcomeId));
     const promptDocuments: ExtractDataDocument[] = resolved.map((doc) =>
       doc.mode === 'image'
         ? { role: doc.role, filename: doc.filename, mode: 'image', imagePages: doc.imagePages }
@@ -734,7 +739,7 @@ export async function executeRun(
           fields: batchFields,
           documents: promptDocuments,
           protocolContext: input.protocolContext,
-          outcomeList: input.outcomeList,
+          outcomeList,
           requestBox,
           knownOutcomeEntityKeys: outcomeFieldIds.size > 0 ? [...knownOutcomeEntityKeys] : undefined,
         }),
@@ -777,7 +782,19 @@ export async function executeRun(
       reportProgress(batch, await failBatch(batch, 'format_error', toDetail(err)));
       return;
     }
-    for (const item of validated.items) {
+    let items = validated.items;
+    if (outcomeIds !== undefined) {
+      const allowed = new Set<string | null>(outcomeIds);
+      for (const row of outcomeList ?? []) {
+        for (const alias of row.aliases ?? []) {
+          allowed.add(alias);
+        }
+      }
+      items = items.filter((item) =>
+        !outcomeFieldIds.has(item.fieldId) || allowed.has(outcomeIdOfEntityKey(item.entityKey)),
+      );
+    }
+    for (const item of items) {
       if (knownOutcomeEntityKeys.size >= MAX_KNOWN_OUTCOME_ENTITY_KEYS) {
         break;
       }
@@ -804,7 +821,7 @@ export async function executeRun(
     const armWarning = detectArmCompletenessWarning({
       studyId: batch.studyId,
       section: batch.section,
-      items: validated.items,
+      items,
       fields: batchFields,
       confirmedArmKeys: input.confirmedArmKeysByStudy?.get(batch.studyId) ?? null,
     });
@@ -819,7 +836,7 @@ export async function executeRun(
 
     // 同じセルの通常項目は最後の応答だけを断片化し、代表値と引用の出所を揃える。
     const lastNormalItemIndex = new Map<string, number>();
-    validated.items.forEach((item, index) => {
+    items.forEach((item, index) => {
       if (item.quoteSeq === null) {
         lastNormalItemIndex.set(JSON.stringify([item.fieldId, item.entityKey]), index);
       }
@@ -827,7 +844,7 @@ export async function executeRun(
 
     // document_index（1..resolved.length）が指す文書でアンカリングし、その documentId を Evidence に書く。
     // 画像入力（pdf_native）の文書にはテキスト層が無いため normalizedPages が無く、anchorStatus は null になる
-    const rows = validated.items.flatMap((item, index) => {
+    const rows = items.flatMap((item, index) => {
       const target = resolved[item.documentIndex - 1] as ResolvedDocument;
       return buildEvidenceRows(
         item,

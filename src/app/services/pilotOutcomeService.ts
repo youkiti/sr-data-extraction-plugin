@@ -54,6 +54,7 @@ export async function addPilotOutcome(store: Store, deps: PilotServiceDeps, row:
       rows: fields.map(schemaFieldToEditorRow),
       existingFields: fields,
       outcomes,
+      outcomesPerRequest: latest.outcomesPerRequest,
       listModeBefore: true,
       parentVersion: latest.schemaVersion,
       protocolVersion: protocol.version,

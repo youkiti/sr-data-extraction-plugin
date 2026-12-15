@@ -58,6 +58,7 @@ export interface SchemaExportField {
 }
 
 export interface SchemaExportFile {
+  outcomesPerRequest?: number;
   format: typeof SCHEMA_EXPORT_FORMAT;
   formatVersion: number;
   source: SchemaExportSource;
@@ -66,6 +67,7 @@ export interface SchemaExportFile {
 }
 
 export interface ParsedSchemaImport {
+  outcomesPerRequest: number | null;
   source: SchemaExportSource;
   rows: SchemaEditorRow[];
   outcomes: SchemaOutcomeEditorRow[] | null;
@@ -83,11 +85,17 @@ const ENTITY_LEVELS: readonly EntityLevel[] = ['study', 'arm', 'outcome_result',
 const DATA_TYPES: readonly FieldDataType[] = ['text', 'integer', 'float', 'boolean', 'enum', 'date'];
 
 /** 確定済みの版の項目を、書き出し用の JSON 文字列にする（field_index の順に並べる） */
-export function serializeSchemaExport(fields: readonly SchemaField[], source: SchemaExportSource, outcomes: readonly SchemaOutcome[] = []): string {
+export function serializeSchemaExport(
+  fields: readonly SchemaField[],
+  source: SchemaExportSource,
+  outcomes: readonly SchemaOutcome[] = [],
+  outcomesPerRequest: number | null = null,
+): string {
   const file: SchemaExportFile = {
     format: SCHEMA_EXPORT_FORMAT,
     formatVersion: SCHEMA_EXPORT_FORMAT_VERSION,
     source,
+    ...(outcomesPerRequest === null ? {} : { outcomesPerRequest }),
     outcomes: [...outcomes].sort((a, b) => a.outcomeIndex - b.outcomeIndex).map((row) => ({
       outcomeId: row.outcomeId, outcomeLabel: row.outcomeLabel, description: row.description,
       typicalTimepoints: row.typicalTimepoints, note: row.note,
@@ -270,7 +278,11 @@ export function parseSchemaExport(text: string): ParsedSchemaImport {
       throw new SchemaImportError('schema.outcomeImportInvalid', { reason: outcomeErrors.map((error) => error.message).join('。') });
     }
   }
-  return { source, rows, outcomes };
+  const size = data.outcomesPerRequest;
+  if (size !== undefined && (typeof size !== 'number' || !Number.isInteger(size) || size < 1)) {
+    throw new SchemaImportError('schema.outcomeImportInvalid', { reason: 'outcomesPerRequest' });
+  }
+  return { source, rows, outcomes, outcomesPerRequest: size ?? null };
 }
 
 /**

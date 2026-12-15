@@ -191,6 +191,7 @@ function makeCtx(): { ctx: ViewContext; callbacks: jest.Mocked<SchemaViewCallbac
     onAddOutcome: jest.fn(),
     onEditOutcomeMigration: jest.fn(),
     onConfirmOutcomeMigration: jest.fn(),
+    onSetOutcomesPerRequest: jest.fn(),
     onEditOutcome: jest.fn(),
     onMoveOutcome: jest.fn(),
     onRestoreOutcome: jest.fn(),
@@ -2520,7 +2521,7 @@ test.each(['ja', 'en'] as const)('アウトカムの全入力欄は行ごとに�
     editorOutcomes: [viewOutcomeRow, { ...viewOutcomeRow, outcomeId: 'pain', outcomeLabel: '疼痛' }],
   });
   document.body.replaceChildren(renderSchemaView(state, ctx));
-  const inputs = document.querySelectorAll<HTMLInputElement>('#schema-outcomes input');
+  const inputs = document.querySelectorAll<HTMLInputElement>('#schema-outcomes .schema__table input');
   expect(inputs).toHaveLength(8);
   expect(new Set(Array.from(inputs, (input) => input.getAttribute('aria-label'))).size).toBe(8);
   const second = document.querySelectorAll<HTMLInputElement>('.schema__outcome-label')[1]!;
@@ -2566,4 +2567,42 @@ test.each(['loading', 'error', 'ready'] as const)('確定前の削除確認は�
   }
   buttons[buttons.length - 1]!.click();
   expect(callbacks.onCancelRemoveOutcome).toHaveBeenCalled();
+});
+
+test('小分けは一覧が空の間と確定中に無効で、操作で 2 と null を渡す', () => {
+  setUiLanguage('ja');
+  const { ctx, callbacks } = makeCtx();
+  const editor = { versions: [], editorRows: [makeEditorRow({ entityLevel: 'outcome_result' })] };
+  const empty = renderSchemaView(makeState(editor), ctx);
+  const selector = '#schema-outcomes-chunked';
+  expect(empty.querySelector<HTMLInputElement>(selector)!.disabled).toBe(true);
+  expect(empty.querySelector('#schema-outcomes-chunked-disabled')).not.toBeNull();
+  const rows = { ...editor, editorOutcomes: [viewOutcomeRow] };
+  const root = renderSchemaView(makeState(rows), ctx);
+  expect(root.querySelector('#schema-outcomes-chunked-disabled')).toBeNull();
+  expect(root.querySelector('#schema-outcomes-chunked-hint')?.textContent).toContain('約 5〜6 倍');
+  const checkbox = root.querySelector<HTMLInputElement>(selector)!;
+  expect(checkbox.checked).toBe(false);
+  expect(checkbox.disabled).toBe(false);
+  document.body.replaceChildren(root);
+  checkbox.click();
+  expect(callbacks.onSetOutcomesPerRequest).toHaveBeenCalledWith(2);
+  checkbox.click();
+  expect(callbacks.onSetOutcomesPerRequest).toHaveBeenLastCalledWith(null);
+  const busy = renderSchemaView(makeState({ ...rows, editorOutcomesPerRequest: 2, confirming: true }), ctx);
+  expect(busy.querySelector<HTMLInputElement>(selector)!.checked).toBe(true);
+  expect(busy.querySelector<HTMLInputElement>(selector)!.disabled).toBe(true);
+});
+
+test('確定済みの一覧があるときだけ現行版の小分け設定を表示する', () => {
+  setUiLanguage('ja');
+  const { ctx } = makeCtx();
+  const base = { versions: [makeVersion(2)], currentFields: [makeField({ entityLevel: 'outcome_result' })] };
+  const selector = '#schema-outcomes-chunked-status';
+  expect(renderSchemaView(makeState(base), ctx).querySelector(selector)).toBeNull();
+  const listed = { ...base, currentOutcomes: [viewOutcome], currentOutcomesSourceVersion: 1 };
+  expect(renderSchemaView(makeState(listed), ctx).querySelector(selector)?.textContent).toBe('アウトカムを小分けで聞く: オフ');
+  const versions = [{ ...makeVersion(2), outcomesPerRequest: 2 }, makeVersion(1)];
+  expect(renderSchemaView(makeState({ ...listed, versions }), ctx).querySelector(selector)?.textContent)
+    .toBe('アウトカムを小分けで聞く: オン（2 件ずつ）');
 });

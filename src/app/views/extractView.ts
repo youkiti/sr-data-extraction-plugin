@@ -19,6 +19,7 @@ import {
   resolveFieldIdsForRun,
 } from '../../features/extraction/fieldSelection';
 import type { ExtractStudyRow, ExtractStudyStatus } from '../../features/extraction/studyProgress';
+import { resolveOutcomeChunkingFromSchemaState } from '../../features/extraction/outcomeChunking';
 import { planRun } from '../../features/extraction/planRun';
 import { budgetStatus } from '../../features/usage/aggregateUsage';
 import { t, type MessageKey } from '../../lib/i18n';
@@ -216,6 +217,7 @@ function renderEstimate(state: AppState, budgetWarningId = 'extract-budget-warni
   );
   try {
     const plan = planRun({
+      outcomeChunking: resolveOutcomeChunkingFromSchemaState(state.schema, estimateFields),
       fallbackPricing: resolveFetchedPricing(state, state.extract.model),
       documents: selected,
       fields: estimateFields,

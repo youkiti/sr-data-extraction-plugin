@@ -219,3 +219,15 @@ test.each([
 ].map((outcomes) => ({ outcomes })))('一覧の構造や値が不正ならファイル全体を拒否する: %j', ({ outcomes }) => {
   expect(() => parseSchemaExport(fileWith([VALID_RAW], { outcomes }))).toThrow(SchemaImportError);
 });
+
+test('JSON の小分け設定はオンだけ出力し、旧形式はオフとして読む', () => {
+  const text = serializeSchemaExport([makeField()], SOURCE, [], 2);
+  expect(parseSchemaExport(text).outcomesPerRequest).toBe(2);
+  const off = serializeSchemaExport([makeField()], SOURCE);
+  expect(JSON.parse(off)).not.toHaveProperty('outcomesPerRequest');
+  expect(parseSchemaExport(off).outcomesPerRequest).toBeNull();
+});
+
+test.each([null, '2', 0, -1, 1.5])('JSON の小分け設定 %p は不正', (outcomesPerRequest) => {
+  expect(() => parseSchemaExport(fileWith([VALID_RAW], { outcomesPerRequest }))).toThrow(SchemaImportError);
+});

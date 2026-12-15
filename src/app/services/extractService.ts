@@ -30,6 +30,7 @@ import {
   createStudyProgressTracker,
   type ExtractStudyRow,
 } from '../../features/extraction/studyProgress';
+import { resolveOutcomeChunkingFromSchemaState } from '../../features/extraction/outcomeChunking';
 import { planRun } from '../../features/extraction/planRun';
 import {
   readRunStudyCoverage,
@@ -411,6 +412,7 @@ async function performRun(
   // 進捗リストの分母（study 別バッチ数）を実行前に計画しておく。
   // runExtraction は内部で再計画するが、同一入力なら計画は一致する（extractionService の契約）
   const plan = planRun({
+    outcomeChunking: resolveOutcomeChunkingFromSchemaState(store.getState().schema, params.fields),
     fallbackPricing: resolveFetchedPricing(store.getState(), params.model),
     documents: params.targets,
     fields: params.fields,

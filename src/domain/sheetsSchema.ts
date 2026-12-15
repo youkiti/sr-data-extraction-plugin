@@ -130,6 +130,8 @@ export const SHEET_HEADERS: Record<SheetTabName, readonly string[]> = {
     'created_at',
     'created_by',
     'note',
+    // 既存プロジェクトはこの列を持たないため末尾に追加し、読み書き側で後方互換を取る
+    'outcomes_per_request',
   ],
   SchemaFields: [
     'schema_version',

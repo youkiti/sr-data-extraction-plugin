@@ -40,6 +40,7 @@ import {
   type ExecuteRunResult,
   type RunProgress,
 } from '../../features/extraction/executeRun';
+import { resolveOutcomeChunking } from '../../features/extraction/outcomeChunking';
 import { planRun, type RunPlan, type RunTokenBudget } from '../../features/extraction/planRun';
 import {
   appendExtractionRun,
@@ -197,10 +198,17 @@ export async function runExtraction(
   const uuid = deps.newUuid ?? generateUuid;
   const now = deps.now ?? nowIso8601;
 
+  const allOutcomes = await readAllSchemaOutcomes(params.spreadsheetId, deps.google);
+  const versions = isOutcomeListMode(allOutcomes) ? await listSchemaVersions(params.spreadsheetId, deps.google) : [];
+  const schemaVersion = params.fields[0]?.schemaVersion;
+  const outcomeContext = schemaVersion === undefined ? null : buildOutcomeListContext(allOutcomes, versions, schemaVersion);
   // no_text_layer 文書も pdf_native（画像入力）としてバッチ化されるため、
   // documents / fields が 1 件以上であれば plan.batches は必ず 1 件以上になる
   // （空ならその時点で planRun 自身が throw する。§7.4 PR2 で「全文献対象外」の分岐は解消済み）
   const plan = planRun({
+    outcomeChunking: resolveOutcomeChunking(
+      versions.find((version) => version.schemaVersion === schemaVersion), outcomeContext?.outcomes,
+    ),
     fallbackPricing: params.fallbackPricing,
     documents: params.documents,
     fields: params.fields,
@@ -212,10 +220,6 @@ export async function runExtraction(
   });
 
   plan.warnings.push(...(params.previewWarnings ?? []).map((warning) => warning.message));
-  const allOutcomes = await readAllSchemaOutcomes(params.spreadsheetId, deps.google);
-  const outcomeContext = isOutcomeListMode(allOutcomes)
-    ? buildOutcomeListContext(allOutcomes, await listSchemaVersions(params.spreadsheetId, deps.google), plan.schemaVersion)
-    : null;
   const baseProvider = (deps.buildProvider ?? createProvider)({
     apiKey: deps.apiKey,
     model: params.model,

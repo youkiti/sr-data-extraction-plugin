@@ -47,8 +47,23 @@ export async function appendSchemaVersion(
     created_at: version.createdAt,
     created_by: version.createdBy,
     note: version.note,
+    outcomes_per_request: version.outcomesPerRequest ?? null,
   };
-  await appendRow(spreadsheetId, 'SchemaVersions', VERSIONS_HEADER.map((key) => map[key] ?? null), deps);
+  const legacy = VERSIONS_HEADER.slice(0, 7);
+  if (version.outcomesPerRequest != null) {
+    const [headerRows] = await getBatchValues(spreadsheetId, ['SchemaVersions!1:1'], deps);
+    const header = headerRows?.[0] ?? [];
+    legacy.forEach((name, index) => {
+      if (header[index] !== name) {
+        throw new Error(`SchemaVersions のヘッダ ${index + 1} 列目が "${name}" ではありません`);
+      }
+    });
+    if (header.length < VERSIONS_HEADER.length) {
+      await updateRow(spreadsheetId, 'SchemaVersions', 1, [...VERSIONS_HEADER], deps);
+    }
+  }
+  const columns = version.outcomesPerRequest == null ? legacy : VERSIONS_HEADER;
+  await appendRow(spreadsheetId, 'SchemaVersions', columns.map((key) => map[key] ?? null), deps);
 }
 
 /** SchemaFields タブへ項目行をまとめて追記する。列順は SHEET_HEADERS.SchemaFields に固定 */
@@ -154,7 +169,9 @@ function fromVersionRow(row: readonly string[]): SchemaVersion {
   const schemaVersion = Number.parseInt(cell('schema_version'), 10);
   const parentVersion = Number.parseInt(cell('parent_version'), 10);
   const protocolVersion = Number.parseInt(cell('protocol_version'), 10);
+  const size = Number(cell('outcomes_per_request'));
   return {
+    outcomesPerRequest: Number.isInteger(size) && size >= 1 ? size : null,
     schemaVersion: Number.isFinite(schemaVersion) ? schemaVersion : 0,
     parentVersion: Number.isFinite(parentVersion) ? parentVersion : null,
     protocolVersion: Number.isFinite(protocolVersion) ? protocolVersion : 0,

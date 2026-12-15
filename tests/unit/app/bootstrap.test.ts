@@ -5895,7 +5895,7 @@ test('アウトカム一覧のクエリと編集操作をサービスへ配線�
   state.schema.editorOutcomes = [{ ...outcome, idLocked: true, idEdited: false }, { ...outcome, outcomeId: 'new', idLocked: false, idEdited: false }];
   const stub = createWindowStub(state);
   const { deps } = createFakeDeps([]);
-  const names = ['addEditorOutcome', 'updateEditorOutcome', 'moveEditorOutcome', 'restoreEditorOutcome', 'confirmRemoveEditorOutcome', 'cancelRemoveEditorOutcome'] as const;
+  const names = ['addEditorOutcome', 'setEditorOutcomesPerRequest', 'updateEditorOutcome', 'moveEditorOutcome', 'restoreEditorOutcome', 'confirmRemoveEditorOutcome', 'cancelRemoveEditorOutcome'] as const;
   const spies = names.map((name) => jest.spyOn(schemaServices, name).mockImplementation(() => undefined));
   const removeSpy = jest.spyOn(schemaServices, 'requestRemoveEditorOutcome').mockResolvedValue(undefined);
   try {
@@ -5903,6 +5903,7 @@ test('アウトカム一覧のクエリと編集操作をサービスへ配線�
     stub.location.hash = '#/schema?outcomes';
     stub.fireHashChange();
     await flush();
+    document.querySelector<HTMLInputElement>('#schema-outcomes-chunked')!.click();
     document.querySelector<HTMLButtonElement>('#schema-outcome-add')!.click();
     const label = document.querySelector<HTMLInputElement>('.schema__outcome-label')!;
     label.value = '名称';

@@ -403,5 +403,23 @@ test.each(['json', 'csv'] as const)('一覧の無い %s は現行の一覧を引
   const file = format === 'json' ? fileOf(JSON.stringify(text)) : csvFileOf('section,field_name,field_label,entity_level,data_type,required,extraction_instruction\nmethods,pain,疼痛,outcome_result,text,false,Report pain\n');
   await importSchemaFile(store, file, makeDecoder);
   applyRedraft(store);
+  expect(store.getState().schema.editorOutcomesPerRequest).toBeNull();
   expect(store.getState().schema.editorOutcomes[0]).toMatchObject({ outcomeId: 'mortality', addedVia: 'migration', idLocked: true });
+});
+
+test.each([false, true])('小分け設定をファイルから編集欄に引き継ぐ（既存版あり=%s）', async (hasVersion) => {
+  const store = hasVersion ? storeOf() : storeOf([], []);
+  await importSchemaFile(store, fileOf(serializeSchemaExport([makeField()], OTHER_SOURCE, [transferOutcome], 2)));
+  if (hasVersion) {
+    applyRedraft(store);
+  }
+  expect(store.getState().schema.editorOutcomesPerRequest).toBe(2);
+});
+
+test('指定版の小分け設定を書き出す', async () => {
+  const store = storeOf([{ ...version(2), outcomesPerRequest: 2 }, version(1)]);
+  seedTransferOutcomes(store);
+  const { deps, download } = makeDeps();
+  await exportSchemaFile(store, deps, 2);
+  expect(JSON.parse(download.mock.calls[0]![1]).outcomesPerRequest).toBe(2);
 });

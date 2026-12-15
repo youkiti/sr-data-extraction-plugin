@@ -74,6 +74,23 @@ jest.mock('../../../../src/features/extraction/planRun', () => {
 
 const planRunMock = planRun as jest.MockedFunction<typeof planRun>;
 
+test('対象版で小分けがオンなら概算のバッチ数と追加件数に反映する', () => {
+  const state = makeState({ fields: [makeField({ entityLevel: 'outcome_result' })] });
+  state.schema.currentOutcomes = ['a', 'b', 'c'].map((outcomeId, i) => ({
+    schemaVersion: 1, outcomeId, aliases: [], outcomeIndex: i + 1, outcomeLabel: outcomeId,
+    description: null, typicalTimepoints: null, addedVia: 'schema_editor', note: null,
+  }));
+  const selector = '#extract-estimate';
+  expect(render(state).root.querySelector(selector)?.textContent).toContain('1 バッチ');
+  state.schema.versions = [{
+    schemaVersion: 1, parentVersion: null, protocolVersion: 1, createdByType: 'user_edit',
+    createdAt: '', createdBy: '', note: null, outcomesPerRequest: 2,
+  }];
+  const estimate = render(state).root.querySelector(selector)?.textContent;
+  expect(estimate).toContain('2 バッチ');
+  expect(estimate).toContain('依頼を 1 件足しています');
+});
+
 function makeCtx(): { ctx: ViewContext; callbacks: jest.Mocked<ExtractViewCallbacks> } {
   const callbacks = {
     onToggleStudy: jest.fn(),
@@ -160,6 +177,7 @@ function makeCtx(): { ctx: ViewContext; callbacks: jest.Mocked<ExtractViewCallba
         onApplyEnumSuggestion: jest.fn(),
         onCancelEnumSuggestion: jest.fn(),
         onAddOutcome: jest.fn(),
+        onSetOutcomesPerRequest: jest.fn(),
         onEditOutcome: jest.fn(),
         onMoveOutcome: jest.fn(),
         onRestoreOutcome: jest.fn(),

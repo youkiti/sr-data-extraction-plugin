@@ -1,7 +1,7 @@
 import { emptyPilotMatrix } from '../../../../src/app/services/pilotMatrixService';
 import { importSchemaFile } from '../../../../src/app/services/schemaTransferService';
 import { serializeSchemaExport } from '../../../../src/features/schema/schemaTransfer';
-import { addEditorOutcome, updateEditorOutcome, moveEditorOutcome, restoreEditorOutcome, requestRemoveEditorOutcome, confirmRemoveEditorOutcome, cancelRemoveEditorOutcome, importedOutcomeRows } from '../../../../src/app/services/schemaService';
+import { addEditorOutcome, setEditorOutcomesPerRequest, updateEditorOutcome, moveEditorOutcome, restoreEditorOutcome, requestRemoveEditorOutcome, confirmRemoveEditorOutcome, cancelRemoveEditorOutcome, importedOutcomeRows } from '../../../../src/app/services/schemaService';
 import { readAllDecisions } from '../../../../src/features/verification/decisionRepository';
 import { readEvidenceRows } from '../../../../src/features/extraction/evidenceRepository';
 import { buildOutcomeMigrationRows, migrationOutcomes, migrationContext } from '../../../../src/features/schema/outcomeMigration';
@@ -607,6 +607,7 @@ describe('runDraftSchema', () => {
       fieldId: null,
     });
     expect(schema.editorOrigin).toBe('ai_draft');
+    expect(schema.editorOutcomesPerRequest).toBeNull();
     expect(schema.editorOutcomes).toEqual([]);
     expect(toastTexts().some((text) => text.includes('1 項目をドラフト'))).toBe(true);
   });
@@ -2589,4 +2590,48 @@ test('移行成功時だけパイロットの検証・一覧・マトリクス�
   expect(store.getState().pilot.evidence).toBeNull();
   expect(store.getState().pilot.historyInitialized).toBe(false);
   expect(disposePdf).toHaveBeenCalledTimes(1);
+});
+
+test('小分け設定だけの変更も確定でき、閉じた後は設定を残さない', async () => {
+  const store = makeStore();
+  seedOutcomeEditor(store);
+  store.setState({
+    protocol: { ...store.getState().protocol, records: [makeProtocol()] },
+    schema: { ...store.getState().schema, editorOrigin: 'ai_draft' },
+  });
+  setEditorOutcomesPerRequest(store, 2);
+  expect(store.getState().schema.editorOrigin).toBe('user_edit');
+  saveVersionMock.mockResolvedValue({
+    version: makeVersion(3, { outcomesPerRequest: 2 }), fields: [makeField()], outcomes: [schemaOutcome({ schemaVersion: 3 })],
+  });
+  await confirmSchema(store, makeDeps().deps, '');
+  expect(saveVersionMock).toHaveBeenCalledWith(expect.objectContaining({ outcomesPerRequest: 2 }), expect.anything());
+  expect(store.getState().schema.editorOutcomesPerRequest).toBeNull();
+  startEditorFromCurrent(store);
+  expect(store.getState().schema.editorOutcomesPerRequest).toBe(2);
+  cancelEditor(store);
+  setEditorOutcomesPerRequest(store, 2);
+  expect(store.getState().schema.editorOutcomesPerRequest).toBeNull();
+});
+
+test('再ドラフトは最新版の設定、復帰は戻し元の設定で開く', async () => {
+  const store = makeStore();
+  seedOutcomeEditor(store);
+  cancelEditor(store);
+  const fields = store.getState().schema.currentFields!;
+  store.setState({ schema: {
+    ...store.getState().schema, versions: [makeVersion(2, { outcomesPerRequest: 2 }), makeVersion(1)],
+    redraft: { diff: buildRedraftDiff(fields, [makeEditorRow()]), selection: { added: {}, changed: {}, removed: {} } },
+  } });
+  applyRedraft(store);
+  expect(store.getState().schema.editorOutcomesPerRequest).toBe(2);
+  cancelEditor(store);
+  expect(store.getState().schema.editorOutcomesPerRequest).toBeNull();
+  store.setState({ schema: {
+    ...store.getState().schema, versions: [makeVersion(2), makeVersion(1, { outcomesPerRequest: 2 })],
+  } });
+  getFieldsMock.mockResolvedValue([makeField()]);
+  await startRevertFromVersion(store, makeDeps().deps, 1);
+  applyRedraft(store);
+  expect(store.getState().schema.editorOutcomesPerRequest).toBe(2);
 });

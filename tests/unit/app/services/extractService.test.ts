@@ -940,6 +940,25 @@ describe('runExtract', () => {
     expect(runExtractionMock).not.toHaveBeenCalled();
   });
 
+  test('小分けする版では進捗の分母も依頼数に合わせる', async () => {
+    const store = makeReadyStore();
+    store.setState({ schema: {
+      ...store.getState().schema,
+      currentFields: [makeField({ entityLevel: 'outcome_result' })],
+      versions: [{
+        schemaVersion: 1, parentVersion: null, protocolVersion: 1, createdByType: 'user_edit',
+        createdAt: '', createdBy: '', note: null, outcomesPerRequest: 2,
+      }],
+      currentOutcomes: ['a', 'b', 'c'].map((outcomeId, i) => ({
+        schemaVersion: 1, outcomeId, aliases: [], outcomeIndex: i + 1, outcomeLabel: outcomeId,
+        description: null, typicalTimepoints: null, addedVia: 'schema_editor', note: null,
+      })),
+    } });
+    runExtractionMock.mockResolvedValueOnce(makeOutcome());
+    await runExtract(store, makeDeps());
+    expect(store.getState().extract.studyRows).toMatchObject([{ studyId: 'study-doc-1', totalBatches: 2 }]);
+  });
+
   test('runExtraction を full 設定で呼び、counts・抽出済み・run 結果を反映する', async () => {
     const store = makeReadyStore();
     runExtractionMock.mockResolvedValue(makeOutcome());

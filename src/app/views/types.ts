@@ -153,6 +153,7 @@ export interface SchemaViewCallbacks {
   onEditOutcomeMigration?(id: string, patch: { selected?: boolean; label?: string; target?: string | null; newId?: string }): void;
   /** 既存アウトカムから最初の一覧を確定する。 */
   onConfirmOutcomeMigration?(acknowledge?: boolean): void;
+  onSetOutcomesPerRequest(size: number | null): void;
   onEditOutcome(index: number, patch: Partial<SchemaOutcomeEditorRow>): void;
   onMoveOutcome(from: number, to: number): void;
   onRestoreOutcome(id: string): void;

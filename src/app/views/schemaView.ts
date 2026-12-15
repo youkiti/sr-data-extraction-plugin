@@ -2114,6 +2114,21 @@ function renderOutcomeEditor(schema: SchemaState, ctx: ViewContext): HTMLElement
     select.disabled = schema.confirming;
     children.push(select, outcomeButton(t('schema.outcomeRestore'), () => ctx.schema.onRestoreOutcome(select.value), schema.confirming));
   }
+  const chunked = el('input', {
+    id: 'schema-outcomes-chunked',
+    attributes: { type: 'checkbox', 'aria-describedby': 'schema-outcomes-chunked-hint' },
+  });
+  chunked.checked = schema.editorOutcomesPerRequest !== null;
+  chunked.disabled = schema.confirming || schema.editorOutcomes.length === 0;
+  chunked.addEventListener('change', () => ctx.schema.onSetOutcomesPerRequest(chunked.checked ? 2 : null));
+  children.push(
+    chunked,
+    el('label', { attributes: { for: chunked.id }, text: t('schema.outcomeChunked') }),
+    el('p', { id: 'schema-outcomes-chunked-hint', text: t('schema.outcomeChunkedHint') }),
+  );
+  if (schema.editorOutcomes.length === 0) {
+    children.push(el('p', { id: 'schema-outcomes-chunked-disabled', text: t('schema.outcomeChunkedDisabled') }));
+  }
   return el('section', { id: 'schema-outcomes' }, children);
 }
 
@@ -2130,6 +2145,11 @@ function renderOutcomeSummary(schema: SchemaState, version: number): HTMLElement
       el('thead', {}, [el('tr', {}, ['schema.outcomeLabel', 'schema.outcomeId', 'schema.outcomeDescription', 'schema.outcomeTimepoints'].map((key) => el('th', { text: t(key as MessageKey) })))]),
       el('tbody', {}, outcomes.map((row) => el('tr', {}, [row.outcomeLabel, row.outcomeId, row.description ?? '', row.typicalTimepoints ?? ''].map((text) => el('td', { text }))))),
     ]));
+    const size = schema.versions?.[0]?.outcomesPerRequest;
+    children.push(el('p', {
+      id: 'schema-outcomes-chunked-status',
+      text: size == null ? t('schema.outcomeChunkedStatusOff') : t('schema.outcomeChunkedStatusOn', { n: size }),
+    }));
     if (schema.currentOutcomesSourceVersion !== version) {
       children.push(el('p', {
         id: 'schema-outcomes-missing', attributes: { role: 'status' },

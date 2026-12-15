@@ -156,6 +156,28 @@ beforeEach(() => {
 });
 
 describe('アウトカムの一覧の抽出への受け渡し', () => {
+  test('版を一度だけ読み、最新版ではなく対象版の設定で依頼を分ける', async () => {
+    jest.mocked(readAllSchemaOutcomes).mockResolvedValue(['a', 'b', 'c'].map((outcomeId, i): SchemaOutcome => ({
+      schemaVersion: 2, aliases: [], outcomeIndex: i + 1, outcomeId, outcomeLabel: outcomeId,
+      description: null, typicalTimepoints: null, addedVia: 'schema_editor', note: null,
+    })));
+    jest.mocked(listSchemaVersions).mockResolvedValue([
+      { schemaVersion: 3 } as SchemaVersion, { schemaVersion: 2, outcomesPerRequest: 2 } as SchemaVersion,
+    ]);
+    const chat = jest.fn().mockResolvedValue({ ...AI_RESPONSE, text: '[]' });
+    const { plan } = await runExtraction({
+      ...baseParams(), fields: [makeField({ entityLevel: 'outcome_result' })],
+    }, makeDeps(chat));
+    expect(listSchemaVersions).toHaveBeenCalledTimes(1);
+    expect(plan.batches.map((batch) => batch.outcomeIds)).toEqual([['a', 'b'], ['c']]);
+    expect(chat).toHaveBeenCalledTimes(2);
+  });
+
+  test('項目が空なら計画時にエラーにする', async () => {
+    await expect(runExtraction({ ...baseParams(), fields: [] }, makeDeps(jest.fn())))
+      .rejects.toThrow('抽出項目が 1 件も渡されていません');
+  });
+
   test.each([1, 2])('実行版以前の一覧（保存版 %i）を渡し、一覧外の応答も Evidence と ai 行に保存する', async (schemaVersion) => {
     const row = (version: number, outcomeId: string): SchemaOutcome => ({
       schemaVersion: version, aliases: [], outcomeIndex: 1, outcomeId, outcomeLabel: '全死亡',
