@@ -12,7 +12,7 @@
 
 ストアの[掲載ページ](https://chromewebstore.google.com/detail/sr-data-extraction-plugin/ibpbkgffgkmdmflamhadbcfjgfljjgip)。v0.1.0 = 2026-07-12 に一般公開し、以降も継続的にリリースを重ねている。MVP（S1〜S10 + Options）に加え、P1 前倒し分（RoB テンプレート・独立二重レビュー + 裁定 S12・pdf_native・R セットエクスポート・数値整合性チェック・κ 一致度レポート・Methods 文案カード等）、UI 表示言語の英語切り替え（i18n）、LLM プロバイダ拡張（Anthropic・Azure OpenAI 追加）、GitHub Pages 公開ページ（ヘルプ・プライバシーポリシー・利用規約 + 操作解説動画）まで実装済み。v0.2.0 で OAuth スコープ縮小移行（issue #128〜#132）が完遂し、GCP 同意画面からの `spreadsheets` 削除まで完了（2026-07-19。100 人上限・未検証警告の対象外）。
 
-**2026-11-13 に保守フェーズへ移行した。** 受け入れ基準は [docs/maintenance-policy.md](docs/maintenance-policy.md) を参照する。試験登録の情報との突き合わせ（#496）を除き、新機能は受け付けない。
+**2026-11-13 に保守フェーズへ移行した。** 受け入れ基準は [docs/maintenance-policy.md](docs/maintenance-policy.md) を参照する。試験登録の情報との突き合わせ（#496）と、アウトカムを小分けで聞くスキーマのオプション（評価 A の結果を受けた 2026-12-15 の本人の決定）を除き、新機能は受け付けない。
 
 - **現行の作業指示**: 作業は GitHub issue 単位で追跡する。実機 / 実 API テストの残作業は [docs/remaining-work-plan.md](docs/remaining-work-plan.md) の同名一覧を参照する。
 - **実装済み機能の履歴**: [docs/dev-log-mvp.md](docs/dev-log-mvp.md)（〜v0.1.0 の凍結アーカイブ）+ git log / マージ済み PR。
