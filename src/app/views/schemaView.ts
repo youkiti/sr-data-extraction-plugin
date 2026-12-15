@@ -2120,16 +2120,27 @@ function renderOutcomeEditor(schema: SchemaState, ctx: ViewContext): HTMLElement
   });
   chunked.checked = schema.editorOutcomesPerRequest !== null;
   chunked.disabled = schema.confirming || schema.editorOutcomes.length === 0;
-  chunked.addEventListener('change', () => ctx.schema.onSetOutcomesPerRequest(chunked.checked ? 2 : null));
+  const label = el('label', { attributes: { for: chunked.id }, text: t('schema.outcomeChunked') });
+  chunked.addEventListener('mousedown', (event) => event.preventDefault());
+  label.addEventListener('mousedown', (event) => event.preventDefault());
+  chunked.addEventListener('change', () => {
+    const next = chunked.checked;
+    const focused = document.activeElement;
+    if (focused instanceof HTMLInputElement && focused.type === 'text' && section.contains(focused)) {
+      focused.blur();
+    }
+    ctx.schema.onSetOutcomesPerRequest(next ? 2 : null);
+  });
   children.push(
     chunked,
-    el('label', { attributes: { for: chunked.id }, text: t('schema.outcomeChunked') }),
+    label,
     el('p', { id: 'schema-outcomes-chunked-hint', text: t('schema.outcomeChunkedHint') }),
   );
   if (schema.editorOutcomes.length === 0) {
     children.push(el('p', { id: 'schema-outcomes-chunked-disabled', text: t('schema.outcomeChunkedDisabled') }));
   }
-  return el('section', { id: 'schema-outcomes' }, children);
+  const section = el('section', { id: 'schema-outcomes' }, children);
+  return section;
 }
 
 function renderOutcomeSummary(schema: SchemaState, version: number): HTMLElement {

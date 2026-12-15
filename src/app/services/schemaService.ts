@@ -2,6 +2,7 @@
 // 画面状態（AppState.schema）の遷移を一手に引き受ける（architecture.md §2.2）。
 // LLM 呼び出しは extractionService と同じくレート制限ポリシーとログ記録で包み、
 // 全呼び出しを LLMApiLog + Drive（logs/llm/）に残す
+import { toEditorOutcomesPerRequest } from '../../features/extraction/outcomeChunking';
 import { multiSelectConfigOf } from '../../domain/multiSelect';
 import type { SchemaOutcome } from '../../domain/schemaOutcome';
 import type { OutcomeMigrationRow } from '../../features/schema/outcomeMigration';
@@ -670,7 +671,7 @@ export function startEditorFromCurrent(store: Store): void {
     return;
   }
   patchSchema(store, {
-    editorOutcomesPerRequest: store.getState().schema.versions?.[0]?.outcomesPerRequest ?? null,
+    editorOutcomesPerRequest: toEditorOutcomesPerRequest(store.getState().schema.versions?.[0]?.outcomesPerRequest),
     editorOutcomes: outcomeEditorRows(store.getState().schema.currentOutcomes ?? []),
     editorOutcomeErrors: [],
     outcomeRemoval: null,
@@ -842,7 +843,7 @@ export function applyRedraft(store: Store): void {
       editorErrors: validateSchemaRows(store, rows),
       editorOrigin: 'user_edit',
       editorParentVersion: redraft.revert.sourceVersion,
-      editorOutcomesPerRequest: schema.versions?.find((item) => item.schemaVersion === sourceVersion)?.outcomesPerRequest ?? null,
+      editorOutcomesPerRequest: toEditorOutcomesPerRequest(schema.versions?.find((item) => item.schemaVersion === sourceVersion)?.outcomesPerRequest),
       editorNoteDefault: t('schema.revertNoteDefault', { version: redraft.revert.sourceVersion }),
       redraft: null,
     });
@@ -863,7 +864,7 @@ export function applyRedraft(store: Store): void {
       editorErrors: validateSchemaRows(store, rows),
       editorOrigin: 'user_edit',
       editorParentVersion: null,
-      editorOutcomesPerRequest: redraft.importedOutcomesPerRequest ?? null,
+      editorOutcomesPerRequest: toEditorOutcomesPerRequest(redraft.importedOutcomesPerRequest),
       editorNoteDefault: importNoteDefault(redraft.imported),
       redraft: null,
     });
@@ -879,7 +880,7 @@ export function applyRedraft(store: Store): void {
     outcomeDecisions: null,
     editorRows: rows,
     editorErrors: validateSchemaRows(store, rows),
-    editorOutcomesPerRequest: store.getState().schema.versions?.[0]?.outcomesPerRequest ?? null,
+    editorOutcomesPerRequest: toEditorOutcomesPerRequest(store.getState().schema.versions?.[0]?.outcomesPerRequest),
     editorOrigin: isRedraftSelectionPristine(redraft.diff, redraft.selection) ? 'ai_draft' : 'user_edit',
     editorParentVersion: null,
     editorNoteDefault: null,
@@ -931,7 +932,12 @@ export async function confirmSchema(
     return;
   }
   const afterCheck = store.getState();
-  if (afterCheck.schema.confirming || afterCheck.schema.editorRows !== rows || afterCheck.schema.editorOutcomes !== state.schema.editorOutcomes || afterCheck.currentProject !== project) {
+  if (
+    afterCheck.schema.confirming || afterCheck.schema.editorRows !== rows ||
+    afterCheck.schema.editorOutcomes !== state.schema.editorOutcomes ||
+    afterCheck.schema.editorOutcomesPerRequest !== state.schema.editorOutcomesPerRequest ||
+    afterCheck.currentProject !== project
+  ) {
     return;
   }
   patchSchema(store, { confirming: true });
@@ -1063,7 +1069,7 @@ export async function confirmOutcomeMigration(store: Store, deps: SchemaServiceD
   }
   patchSchema(store, {
     editorRows: schema.currentFields.map(schemaFieldToEditorRow), editorOutcomes: outcomes, editorOutcomeErrors: [],
-    editorOutcomesPerRequest: schema.versions?.[0]?.outcomesPerRequest ?? null,
+    editorOutcomesPerRequest: toEditorOutcomesPerRequest(schema.versions?.[0]?.outcomesPerRequest),
     editorOrigin: 'user_edit', editorParentVersion: schema.versions?.[0]?.schemaVersion ?? null,
   });
   await confirmSchema(store, deps, 'アウトカムの一覧を作成（移行）');

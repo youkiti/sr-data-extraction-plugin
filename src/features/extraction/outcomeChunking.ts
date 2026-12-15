@@ -8,6 +8,11 @@ export interface OutcomeChunking {
   outcomeIds: readonly string[];
 }
 
+/** 編集画面ではオンの場合に 2 件ずつ依頼する。 */
+export function toEditorOutcomesPerRequest(value: number | null | undefined): number | null {
+  return value == null ? null : 2;
+}
+
 export function resolveOutcomeChunking(
   version: Pick<SchemaVersion, 'outcomesPerRequest'> | undefined | null,
   outcomes: readonly Pick<SchemaOutcome, 'outcomeId' | 'outcomeIndex'>[] | null | undefined,

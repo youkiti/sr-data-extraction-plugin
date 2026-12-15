@@ -2569,6 +2569,40 @@ test.each(['loading', 'error', 'ready'] as const)('確定前の削除確認は�
   expect(callbacks.onCancelRemoveOutcome).toHaveBeenCalled();
 });
 
+test('小分けを切り替える前にアウトカムの入力を確定する', () => {
+  const { ctx, callbacks } = makeCtx();
+  const root = renderSchemaView(makeState({
+    versions: [], editorRows: [makeEditorRow({ entityLevel: 'outcome_result' })], editorOutcomes: [viewOutcomeRow],
+  }), ctx);
+  document.body.replaceChildren(root);
+  const input = root.querySelector<HTMLInputElement>('.schema__outcome-label')!;
+  const checkbox = root.querySelector<HTMLInputElement>('#schema-outcomes-chunked')!;
+  const label = root.querySelector<HTMLLabelElement>('label[for="schema-outcomes-chunked"]')!;
+  const order: string[] = [];
+  input.addEventListener('blur', () => {
+    order.push('blur');
+    checkbox.checked = false;
+  });
+  (callbacks.onSetOutcomesPerRequest as jest.Mock).mockImplementation(() => { order.push('change'); });
+  for (const target of [checkbox, label]) {
+    input.focus();
+    const down = new MouseEvent('mousedown', { cancelable: true });
+    target.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    target.click();
+    expect(callbacks.onSetOutcomesPerRequest).toHaveBeenLastCalledWith(2);
+  }
+  expect(order).toEqual(['blur', 'change', 'blur', 'change']);
+  const outside = document.createElement('input');
+  document.body.append(outside);
+  outside.focus();
+  checkbox.click();
+  expect(document.activeElement).toBe(outside);
+  checkbox.focus();
+  checkbox.click();
+  expect(document.activeElement).toBe(checkbox);
+});
+
 test('小分けは一覧が空の間と確定中に無効で、操作で 2 と null を渡す', () => {
   setUiLanguage('ja');
   const { ctx, callbacks } = makeCtx();

@@ -432,6 +432,23 @@ describe('版ごとのアウトカムの小分け設定', () => {
     expect(appendRow).toHaveBeenCalledWith('s', 'SchemaVersions', [...cells, 2], deps);
   });
 
+  test('8 列目が別の見出しなら書き込まない', async () => {
+    jest.mocked(getBatchValues).mockResolvedValue([[[...VERSIONS_HEADER.slice(0, 7), 'other']]]);
+    await expect(appendSchemaVersion('s', { ...version, outcomesPerRequest: 2 }, deps))
+      .rejects.toThrow('SchemaVersions のヘッダ 8 列目が "outcomes_per_request" ではありません');
+    expect(appendRow).not.toHaveBeenCalled();
+    expect(updateRow).not.toHaveBeenCalled();
+  });
+
+  test.each([{ extra: [] }, { extra: ['other'] }])('8 列目の見出しが欠落か不一致なら全版で無視する（$extra）', async ({ extra }) => {
+    getSheetValuesMock.mockResolvedValue([
+      [...VERSIONS_HEADER.slice(0, 7), ...extra],
+      versionRow({ schema_version: '1', outcomes_per_request: '2' }),
+      versionRow({ schema_version: '2', outcomes_per_request: '5' }),
+    ]);
+    expect((await listSchemaVersions('s', deps)).map((row) => row.outcomesPerRequest)).toEqual([null, null]);
+  });
+
   test('先頭 7 列の不一致や欠落なら書き込まない', async () => {
     for (const headers of [[], [[['wrong']]]]) {
       jest.mocked(getBatchValues).mockResolvedValue(headers);

@@ -1154,6 +1154,9 @@ test('アウトカムの小分けは既定でオフ、一覧に追加するま�
   await page.locator('#schema-outcome-add').click();
   await expect(checkbox).toBeEnabled();
   await expect(page.locator('#schema-outcomes-chunked-disabled')).toHaveCount(0);
-  await checkbox.check();
+  const label = page.locator('#schema-outcomes .schema__outcome-label');
+  await label.fill('疼痛の改善');
+  await checkbox.click();
   await expect(checkbox).toBeChecked();
+  await expect(label).toHaveValue('疼痛の改善');
 });

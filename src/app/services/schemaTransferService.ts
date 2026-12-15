@@ -2,6 +2,7 @@
 // ダウンロードし、別のプロジェクトで読み込む。読み込みは、版が無ければエディタへ直接、版があれば
 // 差分承認画面（AI 再ドラフト #197・前の版に戻す #318 と同じ部品）を経てエディタへ入れる。
 // どちらも最後は既存の「版として確定」。Google API は書き出しの項目読み込みにだけ使う
+import { toEditorOutcomesPerRequest } from '../../features/extraction/outcomeChunking';
 import { EXTRACT_DATA_PROMPT_VERSION } from '../../features/extraction/skills/extractData';
 import { buildImportDiff, defaultRedraftSelection } from '../../features/schema/redraftDiff';
 import { getSchemaFieldsByVersion } from '../../features/schema/schemaRepository';
@@ -179,6 +180,7 @@ export async function importSchemaFile(
       patchTransfer(store, { importing: false });
       return;
     }
+    const outcomesPerRequest = toEditorOutcomesPerRequest(parsed.outcomesPerRequest);
     if (versions.length === 0) {
       store.setState({
         schema: {
@@ -194,7 +196,7 @@ export async function importSchemaFile(
           editorErrors: validateEditorRows(rows, { existingFields: currentFields }),
           editorOrigin: 'user_edit',
           editorParentVersion: null,
-          editorOutcomesPerRequest: parsed.outcomesPerRequest,
+          editorOutcomesPerRequest: outcomesPerRequest,
           editorNoteDefault: importNoteDefault(source),
         },
       });
@@ -206,7 +208,7 @@ export async function importSchemaFile(
           transfer: { ...after.schema.transfer, importing: false },
           redraft: {
             diff, selection: defaultRedraftSelection(diff), imported: source, importedOutcomes: outcomes,
-            importedOutcomesPerRequest: parsed.outcomesPerRequest,
+            importedOutcomesPerRequest: outcomesPerRequest,
           },
         },
       });

@@ -407,9 +407,9 @@ test.each(['json', 'csv'] as const)('一覧の無い %s は現行の一覧を引
   expect(store.getState().schema.editorOutcomes[0]).toMatchObject({ outcomeId: 'mortality', addedVia: 'migration', idLocked: true });
 });
 
-test.each([false, true])('小分け設定をファイルから編集欄に引き継ぐ（既存版あり=%s）', async (hasVersion) => {
+test.each([[false, 2], [true, 2], [false, 5], [true, 5]] as const)('小分け設定を編集用にそろえる（既存版あり=%s、ファイルは %i 件）', async (hasVersion, size) => {
   const store = hasVersion ? storeOf() : storeOf([], []);
-  await importSchemaFile(store, fileOf(serializeSchemaExport([makeField()], OTHER_SOURCE, [transferOutcome], 2)));
+  await importSchemaFile(store, fileOf(serializeSchemaExport([makeField()], OTHER_SOURCE, [transferOutcome], size)));
   if (hasVersion) {
     applyRedraft(store);
   }

@@ -423,6 +423,48 @@ describe('study 内での outcome_result キーの再利用', () => {
     expect(result.rejectedItems).toEqual([]);
   });
 
+  test('小分けで担当外の文書番号が範囲外でも正常な担当分を保存する', async () => {
+    const { provider } = providerOf([chatResponse([item(key), { ...item('outcome:sleep'), document_index: 99 }])]);
+    const { deps } = makeDeps(provider);
+    const result = await execute({
+      runId: 'r', fields, plan: makePlan([{ ...batch('a'), outcomeIds: ['response'] }]),
+    }, deps);
+    expect(result.status).toBe('done');
+    expect(result.rejectedItems).toEqual([]);
+    expect(result.evidence.map((row) => row.entityKey)).toEqual([key]);
+  });
+
+  test('担当外とアウトカム id のないキーだけの破棄は全件破棄として記録しない', async () => {
+    const { provider } = providerOf([chatResponse([{ ...item('outcome:sleep'), document_index: 99 }, item('-')])]);
+    const { deps } = makeDeps(provider);
+    const record = jest.fn();
+    const result = await execute({
+      runId: 'r', fields, plan: makePlan([{ ...batch('a'), outcomeIds: ['response'] }]),
+    }, { ...deps, recordBatchFailure: record });
+    expect(record).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ status: 'done', rejectedItems: [], evidence: [] });
+  });
+
+  test('担当内の別名と担当外と判定できない要素の破棄だけを数える', async () => {
+    const { provider } = providerOf([chatResponse([
+      { ...item('outcome:sleep'), document_index: 99 },
+      { ...item('outcome:old'), document_index: 99 },
+      { ...item('outcome:sleep'), field_id: 'unknown' },
+      null, 1, {}, { field_id: outcome.fieldId, entity_key: 1 },
+    ])]);
+    const { deps } = makeDeps(provider);
+    const record = jest.fn();
+    const result = await execute({
+      runId: 'r', fields, plan: makePlan([{ ...batch('a'), outcomeIds: ['response'] }]),
+      outcomeList: [{ outcomeId: 'response', outcomeLabel: '奏効', description: null, typicalTimepoints: null, aliases: ['old'] }],
+    }, { ...deps, recordBatchFailure: record });
+    expect(result.status).toBe('partial_failure');
+    expect(result.rejectedItems.map((row) => row.index)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'all_items_rejected', detail: '応答要素をすべて破棄しました（6 件）',
+    }));
+  });
+
   test('担当外の除外前に有効な要素があれば全要素破棄として記録しない', async () => {
     const { provider } = providerOf([chatResponse([item('outcome:other'), { ...DESIGN_ITEM, field_id: 'unknown' }])]);
     const { deps } = makeDeps(provider);

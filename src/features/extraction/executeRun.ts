@@ -782,7 +782,7 @@ export async function executeRun(
       reportProgress(batch, await failBatch(batch, 'format_error', toDetail(err)));
       return;
     }
-    let items = validated.items;
+    let { items, rejected } = validated;
     if (outcomeIds !== undefined) {
       const allowed = new Set<string | null>(outcomeIds);
       for (const row of outcomeList ?? []) {
@@ -790,9 +790,14 @@ export async function executeRun(
           allowed.add(alias);
         }
       }
-      items = items.filter((item) =>
-        !outcomeFieldIds.has(item.fieldId) || allowed.has(outcomeIdOfEntityKey(item.entityKey)),
-      );
+      const inScope = (fieldId: string, entityKey: string) =>
+        !outcomeFieldIds.has(fieldId) || allowed.has(outcomeIdOfEntityKey(entityKey));
+      items = items.filter((item) => inScope(item.fieldId, item.entityKey));
+      rejected = rejected.filter(({ raw }) => {
+        if (typeof raw !== 'object' || raw === null) return true;
+        const { field_id, entity_key } = raw as Record<string, unknown>;
+        return typeof field_id !== 'string' || typeof entity_key !== 'string' || inScope(field_id, entity_key);
+      });
     }
     for (const item of items) {
       if (knownOutcomeEntityKeys.size >= MAX_KNOWN_OUTCOME_ENTITY_KEYS) {
@@ -802,15 +807,15 @@ export async function executeRun(
         knownOutcomeEntityKeys.add(item.entityKey);
       }
     }
-    for (const item of validated.rejected) {
+    for (const item of rejected) {
       rejectedItems.push({ ...item, studyId: batch.studyId, section: batch.section });
     }
-    if (validated.items.length === 0 && validated.rejected.length > 0) {
+    if (validated.items.length === 0 && rejected.length > 0) {
       // 要素破棄の状態・進捗は変えず、成果のない呼出を費用集計の補助監査へ残す。
       await recordBatchFailure(
         batch,
         'all_items_rejected',
-        `応答要素をすべて破棄しました（${validated.rejected.length} 件）`,
+        `応答要素をすべて破棄しました（${rejected.length} 件）`,
       );
     }
 

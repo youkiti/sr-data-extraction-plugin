@@ -1,5 +1,5 @@
 import {
-  resolveOutcomeChunking, resolveOutcomeChunkingFromSchemaState,
+  resolveOutcomeChunking, resolveOutcomeChunkingFromSchemaState, toEditorOutcomesPerRequest,
 } from '../../../../src/features/extraction/outcomeChunking';
 import type { SchemaVersion } from '../../../../src/domain/schemaVersion';
 
@@ -22,4 +22,8 @@ test('版、対象項目、一覧がない場合はオフ', () => {
   const schema = { versions: [{ schemaVersion: 1, outcomesPerRequest: 2 } as SchemaVersion], currentOutcomes: null };
   expect(resolveOutcomeChunkingFromSchemaState(schema, null)).toBeNull();
   expect(resolveOutcomeChunkingFromSchemaState(schema, [])).toBeNull();
+});
+
+test.each([null, undefined, 1, 2, 5])('編集用の設定では %p をオフか 2 件にそろえる', (size) => {
+  expect(toEditorOutcomesPerRequest(size)).toBe(size == null ? null : 2);
 });

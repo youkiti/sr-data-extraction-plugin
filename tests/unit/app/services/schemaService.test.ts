@@ -2592,6 +2592,30 @@ test('移行成功時だけパイロットの検証・一覧・マトリクス�
   expect(disposePdf).toHaveBeenCalledTimes(1);
 });
 
+test('削除確認の待機中に小分け設定が変わったら古い設定で確定しない', async () => {
+  const store = makeStore();
+  seedOutcomeEditor(store);
+  store.setState({ protocol: { ...store.getState().protocol, records: [makeProtocol()] } });
+  const pending = confirmSchema(store, makeDeps().deps, '');
+  setEditorOutcomesPerRequest(store, 2);
+  await pending;
+  expect(saveVersionMock).not.toHaveBeenCalled();
+  expect(store.getState().schema.editorOutcomesPerRequest).toBe(2);
+  expect(store.getState().schema.confirming).toBe(false);
+});
+
+test('現行版の小分け件数は編集時だけ 2 件にそろえる', () => {
+  const store = makeStore();
+  seedOutcomeEditor(store);
+  cancelEditor(store);
+  store.setState({ schema: {
+    ...store.getState().schema, versions: [makeVersion(2, { outcomesPerRequest: 5 }), makeVersion(1)],
+  } });
+  startEditorFromCurrent(store);
+  expect(store.getState().schema.editorOutcomesPerRequest).toBe(2);
+  expect(store.getState().schema.versions?.[0]?.outcomesPerRequest).toBe(5);
+});
+
 test('小分け設定だけの変更も確定でき、閉じた後は設定を残さない', async () => {
   const store = makeStore();
   seedOutcomeEditor(store);

@@ -53,7 +53,8 @@ export async function appendSchemaVersion(
   if (version.outcomesPerRequest != null) {
     const [headerRows] = await getBatchValues(spreadsheetId, ['SchemaVersions!1:1'], deps);
     const header = headerRows?.[0] ?? [];
-    legacy.forEach((name, index) => {
+    const expected = header.length < VERSIONS_HEADER.length ? legacy : VERSIONS_HEADER;
+    expected.forEach((name, index) => {
       if (header[index] !== name) {
         throw new Error(`SchemaVersions のヘッダ ${index + 1} 列目が "${name}" ではありません`);
       }
@@ -129,9 +130,10 @@ export async function listSchemaVersions(
   if (rows.length <= 1) {
     return [];
   }
+  const hasChunkSize = rows[0]![7] === 'outcomes_per_request';
   return rows
     .slice(1)
-    .map(fromVersionRow)
+    .map((row) => fromVersionRow(hasChunkSize ? row : row.slice(0, 7)))
     .sort((a, b) => b.schemaVersion - a.schemaVersion);
 }
 
