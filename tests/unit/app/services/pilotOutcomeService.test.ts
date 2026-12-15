@@ -165,3 +165,10 @@ test.each(['project', 'role', 'list', 'version', 'duplicate', 'failure'])('保�
   await expect(addPilotOutcome(store, deps, row)).rejects.toThrow();
   expect(store.getState().pilot.outcomeList).toBe(before);
 });
+
+test('パイロットからアウトカムを追加すると親の小分け設定を引き継ぐ', async () => {
+  const { store, deps } = setup();
+  jest.mocked(listSchemaVersions).mockResolvedValue([{ schemaVersion: 3, outcomesPerRequest: 2 } as SchemaVersion]);
+  await addPilotOutcome(store, deps, row);
+  expect(saveSchemaVersion).toHaveBeenCalledWith(expect.objectContaining({ outcomesPerRequest: 2 }), deps);
+});

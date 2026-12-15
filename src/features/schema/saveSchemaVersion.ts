@@ -19,6 +19,7 @@ import { validateOutcomeRows } from './schemaOutcomes';
 import { validateEditorRows } from './validateField';
 
 export interface SaveSchemaVersionParams {
+  outcomesPerRequest?: number | null;
   spreadsheetId: string;
   rows: readonly SchemaEditorRow[];
   existingFields?: readonly Pick<SchemaField, 'fieldId' | 'fieldName' | 'entityLevel'>[];
@@ -84,7 +85,9 @@ export async function saveSchemaVersion(
   const now = deps.now ?? nowIso8601;
   const schemaVersion = await getNextSchemaVersion(params.spreadsheetId, deps.google);
 
+  const size = params.outcomesPerRequest ?? 0;
   const version: SchemaVersion = {
+    ...(params.outcomes.length > 0 && Number.isInteger(size) && size >= 1 ? { outcomesPerRequest: size } : {}),
     schemaVersion,
     parentVersion: params.parentVersion,
     protocolVersion: params.protocolVersion,

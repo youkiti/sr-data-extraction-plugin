@@ -14,4 +14,6 @@ export interface SchemaVersion {
   createdBy: string;
   /** 改訂理由（例: パイロットで単位の揺れが判明） */
   note: string | null;
+  /** アウトカムを小分けで聞くときの 1 依頼あたりのアウトカム数。未設定・null = オフ */
+  outcomesPerRequest?: number | null;
 }

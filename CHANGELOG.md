@@ -13,7 +13,10 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ## 未リリース / Unreleased
 
-（まだありません / Nothing yet）
+### AI の結果に影響する変更 / Changes that affect AI output
+
+- 表のデザインのアウトカムの一覧に「アウトカムを小分けで聞く（2 件ずつ）」を追加しました。オンにした版では、AI 抽出がアウトカムの一覧を 2 件ずつに分けて別々に依頼し、各依頼の担当でないアウトカムと一覧に無いアウトカムの応答は捨てます。正答は上がりますが、アウトカムの多い論文ほど費用が増え、論文に無い値を書く誤りも増えます。既定はオフで、オフの版の抽出は変わりません。プロンプトの版数は 18 のままです（2026-12-15、PR #610）。  
+  Added “Ask about outcomes in batches (2 at a time)” to the outcome list in the schema editor. For a schema version with this setting on, AI extraction sends a separate request for each pair of outcomes on the list and discards responses for outcomes outside that request or outside the list. Accuracy improves, but costs rise with the number of outcomes in a paper, and the AI writes more values that the paper does not report. The setting is off by default, and extraction for versions with it off is unchanged. The prompt version stays at 18 (2026-12-15, PR #610).
 
 ## v0.37.1（2026-12-09）
 

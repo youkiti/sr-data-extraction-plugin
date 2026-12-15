@@ -280,6 +280,7 @@ export interface RedraftReviewState {
   revert?: RevertSource;
   /** ファイルから読み込む差分（issue #316 / CSV は #469）のときの読み込み元。未設定 = 読み込みではない */
   imported?: SchemaImportSource;
+  importedOutcomesPerRequest?: number | null;
   importedOutcomes?: SchemaOutcomeEditorRow[] | null;
 }
 
@@ -357,6 +358,7 @@ export interface SchemaState {
    * 「前の版に戻す」（issue #318）でエディタへ入ったときだけ戻し元の版が入る
    */
   editorParentVersion: number | null;
+  editorOutcomesPerRequest: number | null;
   /**
    * エディタの改訂理由（#schema-note）の初期値。null = 空。
    * 「前の版に戻す」（issue #318）・ファイルからの読み込み（issue #316）でエディタへ入ったときに入る
@@ -991,6 +993,7 @@ export function createInitialState(): AppState {
       editorErrors: [],
       editorOrigin: 'user_edit',
       editorParentVersion: null,
+      editorOutcomesPerRequest: null,
       editorNoteDefault: null,
       confirming: false,
       presetDialog: null,

@@ -389,6 +389,104 @@ describe('study 内での outcome_result キーの再利用', () => {
   const batch = (studyId: string, fieldIds = fields.map((field) => field.fieldId)) => makeBatch({ studyId, fieldIds });
   const prompt = (call: ProviderCall) => call.messages[1]!.content as string;
 
+  test('小分けでは担当分だけを送り、別名を残し、担当外は後続のキーにも保存にも含めない', async () => {
+    const outcomeList = ['response', 'pain', 'sleep'].map((outcomeId) => ({
+      outcomeId, outcomeLabel: outcomeId, description: null, typicalTimepoints: null,
+      aliases: outcomeId === 'response' ? ['old'] : undefined,
+    }));
+    const { provider, calls } = providerOf([
+      chatResponse([item(key), item('outcome:old'), item('outcome:sleep'), item('outcome:new'), DESIGN_ITEM]),
+      chatResponse([item('outcome:new')]), chatResponse([]),
+    ]);
+    const { deps, saved } = makeDeps(provider);
+    const result = await execute({
+      runId: 'r', fields, outcomeList, plan: makePlan([
+        { ...batch('a'), outcomeIds: ['pain', 'response'] },
+        { ...batch('a'), outcomeIds: ['sleep'] },
+        batch('a'),
+      ]),
+    }, deps);
+    expect(saved.flat().map((row) => row.entityKey)).toEqual([key, 'outcome:old', '-']);
+    const first = prompt(calls[0]!);
+    expect(first).toContain('## Outcome list');
+    expect(first).toContain('outcome_id: response');
+    expect(first.indexOf('outcome_id: pain')).toBeGreaterThan(first.indexOf('outcome_id: response'));
+    expect(first).not.toContain('outcome_id: sleep');
+    expect(prompt(calls[1]!)).toContain('outcome:old');
+    expect(prompt(calls[1]!)).not.toContain('outcome:sleep');
+    expect(prompt(calls[2]!)).not.toContain('outcome:new');
+    for (const row of outcomeList) {
+      expect(prompt(calls[2]!)).toContain(`outcome_id: ${row.outcomeId}`);
+    }
+    expect(result.evidence.map((row) => row.entityKey)).toEqual([key, 'outcome:old', '-']);
+    expect(result.status).toBe('done');
+    expect(result.rejectedItems).toEqual([]);
+  });
+
+  test('小分けで担当外の文書番号が範囲外でも正常な担当分を保存する', async () => {
+    const { provider } = providerOf([chatResponse([item(key), { ...item('outcome:sleep'), document_index: 99 }])]);
+    const { deps } = makeDeps(provider);
+    const result = await execute({
+      runId: 'r', fields, plan: makePlan([{ ...batch('a'), outcomeIds: ['response'] }]),
+    }, deps);
+    expect(result.status).toBe('done');
+    expect(result.rejectedItems).toEqual([]);
+    expect(result.evidence.map((row) => row.entityKey)).toEqual([key]);
+  });
+
+  test('担当外とアウトカム id のないキーだけの破棄は全件破棄として記録しない', async () => {
+    const { provider } = providerOf([chatResponse([{ ...item('outcome:sleep'), document_index: 99 }, item('-')])]);
+    const { deps } = makeDeps(provider);
+    const record = jest.fn();
+    const result = await execute({
+      runId: 'r', fields, plan: makePlan([{ ...batch('a'), outcomeIds: ['response'] }]),
+    }, { ...deps, recordBatchFailure: record });
+    expect(record).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ status: 'done', rejectedItems: [], evidence: [] });
+  });
+
+  test('担当内の別名と担当外と判定できない要素の破棄だけを数える', async () => {
+    const { provider } = providerOf([chatResponse([
+      { ...item('outcome:sleep'), document_index: 99 },
+      { ...item('outcome:old'), document_index: 99 },
+      { ...item('outcome:sleep'), field_id: 'unknown' },
+      null, 1, {}, { field_id: outcome.fieldId, entity_key: 1 },
+    ])]);
+    const { deps } = makeDeps(provider);
+    const record = jest.fn();
+    const result = await execute({
+      runId: 'r', fields, plan: makePlan([{ ...batch('a'), outcomeIds: ['response'] }]),
+      outcomeList: [{ outcomeId: 'response', outcomeLabel: '奏効', description: null, typicalTimepoints: null, aliases: ['old'] }],
+    }, { ...deps, recordBatchFailure: record });
+    expect(result.status).toBe('partial_failure');
+    expect(result.rejectedItems.map((row) => row.index)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'all_items_rejected', detail: '応答要素をすべて破棄しました（6 件）',
+    }));
+  });
+
+  test('担当外の除外前に有効な要素があれば全要素破棄として記録しない', async () => {
+    const { provider } = providerOf([chatResponse([item('outcome:other'), { ...DESIGN_ITEM, field_id: 'unknown' }])]);
+    const { deps } = makeDeps(provider);
+    const record = jest.fn();
+    const result = await execute({
+      runId: 'r', fields, plan: makePlan([{ ...batch('a'), outcomeIds: ['pain'] }]),
+    }, { ...deps, recordBatchFailure: record });
+    expect(record).not.toHaveBeenCalled();
+    expect(result.rejectedItems).toHaveLength(1);
+    expect(result.evidence).toEqual([]);
+    expect(result.status).toBe('partial_failure');
+  });
+
+  test('一覧が渡されなくても指定 id 以外を捨てる', async () => {
+    const { provider } = providerOf([chatResponse([item('outcome:other')])]);
+    const result = await execute({
+      runId: 'r', fields, plan: makePlan([{ ...batch('a'), outcomeIds: ['pain'] }]),
+    }, { provider, loadDocumentPages: async () => PAGES, appendEvidence: async () => {} });
+    expect(result.evidence).toEqual([]);
+    expect(result.status).toBe('done');
+  });
+
   test('並列 study ごとに分離し、検証済み outcome のみを初出順・重複なしで後続へ渡す', async () => {
     const secondKey = 'outcome:response|arm:2';
     const { provider, calls } = providerOf([

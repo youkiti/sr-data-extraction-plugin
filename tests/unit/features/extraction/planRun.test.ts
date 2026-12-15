@@ -953,3 +953,64 @@ test('抽出前の見積もりは現在日時で Gemini Flash の単価を選ぶ
     jest.useRealTimers();
   }
 });
+
+describe('アウトカムを小分けで聞く', () => {
+  const result = makeField({ fieldId: 'value', fieldName: 'value', entityLevel: 'outcome_result', section: '結果', fieldIndex: 1 });
+  const unit = { ...result, fieldId: 'unit', fieldName: 'unit', section: '別の節', fieldIndex: 2 };
+  const base = { documents: [makeDocument({ documentId: 's' })], fields: [unit, STUDY_FIELD, result], model: 'gemini-2.5-pro' };
+  const outcomeChunking = { outcomesPerRequest: 2, outcomeIds: ['a', 'b', 'c', 'd', 'e'] };
+
+  test('オフ、一覧が指定件数以下、対象項目なしなら計画は変わらない', () => {
+    const original = planRun(base);
+    expect(planRun({ ...base, outcomeChunking: null })).toEqual(original);
+    for (const outcomesPerRequest of [0, 1.5]) {
+      expect(planRun({ ...base, outcomeChunking: { ...outcomeChunking, outcomesPerRequest } })).toEqual(original);
+    }
+    for (const outcomeIds of [[], ['a'], ['a', 'b']]) {
+      expect(planRun({ ...base, outcomeChunking: { ...outcomeChunking, outcomeIds } })).toEqual(original);
+    }
+    const study = { ...base, fields: [STUDY_FIELD] };
+    expect(planRun({ ...study, outcomeChunking })).toEqual(planRun(study));
+  });
+
+  test('通常項目の後に全結果項目を繰り返し、費用とトークンを加算する', () => {
+    const original = planRun(base);
+    const plan = planRun({ ...base, outcomeChunking });
+    expect(original.batches).toHaveLength(1);
+    expect(plan.batches.map((batch) => batch.outcomeIds)).toEqual([undefined, ['a', 'b'], ['c', 'd'], ['e']]);
+    expect(plan.batches[0]).toMatchObject({ section: null, fieldIds: [STUDY_FIELD.fieldId] });
+    for (const batch of plan.batches.slice(1)) {
+      expect(batch).toMatchObject({ section: '結果', fieldIds: ['value', 'unit'], overBudget: false });
+    }
+    expect(plan.warnings).toContain('アウトカムを 2 件ずつ小分けで聞く設定のため、依頼を 3 件足しています（費用はそのぶん増えます）');
+    expect(plan.tokensInEstimate).toBeGreaterThan(original.tokensInEstimate);
+    expect(plan.tokensOutEstimate).toBeGreaterThan(original.tokensOutEstimate);
+    expect(plan.costEstimateUsd).toBeGreaterThan(original.costEstimateUsd!);
+    const only = planRun({ ...base, fields: [result], outcomeChunking });
+    expect(only.batches).toHaveLength(3);
+    expect(only.tokensInEstimate).toBe(3 * only.batches[0]!.tokensInEstimate);
+  });
+
+  test('通常項目が節で分かれ、結果項目が通常項目と同じ節にあれば依頼は 2 件から 5 件に増える', () => {
+    const input = {
+      ...base, budget: { maxInputTokensPerCall: 1 },
+      fields: [...base.fields, { ...STUDY_FIELD, fieldId: 'other', section: '結果' }],
+    };
+    expect(planRun(input).batches).toHaveLength(2);
+    const plan = planRun({ ...input, outcomeChunking });
+    expect(plan.batches).toHaveLength(5);
+    expect(plan.warnings.join(' ')).toContain('依頼を 3 件足しています');
+  });
+
+  test('予算超過時も研究ごとに通常項目を節で分けてから結果を並べる', () => {
+    const plan = planRun({
+      ...base, outcomeChunking, budget: { maxInputTokensPerCall: 1 },
+      documents: [...base.documents, makeDocument({ documentId: 't' })],
+      fields: [...base.fields, { ...STUDY_FIELD, fieldId: 'other', section: 'other' }],
+    });
+    expect(plan.batches.map((batch) => batch.studyId)).toEqual(['s', 's', 's', 's', 's', 't', 't', 't', 't', 't']);
+    expect(plan.batches.slice(0, 5).map((batch) => batch.section)).toEqual(['methods', 'other', '結果', '結果', '結果']);
+    expect(plan.batches.every((batch) => batch.overBudget)).toBe(true);
+    expect(plan.warnings.join(' ')).toContain('依頼を 4 件足しています');
+  });
+});

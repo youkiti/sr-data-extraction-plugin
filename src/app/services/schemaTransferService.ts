@@ -2,6 +2,7 @@
 // ダウンロードし、別のプロジェクトで読み込む。読み込みは、版が無ければエディタへ直接、版があれば
 // 差分承認画面（AI 再ドラフト #197・前の版に戻す #318 と同じ部品）を経てエディタへ入れる。
 // どちらも最後は既存の「版として確定」。Google API は書き出しの項目読み込みにだけ使う
+import { toEditorOutcomesPerRequest } from '../../features/extraction/outcomeChunking';
 import { EXTRACT_DATA_PROMPT_VERSION } from '../../features/extraction/skills/extractData';
 import { buildImportDiff, defaultRedraftSelection } from '../../features/schema/redraftDiff';
 import { getSchemaFieldsByVersion } from '../../features/schema/schemaRepository';
@@ -54,12 +55,12 @@ function isCsvFile(file: SchemaImportFile): boolean {
 async function parseImportFile(
   file: SchemaImportFile,
   makeDecoder: MakeTextDecoder | undefined,
-): Promise<{ source: SchemaImportSource; rows: ParsedSchemaImport['rows']; outcomes: ParsedSchemaImport['outcomes'] }> {
+): Promise<Omit<ParsedSchemaImport, 'source'> & { source: SchemaImportSource }> {
   if (!isCsvFile(file)) {
     return parseSchemaExport(await file.text());
   }
   const text = decodeSchemaCsv(new Uint8Array(await file.arrayBuffer()), makeDecoder);
-  return { source: { kind: 'csv', fileName: file.name }, rows: parseSchemaCsv(text), outcomes: null };
+  return { source: { kind: 'csv', fileName: file.name }, rows: parseSchemaCsv(text), outcomes: null, outcomesPerRequest: null };
 }
 
 function toMessage(err: unknown): string {
@@ -119,6 +120,7 @@ export async function exportSchemaFile(
       patchTransfer(store, { exporting: false });
       return;
     }
+    const selectedVersion = versions.find((item) => item.schemaVersion === version);
     const content = serializeSchemaExport(fields, {
       projectName: project.name,
       schemaVersion: version,
@@ -126,7 +128,7 @@ export async function exportSchemaFile(
       exportedBy: (await getCurrentUserEmail(deps.profile)) ?? '',
       extractPromptVersion: EXTRACT_DATA_PROMPT_VERSION,
       appVersion: (deps.getAppVersion ?? defaultAppVersion)(),
-    }, outcomesForVersion(state.schema.allOutcomes ?? [], versions, version).outcomes);
+    }, outcomesForVersion(state.schema.allOutcomes ?? [], versions, version).outcomes, selectedVersion?.outcomesPerRequest);
     download(
       schemaExportFilename(project.name, version, exportedAt),
       content,
@@ -178,6 +180,7 @@ export async function importSchemaFile(
       patchTransfer(store, { importing: false });
       return;
     }
+    const outcomesPerRequest = toEditorOutcomesPerRequest(parsed.outcomesPerRequest);
     if (versions.length === 0) {
       store.setState({
         schema: {
@@ -193,6 +196,7 @@ export async function importSchemaFile(
           editorErrors: validateEditorRows(rows, { existingFields: currentFields }),
           editorOrigin: 'user_edit',
           editorParentVersion: null,
+          editorOutcomesPerRequest: outcomesPerRequest,
           editorNoteDefault: importNoteDefault(source),
         },
       });
@@ -202,7 +206,10 @@ export async function importSchemaFile(
         schema: {
           ...after.schema,
           transfer: { ...after.schema.transfer, importing: false },
-          redraft: { diff, selection: defaultRedraftSelection(diff), imported: source, importedOutcomes: outcomes },
+          redraft: {
+            diff, selection: defaultRedraftSelection(diff), imported: source, importedOutcomes: outcomes,
+            importedOutcomesPerRequest: outcomesPerRequest,
+          },
         },
       });
     }

@@ -249,3 +249,16 @@ test('一覧が無い版では空一覧を渡し、読み書きの I/O はリポ
   expect(result.outcomes).toEqual([]);
   expect(appendSchemaOutcomes).toHaveBeenCalledWith('s', [], google);
 });
+
+test('一覧と正の整数がそろうときだけ版に小分け設定を保存する', async () => {
+  const params = {
+    spreadsheetId: 's', rows: [makeRow()], listModeBefore: false, outcomesPerRequest: 2,
+    parentVersion: 1, protocolVersion: 1, createdByType: 'user_edit' as const, createdBy: '', note: null,
+    outcomes: [{ aliases: [], outcomeId: 'pain', outcomeLabel: '疼痛', description: null, typicalTimepoints: null,
+      addedVia: 'schema_editor' as const, note: null, idLocked: false, idEdited: false }],
+  };
+  expect((await saveSchemaVersion(params, { google })).version.outcomesPerRequest).toBe(2);
+  for (const patch of [{ outcomes: [] }, { outcomesPerRequest: 0 }, { outcomesPerRequest: 1.5 }]) {
+    expect((await saveSchemaVersion({ ...params, ...patch }, { google })).version).not.toHaveProperty('outcomesPerRequest');
+  }
+});

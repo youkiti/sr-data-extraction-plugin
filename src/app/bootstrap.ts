@@ -1,5 +1,5 @@
 import { addPilotOutcome } from './services/pilotOutcomeService';
-import { addEditorOutcome, updateEditorOutcome, moveEditorOutcome, restoreEditorOutcome, requestRemoveEditorOutcome, confirmRemoveEditorOutcome, cancelRemoveEditorOutcome } from './services/schemaService';
+import { addEditorOutcome, setEditorOutcomesPerRequest, updateEditorOutcome, moveEditorOutcome, restoreEditorOutcome, requestRemoveEditorOutcome, confirmRemoveEditorOutcome, cancelRemoveEditorOutcome } from './services/schemaService';
 import { updateOutcomeMigration, confirmOutcomeMigration } from './services/schemaService';
 import { suggestEnum, updateEnumSuggestion, applyEnumSuggestion, cancelEnumSuggestion } from './services/schemaEnumService';
 import { initGuide } from './guide';
@@ -718,6 +718,7 @@ export async function bootstrapApp(
       onConfirmOutcomeMigration: (acknowledge) => {
         void confirmOutcomeMigration(store, deps, acknowledge);
       },
+      onSetOutcomesPerRequest: (size) => setEditorOutcomesPerRequest(store, size),
       onEditOutcome: (index, patch) => updateEditorOutcome(store, index, patch),
       onMoveOutcome: (from, to) => moveEditorOutcome(store, from, to),
       onRestoreOutcome: (id) => restoreEditorOutcome(store, id),

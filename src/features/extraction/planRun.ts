@@ -4,6 +4,8 @@
 //   ロール付き区切りで連結して 1 回で抽出するため、分割閾値は study の全文書合計トークンで評価する
 //   section 分割でも outcome_result 項目は最初の対象項目の section に集め、呼び出し間の
 //   entity_key の違いで同じ結果が複数行に分かれることを防ぐ
+// - 小分け設定時（requirements.md §4.3）は一覧が指定件数を超えると、各 study の通常項目の後に
+//   一覧を指定件数ずつ区切った依頼を並べる。各依頼に全 outcome_result 項目を載せる。
 // - 概算値は実行前の確認 UI（S7 のコスト概算表示）と ExtractionRuns.cost_estimate の素材。
 //   実測 tokens_in / tokens_out は実行後に executeRun が LLMApiLog / ExtractionRuns へ記録する
 // - text_status = no_text_layer の文書は除外せず、ページ画像を LLM へ添付する pdf_native 入力として
@@ -12,6 +14,7 @@
 //   入力形式を出し分ける）。トークン概算はテキスト文書ぶん（文字数 ÷ 4）と画像文書ぶん
 //   （ページ数 × 画像トークン単価）を別建てで計算してから合算する
 // - 実行（API 呼び出し・進捗・partial_failure）は executeRun の責務。ここは純粋関数のみ
+import type { OutcomeChunking } from './outcomeChunking';
 import { isMultiSelectField, multiSelectConfigOf, splitPipeList } from '../../domain/multiSelect';
 import { derivationAllowed } from '../../domain/derivation';
 import { DOCUMENT_ROLE_ORDER, type DocumentRecord } from '../../domain/document';
@@ -124,6 +127,8 @@ export interface PlannedBatch {
   section: string | null;
   /** 当該バッチで抽出する項目（fieldIndex 順） */
   fieldIds: readonly string[];
+  /** 小分けの依頼が担当する一覧の outcome_id。省略時は一覧全件 */
+  outcomeIds?: readonly string[];
   tokensInEstimate: number;
   tokensOutEstimate: number;
   /** section 分割してもなお予算超過（§4.3 の 2 粒度以上には分割しない） */
@@ -151,6 +156,7 @@ export interface RunPlan {
 }
 
 export interface PlanRunInput {
+  outcomeChunking?: OutcomeChunking | null;
   /** 明示選択時だけ本文に全ページ画像を追加する。 */
   pageImages?: boolean;
   /** 保存済みの接続方式をモデル名からの推定より優先する。 */
@@ -342,7 +348,7 @@ function groupBySection(fields: readonly SchemaField[]): Map<string, SchemaField
 /**
  * 一括抽出の実行計画を立てる。
  * 文献ごとに「スキーマ全項目 1 バッチ」を試算し、予算超過なら section 単位分割へフォールバック。
- * outcome_result 項目は最初の対象項目の section の 1 バッチに集め、予算超過でも再分割しない。
+ * 小分けしない場合、outcome_result 項目は最初の対象項目の section の 1 バッチに集め、予算超過でも再分割しない。
  * section 分割は本文を各バッチへ重複投入するため、入力トークン合計は分割で増える点に注意
  */
 export function planRun(input: PlanRunInput): RunPlan {
@@ -361,7 +367,12 @@ export function planRun(input: PlanRunInput): RunPlan {
   const budget: RunTokenBudget = { ...DEFAULT_RUN_TOKEN_BUDGET, ...input.budget };
   const protocolChars = input.protocolContext?.length ?? 0;
   const sortedFields = [...input.fields].sort((a, b) => a.fieldIndex - b.fieldIndex);
-  const allFieldIds = sortedFields.map((field) => field.fieldId);
+  const chunking = input.outcomeChunking;
+  const outcomeFields = sortedFields.filter((field) => field.entityLevel === 'outcome_result');
+  const split = chunking && Number.isInteger(chunking.outcomesPerRequest) && chunking.outcomesPerRequest > 0 &&
+    chunking.outcomeIds.length > chunking.outcomesPerRequest && outcomeFields.length > 0;
+  const regularFields = split ? sortedFields.filter((field) => field.entityLevel !== 'outcome_result') : sortedFields;
+  let extraRequests = 0;
   const pageImages = resolveEffectivePageImages(input.pageImages === true, input.model, input.providerOverride);
 
   const batches: PlannedBatch[] = [];
@@ -387,35 +398,45 @@ export function planRun(input: PlanRunInput): RunPlan {
       }
     }
 
-    const fullEstimate = estimateBatch(docs, sortedFields, protocolChars, pageImages);
-    if (withinBudget(fullEstimate, budget)) {
-      batches.push({
-        studyId,
-        documentIds,
-        imageDocumentIds: batchImageDocumentIds,
-        ...(augmentedIds.length > 0 ? { augmentedImageDocumentIds: augmentedIds } : {}),
-        section: null,
-        fieldIds: allFieldIds,
-        tokensInEstimate: fullEstimate.tokensIn,
-        tokensOutEstimate: fullEstimate.tokensOut,
-        overBudget: false,
-      });
-      continue;
-    }
-
-    for (const [section, sectionFields] of groupBySection(sortedFields)) {
-      const estimate = estimateBatch(docs, sectionFields, protocolChars, pageImages);
+    const appendBatch = (
+      fields: readonly SchemaField[],
+      section: string | null,
+      estimate: BatchEstimate,
+      outcomeIds?: readonly string[],
+    ): void => {
       batches.push({
         studyId,
         documentIds,
         imageDocumentIds: batchImageDocumentIds,
         ...(augmentedIds.length > 0 ? { augmentedImageDocumentIds: augmentedIds } : {}),
         section,
-        fieldIds: sectionFields.map((field) => field.fieldId),
+        fieldIds: fields.map((field) => field.fieldId),
+        ...(outcomeIds ? { outcomeIds } : {}),
         tokensInEstimate: estimate.tokensIn,
         tokensOutEstimate: estimate.tokensOut,
         overBudget: !withinBudget(estimate, budget),
       });
+    };
+    const studyStart = batches.length;
+    if (regularFields.length > 0) {
+      const fullEstimate = estimateBatch(docs, regularFields, protocolChars, pageImages);
+      if (withinBudget(fullEstimate, budget)) {
+        appendBatch(regularFields, null, fullEstimate);
+      } else {
+        for (const [section, fields] of groupBySection(regularFields)) {
+          appendBatch(fields, section, estimateBatch(docs, fields, protocolChars, pageImages));
+        }
+      }
+    }
+    if (split) {
+      const { outcomeIds, outcomesPerRequest: size } = chunking;
+      const estimate = estimateBatch(docs, outcomeFields, protocolChars, pageImages);
+      for (let i = 0; i < outcomeIds.length; i += size) {
+        appendBatch(outcomeFields, outcomeFields[0]!.section, estimate, outcomeIds.slice(i, i + size));
+      }
+      const unsplitEstimate = estimateBatch(docs, sortedFields, protocolChars, pageImages);
+      const unsplitCount = withinBudget(unsplitEstimate, budget) ? 1 : groupBySection(sortedFields).size;
+      extraRequests += batches.length - studyStart - unsplitCount;
     }
   }
 
@@ -439,6 +460,9 @@ export function planRun(input: PlanRunInput): RunPlan {
     : imageDocumentIds.size > 0 ? 'pdf_native' : 'text_only';
 
   const warnings: string[] = [];
+  if (extraRequests > 0) {
+    warnings.push(`アウトカムを ${chunking!.outcomesPerRequest} 件ずつ小分けで聞く設定のため、依頼を ${extraRequests} 件足しています（費用はそのぶん増えます）`);
+  }
   if (augmentedImageDocumentIds.size > 0) {
     warnings.push(`本文に加えて文献 ${augmentedImageDocumentIds.size} 件の全ページ画像も送信します（画像トークンぶん費用が増えます）`);
   }

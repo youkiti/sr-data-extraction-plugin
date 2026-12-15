@@ -214,6 +214,7 @@ describe('listSchemaVersions', () => {
     expect(versions.map((v) => v.schemaVersion)).toEqual([2, 1]);
     expect(versions[1]?.createdByType).toBe('pilot_revision');
     expect(versions[0]).toEqual({
+      outcomesPerRequest: null,
       schemaVersion: 2,
       parentVersion: 1,
       protocolVersion: 1,
@@ -403,4 +404,65 @@ test.each([15, 16])('旧版の設定プロパティがない項目では %i 列�
   await appendSchemaFields('sheet-1', [legacy as SchemaField], deps);
   expect(updateRow).not.toHaveBeenCalled();
   expect(appendRowsMock.mock.calls[0]?.[2][0]).toHaveLength(width);
+});
+
+describe('版ごとのアウトカムの小分け設定', () => {
+  const version = {
+    schemaVersion: 1, parentVersion: null, protocolVersion: 1, createdByType: 'user_edit' as const,
+    createdAt: 'now', createdBy: 'owner', note: null,
+  };
+  const cells = [1, null, 1, 'user_edit', 'now', 'owner', null];
+
+  test.each([null, undefined])('オフ（%p）はヘッダを読まず従来の 7 列だけ追記する', async (outcomesPerRequest) => {
+    await appendSchemaVersion('s', { ...version, outcomesPerRequest }, deps);
+    expect(getBatchValues).not.toHaveBeenCalled();
+    expect(updateRow).not.toHaveBeenCalled();
+    expect(appendRow).toHaveBeenCalledTimes(1);
+    expect(appendRow).toHaveBeenCalledWith('s', 'SchemaVersions', cells, deps);
+  });
+
+  test.each([7, 8])('オンは %i 列のヘッダを確認し、必要なら拡張して 8 列追記する', async (width) => {
+    jest.mocked(getBatchValues).mockResolvedValue([[VERSIONS_HEADER.slice(0, width)]]);
+    await appendSchemaVersion('s', { ...version, outcomesPerRequest: 2 }, deps);
+    expect(getBatchValues).toHaveBeenCalledWith('s', ['SchemaVersions!1:1'], deps);
+    expect(updateRow).toHaveBeenCalledTimes(width === 7 ? 1 : 0);
+    if (width === 7) {
+      expect(updateRow).toHaveBeenCalledWith('s', 'SchemaVersions', 1, VERSIONS_HEADER, deps);
+    }
+    expect(appendRow).toHaveBeenCalledWith('s', 'SchemaVersions', [...cells, 2], deps);
+  });
+
+  test('8 列目が別の見出しなら書き込まない', async () => {
+    jest.mocked(getBatchValues).mockResolvedValue([[[...VERSIONS_HEADER.slice(0, 7), 'other']]]);
+    await expect(appendSchemaVersion('s', { ...version, outcomesPerRequest: 2 }, deps))
+      .rejects.toThrow('SchemaVersions のヘッダ 8 列目が "outcomes_per_request" ではありません');
+    expect(appendRow).not.toHaveBeenCalled();
+    expect(updateRow).not.toHaveBeenCalled();
+  });
+
+  test.each([{ extra: [] }, { extra: ['other'] }])('8 列目の見出しが欠落か不一致なら全版で無視する（$extra）', async ({ extra }) => {
+    getSheetValuesMock.mockResolvedValue([
+      [...VERSIONS_HEADER.slice(0, 7), ...extra],
+      versionRow({ schema_version: '1', outcomes_per_request: '2' }),
+      versionRow({ schema_version: '2', outcomes_per_request: '5' }),
+    ]);
+    expect((await listSchemaVersions('s', deps)).map((row) => row.outcomesPerRequest)).toEqual([null, null]);
+  });
+
+  test('先頭 7 列の不一致や欠落なら書き込まない', async () => {
+    for (const headers of [[], [[['wrong']]]]) {
+      jest.mocked(getBatchValues).mockResolvedValue(headers);
+      await expect(appendSchemaVersion('s', { ...version, outcomesPerRequest: 2 }, deps))
+        .rejects.toThrow('SchemaVersions のヘッダ 1 列目が "schema_version" ではありません');
+    }
+    expect(appendRow).not.toHaveBeenCalled();
+    expect(updateRow).not.toHaveBeenCalled();
+  });
+
+  test.each([['2', 2], ['1', 1], ['', null], ['2x', null], ['1.5', null], ['-1', null]] as const)(
+    '設定セル %s の読み込み', async (cell, size) => {
+      getSheetValuesMock.mockResolvedValue([VERSIONS_HEADER, versionRow({ outcomes_per_request: cell })]);
+      expect((await listSchemaVersions('s', deps))[0]?.outcomesPerRequest).toBe(size);
+    },
+  );
 });

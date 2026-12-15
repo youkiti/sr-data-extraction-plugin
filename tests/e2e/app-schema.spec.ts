@@ -1140,3 +1140,23 @@ test('アクセシビリティ違反がない（axe・RoB 事前設定ダイア�
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
 });
+
+test('アウトカムの小分けは既定でオフ、一覧に追加するまで選べない', async ({ page }) => {
+  await initApp(page, {
+    ...EMPTY_SCHEMA_STATE,
+    editorRows: [makeEditorRow({ entityLevel: 'outcome_result' })],
+  });
+  const checkbox = page.getByRole('checkbox', { name: 'アウトカムを小分けで聞く（2 件ずつ）' });
+  await expect(checkbox).toBeVisible();
+  await expect(checkbox).not.toBeChecked();
+  await expect(checkbox).toBeDisabled();
+  await expect(page.locator('#schema-outcomes-chunked-disabled')).toBeVisible();
+  await page.locator('#schema-outcome-add').click();
+  await expect(checkbox).toBeEnabled();
+  await expect(page.locator('#schema-outcomes-chunked-disabled')).toHaveCount(0);
+  const label = page.locator('#schema-outcomes .schema__outcome-label');
+  await label.fill('疼痛の改善');
+  await checkbox.click();
+  await expect(checkbox).toBeChecked();
+  await expect(label).toHaveValue('疼痛の改善');
+});

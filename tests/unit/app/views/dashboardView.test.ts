@@ -87,6 +87,7 @@ function makeCtx(): { ctx: ViewContext; callbacks: jest.Mocked<DashboardViewCall
         onApplyEnumSuggestion: jest.fn(),
         onCancelEnumSuggestion: jest.fn(),
         onAddOutcome: jest.fn(),
+        onSetOutcomesPerRequest: jest.fn(),
         onEditOutcome: jest.fn(),
         onMoveOutcome: jest.fn(),
         onRestoreOutcome: jest.fn(),
