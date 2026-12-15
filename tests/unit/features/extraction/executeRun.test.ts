@@ -412,7 +412,13 @@ describe('study 内での outcome_result キーの再利用', () => {
     expect(first).toContain('outcome_id: response');
     expect(first.indexOf('outcome_id: pain')).toBeGreaterThan(first.indexOf('outcome_id: response'));
     expect(first).not.toContain('outcome_id: sleep');
-    expect(prompt(calls[1]!)).toContain('outcome:old');
+    expect(first).toContain('Return findings only for the outcomes in this list. Do not return any other outcome, even when the article reports it.');
+    expect(prompt(calls[1]!)).not.toContain('outcome:old');
+    expect(prompt(calls[1]!)).not.toContain(heading);
+    expect(prompt(calls[2]!)).toContain('Findings for outcomes not in this list may be returned with a new snake_case outcome id.');
+    expect(prompt(calls[2]!)).toContain(heading);
+    expect(prompt(calls[2]!)).toContain(key);
+    expect(prompt(calls[2]!)).toContain('outcome:old');
     expect(prompt(calls[1]!)).not.toContain('outcome:sleep');
     expect(prompt(calls[2]!)).not.toContain('outcome:new');
     for (const row of outcomeList) {
@@ -421,6 +427,27 @@ describe('study 内での outcome_result キーの再利用', () => {
     expect(result.evidence.map((row) => row.entityKey)).toEqual([key, 'outcome:old', '-']);
     expect(result.status).toBe('done');
     expect(result.rejectedItems).toEqual([]);
+  });
+
+  test('小分けの既知キーには担当の id とその別名だけを残す', async () => {
+    const outcomeList = [
+      { outcomeId: 'response', outcomeLabel: '奏効', description: null, typicalTimepoints: null, aliases: ['old'] },
+      { outcomeId: 'sleep', outcomeLabel: '睡眠', description: null, typicalTimepoints: null, aliases: ['rest'] },
+    ];
+    const aliasKey = 'outcome:old|arm:2';
+    const { provider, calls } = providerOf([
+      chatResponse([item(key), item(aliasKey), item('outcome:sleep'), item('outcome:rest')]),
+      chatResponse([]),
+    ]);
+    await execute({
+      runId: 'r', fields, outcomeList, plan: makePlan([batch('a'), { ...batch('a'), outcomeIds: ['response'] }]),
+    }, makeDeps(provider).deps);
+    const second = prompt(calls[1]!);
+    expect(second).toContain(heading);
+    expect(second).toContain(key);
+    expect(second).toContain(aliasKey);
+    expect(second).not.toContain('outcome:sleep');
+    expect(second).not.toContain('outcome:rest');
   });
 
   test('小分けで担当外の文書番号が範囲外でも正常な担当分を保存する', async () => {

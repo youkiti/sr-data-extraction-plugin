@@ -13,7 +13,10 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ## 未リリース / Unreleased
 
-（まだありません / Nothing yet）
+### AI の結果に影響する変更 / Changes that affect AI output
+
+- 「アウトカムを小分けで聞く」をオンにした版の抽出で、各依頼の文面を、担当のアウトカムだけを返すよう求めるものに変え、先行の依頼で見つけたキーも担当のアウトカムの分だけを見せるようにしました。これまでは各依頼が担当外のアウトカムまで返し、保存の前に捨てていたため、出力のトークンと費用が無駄になっていました。保存される結果の扱いは変わりません。extract-data のプロンプトの版数を 18 から 19 に上げました。オフの版の依頼文の本文は変わらず、版数だけが上がります（2026-12-15、PR #TBD）。  
+  For schema versions with “Ask about outcomes in batches” on, each request now asks for its assigned outcomes only, and shows the entity keys found by earlier requests only for those outcomes. Previously each request also returned the other outcomes, which were discarded before saving, wasting output tokens and cost. How results are saved is unchanged. The extract-data prompt version increased from 18 to 19. For versions with the setting off, the request text is unchanged and only the version number increases (2026-12-15, PR #TBD).
 
 ## v0.38.0（2026-12-15）
 
