@@ -3,7 +3,7 @@
      正典はこのファイル（master の hosted/）。デプロイ手順は hosted/README.md を参照。
      内容はワークフローレベルに留める（画面細部はアプリ内のリード文が担う。issue #214 §3）。
      文言は ja / en を両方持ち、表示は lang.js + CSS が片方だけに絞る（併記しない）。
-     version: 2026-12-09 -->
+     version: 2026-12-15 -->
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
@@ -53,8 +53,8 @@
           <span class="en" lang="en">User guide</span>
         </h1>
         <p class="last-updated">
-          <span class="ja" lang="ja">最終更新: 2026-12-09 / 対象バージョン: v0.37.1</span>
-          <span class="en" lang="en">Last updated: 2026-12-09 / Covers v0.37.1</span>
+          <span class="ja" lang="ja">最終更新: 2026-12-15 / 対象バージョン: v0.38.0</span>
+          <span class="en" lang="en">Last updated: 2026-12-15 / Covers v0.38.0</span>
         </p>
 
         <nav class="toc" aria-label="目次" data-en-aria-label="Table of contents">
@@ -1326,6 +1326,10 @@
           <p>
             <span class="ja" lang="ja">初回の AI ドラフトは、プロトコルから決められるときにアウトカムの一覧の案も出します。版として確定する前に、一覧を確かめて直せます。</span>
             <span class="en" lang="en">The initial AI draft also proposes an outcome list when it can be determined from the protocol. Check and edit the list before confirming it as a version.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">一覧の下の「アウトカムを小分けで聞く（2 件ずつ）」をオンにして版を確定すると、その版の AI 抽出（パイロット抽出と一括抽出）は、アウトカムの一覧を 2 件ずつに分けて別々に依頼します。アウトカムの多い論文で正答が上がる一方、費用が増え、論文に無い値を書く誤りも増えます。開発者の評価（Cochrane レビューの数値を正解にした評価、プロンプト版数 18、gemini-3.8-flash）では、抽出する値が 44 個以上ある 30 研究を小分けにすると、全体の正答が約 58% から約 75% に上がりました。その 30 研究の費用は約 5.7 倍、論文に無い値に数値を書く割合は 4% から 11% に増えました。小分けの依頼では、一覧に無いアウトカムの候補は出ません（担当でないアウトカムの応答は捨てます）。候補を見たいときはオフにした版で抽出してください。一覧が 2 件以下なら、オンでも依頼は分かれません。アウトカムの一覧が無い（論文単位の）間は選べません。実行前の費用の概算は、小分けの依頼数で計算します。既定はオフです。</span>
+            <span class="en" lang="en">If you turn on “Ask about outcomes in batches (2 at a time)” below the list and confirm the version, AI extraction for that version (pilot and bulk extraction) sends a separate request for each pair of outcomes on the list. Accuracy improves for papers with many outcomes, but costs rise and the AI writes more values that the paper does not report. In the developer’s evaluation (numbers from Cochrane reviews as the reference, prompt version 18, gemini-3.8-flash), batching the 30 studies with 44 or more values to extract raised overall accuracy from about 58% to about 75%. For those 30 studies, cost rose about 5.7 times, and the share of unreported values for which the AI wrote a number rose from 4% to 11%. Batched requests do not suggest outcomes outside the list (responses for outcomes not assigned to the request are discarded). To see suggestions, extract with a version that has the setting off. With two or fewer outcomes on the list, requests are not split even when the setting is on. The setting is unavailable until you have an outcome list. The cost estimate before a run counts the batched requests. The setting is off by default.</span>
           </p>
           <p>
             <span class="ja" lang="ja">編集中の「アウトカムの一覧」で、プロジェクト全体のアウトカムをそろえます。表示名・説明・主な時点を入力し、上下のボタンで順番を変え、「版として確定」で保存します。id は確定後に変えられませんが、表示名は後の版で変更できます。主な時点は | 区切りの参考値で、時点を一覧で固定するものではありません。</span>
