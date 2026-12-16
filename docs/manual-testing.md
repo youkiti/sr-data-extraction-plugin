@@ -539,7 +539,7 @@ Gemini API キーを保存しておく（S5 以降で使用。**キーはスク�
 
 背景: PR #610 で、スキーマの版ごとの設定「アウトカムを小分けで聞く（2 件ずつ）」を足した。jest / E2E は stub の応答なので、実シート・実 OAuth・実 LLM で確かめた。
 
-**実施方法**: master `4d883cd8` の dev ビルドを Selenium の専用プロファイル（`.selenium-profile`。owner 1 アカウント・with_ai）に読ませ、未コミットの作業用スクリプト `tools/selenium/chunkedOutcomesCheck.mjs`（schema / extract / keys の各シーン）で操作した。プロジェクトは §10 の「issue539 移行の確認 20261117」（架空の論文 3 本。論文 1 は 6 分間歩行距離、論文 2 は PONV〔3 群〕、論文 3 は在院日数を報告）。抽出は `gemini-3.8-flash`。
+**実施方法**: master `4d883cd8` の dev ビルドを Selenium の専用プロファイル（`.selenium-profile`。owner 1 アカウント・with_ai）に読ませ、確認用スクリプト [tools/selenium/chunkedOutcomesCheck.mjs](../tools/selenium/chunkedOutcomesCheck.mjs)（schema / extract / keys / verify の各シーン。使い方はファイル冒頭）で操作した。プロジェクトは §10 の「issue539 移行の確認 20261117」（架空の論文 3 本。論文 1 は 6 分間歩行距離、論文 2 は PONV〔3 群〕、論文 3 は在院日数を報告）。抽出は `gemini-3.8-flash`。
 
 | # | 操作 | 期待結果 | OK |
 |---|---|---|---|
