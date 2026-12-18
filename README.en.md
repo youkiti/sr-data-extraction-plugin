@@ -141,7 +141,11 @@ All documents below are written in Japanese.
 
 ## How to cite
 
-Use the authors and version in [CITATION.cff](CITATION.cff). On GitHub, select **Cite this repository** to copy a formatted citation. A preprint describing the tool and its evaluation is planned (see [issue #258](https://github.com/youkiti/sr-data-extraction-plugin/issues/258)).
+If you use this tool in your research, please cite the following paper.
+
+> Kataoka Y, So R, Watanabe J, Ishida K, Banno M, Takayama T, Tsujimoto Y, Sato T, Dohi E, Furukawa TA. SR Data Extraction Plugin: A Browser-Based Tool for AI-Assisted Data Extraction with Source Highlighting and Human Verification in Systematic Reviews. arXiv. 2026. doi:[10.48550/arXiv.2612.27714](https://doi.org/10.48550/arXiv.2612.27714)
+
+On GitHub, select **Cite this repository** to copy this citation in APA or BibTeX format. Please also state the version you used. The authors and version of the software itself are in [CITATION.cff](CITATION.cff).
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24488766.svg)](https://doi.org/10.5281/zenodo.24488766)
 

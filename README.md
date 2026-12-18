@@ -123,7 +123,11 @@ E2E はローカルの chromium を使います。`npx playwright install chromi
 
 ## 引用方法
 
-[CITATION.cff](CITATION.cff) の著者・版の情報を使って引用してください。GitHub のリポジトリ画面にある「Cite this repository」から引用形式をコピーできます。利用した版は `chrome://extensions` で確認できます。
+本ツールを使った研究では、次の論文を引用してください。
+
+> Kataoka Y, So R, Watanabe J, Ishida K, Banno M, Takayama T, Tsujimoto Y, Sato T, Dohi E, Furukawa TA. SR Data Extraction Plugin: A Browser-Based Tool for AI-Assisted Data Extraction with Source Highlighting and Human Verification in Systematic Reviews. arXiv. 2026. doi:[10.48550/arXiv.2612.27714](https://doi.org/10.48550/arXiv.2612.27714)
+
+GitHub のリポジトリ画面にある「Cite this repository」から、この論文の引用形式（APA・BibTeX）をコピーできます。あわせて、利用した版を記載してください。版は `chrome://extensions` で確認できます。ソフトウェアそのものの著者・版の情報は [CITATION.cff](CITATION.cff) にあります。
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24488766.svg)](https://doi.org/10.5281/zenodo.24488766)
 

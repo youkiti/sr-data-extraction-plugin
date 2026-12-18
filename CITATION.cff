@@ -50,6 +50,34 @@ license: MIT
 doi: "10.5281/zenodo.24488766"
 repository-code: "https://github.com/youkiti/sr-data-extraction-plugin"
 url: "https://youkiti.github.io/sr-data-extraction-plugin/"
+preferred-citation:
+  type: article
+  title: "SR Data Extraction Plugin: A Browser-Based Tool for AI-Assisted Data Extraction with Source Highlighting and Human Verification in Systematic Reviews"
+  authors:
+    - family-names: Kataoka
+      given-names: "Yuki"
+    - family-names: So
+      given-names: "Ryuhei"
+    - family-names: Watanabe
+      given-names: "Jun"
+    - family-names: Ishida
+      given-names: "Kentaro"
+    - family-names: Banno
+      given-names: "Masahiro"
+    - family-names: Takayama
+      given-names: "Tomohiro"
+    - family-names: Tsujimoto
+      given-names: "Yasushi"
+    - family-names: Sato
+      given-names: "Tomoo"
+    - family-names: Dohi
+      given-names: "Eisuke"
+    - family-names: Furukawa
+      given-names: "Toshi A."
+  journal: "arXiv"
+  year: 2026
+  doi: "10.48550/arXiv.2612.27714"
+  url: "https://arxiv.org/abs/2612.27714"
 keywords:
   - systematic review
   - data extraction
