@@ -24,6 +24,26 @@
 
 > 抽出項目（スキーマのフィールド）数に上限はありません。AI ドラフト時のプロンプト内にある「10〜40 個程度を提案する」という指示は、あくまで AI が一度に提案する項目数の目安であり、ユーザーが手動で追加できる項目数やスキーマ全体の項目数を制限するものではありません。
 
+## 精度の評価
+
+詳しくは[論文](https://doi.org/10.48550/arXiv.2612.27714)と、各評価の REPORT を参照してください。
+
+**事前登録した評価**（[REPORT](experiments/cochrane-numeric-benchmark/REPORT.md)）: Cochrane レビュー 17 本に含まれる 138 研究のオープンアクセスの報告から、群ごとの数値データを AI に抽出させ、レビュー著者の値と比べました。
+
+| 指標（報告に載っている値について） | Gemini 3.8 Flash（既定） | Claude Haiku 5.5 |
+|---|---:|---:|
+| 感度（14 レビューの平均、95% 区間） | **56.1%**（39.6〜73.4%） | **36.3%**（21.4〜53.1%） |
+| 値を返さなかった | 24.4% | 50.4% |
+| 誤った値を返した | 7.9% | 6.2% |
+| 引用を PDF 上で見つけられた割合 | 97.5% | 100% |
+
+- 費用は Gemini 3.8 Flash で 1 研究あたり 0.055 USD（定価）
+- **探索的な解析**: アウトカムを 2 つずつに分けて頼むと（スキーマ画面の「アウトカムを小分けで聞く」）、値の多い 30 研究で、返さなかった値は 55.3% から 0.4% に減り、感度（値をまとめた割合）は 36.7% から 78.4% に上がりました。一方で、誤った値は 3.7% から 6.9% に、本文に無い値に数値を返す割合は 4.4% から 11.1% に増え、費用は約 5.7 倍になりました
+- **引用の照合**: 試験報告 2 本で、モデルが返した引用 78 件のうち 75 件（96.2%）を PDF 上で見つけました（[REPORT](experiments/anchor-spike/REPORT.md)）
+- **公開ベンチ**（計画外の追加評価、[REPORT](experiments/public-bench-yun/REPORT.md)）: Yun ら（2024）の 110 RCT で、Gemini 3.8 Flash の完全一致は二値 0.690、連続 0.513 でした（同じベンチの GPT-4 の既報値は 0.655・0.487。依頼の形が原著と違うので、単純には比べられません）
+
+ほかの LLM の評価と同じく、抽出された数値には欠落や誤りが少なくありません。本拡張は、すべての値を人が確かめる前提で作っています（人が判定していない値はエクスポートに含めません）。
+
 ## 画面イメージ
 
 取り込み → スキーマ設計 → 検証 → 進捗ダッシュボードの流れです（画像はテスト用データで、実データは含みません）。
@@ -123,7 +143,11 @@ E2E はローカルの chromium を使います。`npx playwright install chromi
 
 ## 引用方法
 
-[CITATION.cff](CITATION.cff) の著者・版の情報を使って引用してください。GitHub のリポジトリ画面にある「Cite this repository」から引用形式をコピーできます。利用した版は `chrome://extensions` で確認できます。
+本ツールを使った研究では、次の論文を引用してください。
+
+> Kataoka Y, So R, Watanabe J, Ishida K, Banno M, Takayama T, Tsujimoto Y, Sato T, Dohi E, Furukawa TA. SR Data Extraction Plugin: A Browser-Based Tool for AI-Assisted Data Extraction with Source Highlighting and Human Verification in Systematic Reviews. arXiv. 2026. doi:[10.48550/arXiv.2612.27714](https://doi.org/10.48550/arXiv.2612.27714)
+
+GitHub のリポジトリ画面にある「Cite this repository」から、この論文の引用形式（APA・BibTeX）をコピーできます。あわせて、利用した版を記載してください。版は `chrome://extensions` で確認できます。ソフトウェアそのものの著者・版の情報は [CITATION.cff](CITATION.cff) にあります。
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24488766.svg)](https://doi.org/10.5281/zenodo.24488766)
 
