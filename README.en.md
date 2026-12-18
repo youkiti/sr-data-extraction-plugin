@@ -34,6 +34,26 @@ Beyond the core loop, the extension provides:
 
 > There is no limit on the number of schema fields. The "suggest roughly 10–40 items" instruction inside the drafting prompt only guides how many fields the AI proposes at once; you can add as many as you need.
 
+## Evaluation
+
+See the [paper](https://doi.org/10.48550/arXiv.2612.27714) and the REPORT of each evaluation (in Japanese) for details.
+
+**Prespecified evaluation** ([REPORT](experiments/cochrane-numeric-benchmark/REPORT.md)): the LLM extracted arm-level numeric data from the open-access reports of 138 studies in 17 Cochrane reviews, and we compared the values with those of the review authors.
+
+| Measure (values stated in the reports) | Gemini 3.8 Flash (default) | Claude Haiku 5.5 |
+|---|---:|---:|
+| Sensitivity (mean over 14 reviews, 95% interval) | **56.1%** (39.6% to 73.4%) | **36.3%** (21.4% to 53.1%) |
+| No value returned | 24.4% | 50.4% |
+| Wrong value returned | 7.9% | 6.2% |
+| Quotes located in the PDF | 97.5% | 100% |
+
+- Gemini 3.8 Flash cost USD 0.055 per study at list price.
+- **Exploratory analysis**: requesting at most two outcomes at a time ("Ask about outcomes in batches" on the schema screen) in 30 studies with many values reduced the values not returned from 55.3% to 0.4% and raised pooled sensitivity from 36.7% to 78.4%. Wrong values rose from 3.7% to 6.9%, numbers returned for values absent from the reports rose from 4.4% to 11.1%, and the cost rose about 5.7-fold.
+- **Quote anchoring**: in two trial reports, the plugin found 75 of 78 model quotes (96.2%) in the PDF ([REPORT](experiments/anchor-spike/REPORT.md)).
+- **Public benchmark** (an additional evaluation outside the plan, [REPORT](experiments/public-bench-yun/REPORT.md)): in the 110 RCTs of Yun et al. (2024), Gemini 3.8 Flash reached an exact match of 0.690 for binary and 0.513 for continuous outcomes. The published values for GPT-4 on the same benchmark are 0.655 and 0.487, but the request format differs from the original study, so the figures are not directly comparable.
+
+As in other evaluations of LLMs, the extracted numbers were often missing or wrong. The plugin assumes that a human checks every value, and values no human has decided are left out of the export.
+
 ## Screenshots
 
 The flow is: import → schema design → verification → progress dashboard. Images use test data only.
