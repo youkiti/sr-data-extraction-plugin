@@ -3,7 +3,7 @@
      正典はこのファイル（master の hosted/）。デプロイ手順は hosted/README.md を参照。
      内容はワークフローレベルに留める（画面細部はアプリ内のリード文が担う。issue #214 §3）。
      文言は ja / en を両方持ち、表示は lang.js + CSS が片方だけに絞る（併記しない）。
-     version: 2026-12-16 -->
+     version: 2026-12-19 -->
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
@@ -53,8 +53,8 @@
           <span class="en" lang="en">User guide</span>
         </h1>
         <p class="last-updated">
-          <span class="ja" lang="ja">最終更新: 2026-12-16 / 対象バージョン: v0.39.0</span>
-          <span class="en" lang="en">Last updated: 2026-12-16 / Covers v0.39.0</span>
+          <span class="ja" lang="ja">最終更新: 2026-12-19 / 対象バージョン: v0.39.0</span>
+          <span class="en" lang="en">Last updated: 2026-12-19 / Covers v0.39.0</span>
         </p>
 
         <nav class="toc" aria-label="目次" data-en-aria-label="Table of contents">
@@ -307,10 +307,6 @@
               <span class="en" lang="en">The papers are published, so they may have been in the models’ training data</span>
             </li>
             <li>
-              <span class="ja" lang="ja">外部のデータでの検証はまだありません</span>
-              <span class="en" lang="en">There is no validation on external data yet</span>
-            </li>
-            <li>
               <span class="ja" lang="ja">抽出の反復は各モデル 1 回です</span>
               <span class="en" lang="en">Each model was run once (no repeated runs)</span>
             </li>
@@ -331,6 +327,17 @@
                 >experiments/extraction-benchmark-real-summary/</a
               >
               (the papers and gold data are not public).</span
+            >
+          </p>
+          <p>
+            <span class="ja" lang="ja"
+              >これとは別に、外部のデータでも評価しました。Cochrane レビュー 17 本に含まれる 138
+              研究の報告から群ごとの数値データを抽出させたところ、既定モデル（Gemini 3.8 Flash）の感度は、報告に載っている値について 56.1%（14 レビューの平均）でした。24.4% は値を返さず、7.9% は誤った値を返しました。条件と限界は<a href="https://doi.org/10.48550/arXiv.2612.27714">論文（arXiv）</a>を参照してください。</span
+            >
+            <span class="en" lang="en"
+              >We also ran a separate evaluation on external data. For arm-level numeric data from reports of 138 studies
+              in 17 Cochrane reviews, the default model (Gemini 3.8 Flash) had a sensitivity of 56.1% for values stated in the reports (mean of 14 reviews). It returned no value for 24.4% and returned a wrong value for 7.9%. See the <a href="https://doi.org/10.48550/arXiv.2612.27714">paper (arXiv)</a> for the conditions
+              and limits.</span
             >
           </p>
 
@@ -3179,13 +3186,13 @@
               </ul>
             </div>
             <p>
-              <span class="ja" lang="ja"><a href="https://github.com/youkiti/sr-data-extraction-plugin/blob/master/CITATION.cff">CITATION.cff</a>
-                の著者・版の情報で引用してください。GitHub のリポジトリ画面の「Cite this repository」から引用形式をコピーできます。
-                利用した版は <code>chrome://extensions</code> で確認できます。</span>
-              <span class="en" lang="en">Use the authors and version in
-                <a href="https://github.com/youkiti/sr-data-extraction-plugin/blob/master/CITATION.cff">CITATION.cff</a>.
-                Select “Cite this repository” on GitHub to copy a formatted citation.
-                Check the version you used at <code>chrome://extensions</code>.</span>
+              <span class="ja" lang="ja">次の論文を引用し、利用した版を記載してください。版は <code>chrome://extensions</code> で確認できます。</span>
+              <span class="en" lang="en">Please cite the following paper and state the version you used. Check the version at <code>chrome://extensions</code>.</span>
+            </p>
+            <p class="note">Kataoka Y, So R, Watanabe J, Ishida K, Banno M, Takayama T, Tsujimoto Y, Sato T, Dohi E, Furukawa TA. SR Data Extraction Plugin: A Browser-Based Tool for AI-Assisted Data Extraction with Source Highlighting and Human Verification in Systematic Reviews. arXiv. 2026. doi:<a href="https://doi.org/10.48550/arXiv.2612.27714">10.48550/arXiv.2612.27714</a></p>
+            <p>
+              <span class="ja" lang="ja">GitHub のリポジトリ画面の「Cite this repository」から、この論文の引用形式（APA・BibTeX）をコピーできます。ソフトウェアそのものの著者・版の情報は <a href="https://github.com/youkiti/sr-data-extraction-plugin/blob/master/CITATION.cff">CITATION.cff</a> にあります。</span>
+              <span class="en" lang="en">Select “Cite this repository” on GitHub to copy this citation in APA or BibTeX format. The authors and version of the software itself are in <a href="https://github.com/youkiti/sr-data-extraction-plugin/blob/master/CITATION.cff">CITATION.cff</a>.</span>
             </p>
             <p>
               <span class="ja" lang="ja">Zenodo の DOI は <a href="https://doi.org/10.5281/zenodo.24488766">10.5281/zenodo.24488766</a> です。この DOI は全版に共通で、最新の版を指します。特定の版の引用には、Zenodo のレコードの「Versions」から、その版の DOI を使用してください（例: v0.36.2 は <a href="https://doi.org/10.5281/zenodo.24488767">10.5281/zenodo.24488767</a>）。</span>

@@ -2,7 +2,7 @@
 <!-- SR Data Extraction Plugin ランディングページ（GitHub Pages 配信）。
      正典はこのファイル（master の hosted/）。デプロイ手順は hosted/README.md を参照。
      ja / en は両方を持ち、表示は lang.js + CSS が片方だけに絞る（併記しない）。
-     version: 2026-10-11 -->
+     version: 2026-12-19 -->
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
@@ -41,6 +41,10 @@
           <a class="btn btn-secondary" href="#demo-video"
             ><span class="ja" lang="ja">操作解説動画を見る</span
             ><span class="en" lang="en">Watch the walkthrough</span></a
+          >
+          <a class="btn btn-secondary" href="#paper"
+            ><span class="ja" lang="ja">論文と引用方法</span
+            ><span class="en" lang="en">Paper and citation</span></a
           >
         </div>
         <p class="hero-note">
@@ -332,6 +336,45 @@
               >操作の詳細は<a href="help.html">使い方ガイド</a>を参照してください。</span
             >
             <span class="en" lang="en">See the <a href="help.html">user guide</a> for the full walkthrough.</span>
+          </p>
+        </div>
+      </section>
+
+      <!-- 数値と書誌の出典は論文（arXiv:2612.27714）。README の「精度の評価」「引用方法」と揃える -->
+      <section class="section" id="paper">
+        <div class="container">
+          <h2>
+            <span class="ja" lang="ja">論文と引用方法</span>
+            <span class="en" lang="en">Paper and citation</span>
+          </h2>
+          <p>
+            <span class="ja" lang="ja"
+              >本ツールの設計と評価をまとめた論文を arXiv で公開しています。Cochrane レビュー 17 本に含まれる 138
+              研究の報告から群ごとの数値データを AI に抽出させ、レビュー著者の値と比べました。既定モデル（Gemini 3.8 Flash）の感度は、報告に載っている値について 56.1%（14 レビューの平均）でした。24.4% は値を返さず、7.9% は誤った値を返しました。AI
+              の値には欠落や誤りが少なくないため、すべての値を人が確かめてください。</span
+            >
+            <span class="en" lang="en"
+              >Our paper on the design and evaluation of this tool is available on arXiv. We had AI extract arm-level
+              numeric data from reports of 138 studies in 17 Cochrane reviews and compared them with the review
+              authors’ values. The default model (Gemini 3.8 Flash) had a sensitivity of 56.1% for values stated in the reports (mean of 14 reviews). It returned no value for 24.4% and returned a wrong value for 7.9%. AI values are often missing or wrong, so a human must verify
+              every value.</span
+            >
+          </p>
+          <p>
+            <span class="ja" lang="ja">本ツールを使った研究では、次の論文を引用し、利用した版を記載してください。</span>
+            <span class="en" lang="en"
+              >If you use this tool in your research, please cite the following paper and state the version you
+              used.</span
+            >
+          </p>
+          <p class="note">Kataoka Y, So R, Watanabe J, Ishida K, Banno M, Takayama T, Tsujimoto Y, Sato T, Dohi E, Furukawa TA. SR Data Extraction Plugin: A Browser-Based Tool for AI-Assisted Data Extraction with Source Highlighting and Human Verification in Systematic Reviews. arXiv. 2026. doi:<a href="https://doi.org/10.48550/arXiv.2612.27714">10.48550/arXiv.2612.27714</a></p>
+          <p class="paper-links">
+            <a class="btn btn-outline" href="https://doi.org/10.48550/arXiv.2612.27714"
+              ><span class="ja" lang="ja">論文を読む（arXiv）</span><span class="en" lang="en">Read the paper (arXiv)</span></a
+            >
+            <a class="btn btn-outline" href="https://github.com/youkiti/sr-data-extraction-plugin"
+              ><span class="ja" lang="ja">GitHub リポジトリ</span><span class="en" lang="en">GitHub repository</span></a
+            >
           </p>
         </div>
       </section>
