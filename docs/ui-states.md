@@ -583,6 +583,7 @@ S6 / S7 はテキスト層の無い文書を判定しない。本文の読み込
 | | 読み込み失敗 | `#dashboard-load-error`「進捗を読み込めませんでした: {理由}」（`role="alert"`）+ 再読み込み `#dashboard-reload` |
 | | 0 件 | `#dashboard-empty`「まだ抽出がありません。」+ `#/extract` への導線リンク（AI 抽出済み study が 0 件のとき。ガードなしで遷移できるルートのための空状態） |
 | | 通常 | サマリ `#dashboard-summary`（検証進捗 = 判定済み n / 総セル m + %、**AI 採用率 = accept n / 判定済みセル m + %**〔人が無修正で承認した割合。分母 = 判定済みセル〕、**AI 精度内訳** = 承認 / 修正 / 棄却 / 報告なしの件数〔人の判定 = AI 出力への変更を種別集計。undo 反映後の現在セル状態基準。判定 0 件は「—」。AI も「報告なし」と出していたセルを人が not_reported と判定した場合は AI と一致として承認に数え（パイロット行列の NR✓ と同じ）、報告なしには AI が値を出していたセルだけを数える。issue #381〕、anchor 失敗率 = failed n / アンカリング対象 m + %〔分母 = `anchor_status` 非 null の Evidence〕、not_reported 率 = n / Evidence 総数 m + %。分母 0 は「—」）+ マトリクス `#dashboard-matrix`（`<table>`。1 行 = 1 study〔`<th scope="row">` = study_label〕× 列 = section〔スキーマ登場順の和集合〕。セル = 「判定済み n / m」のリンク → `#/verify?study={study_id}&entity={entity_key}`〔entity = セクション先頭セルの entity_key。セル単位ディープリンク — ui-flow.md §3〕。当該 study のスキーマにない section / セル 0 件は「—」でリンクなし）+ 行末に study 別の **AI 採用率**〔`title` に精度内訳〕・anchor 失敗率・not_reported 率列。study の Evidence は配下の全文書ぶんを合算する。進捗・rate・精度の集計は自分の annotator 行基準（検証画面の進捗チップと同じセルモデル）。**進捗マトリクス（判定済み n / 総セル m）は判定済みセル全件を従来どおり算入する**（下記のセル単位ルールの対象外）。**AI 精度内訳・AI 採用率へ算入するのは、そのセルに AI Evidence が表示されており（`cell.evidence !== null`）、かつセルの現在判定（undo 反映後の最新の有効判定）の `decided_at` が、その Evidence を生んだ run（`Evidence.run_id`）の `started_at` より後（厳密に）の判定のみ**（`started_at` が未記録の旧プロトコル run は「最古」扱いで常に算入。PR #190 レビュー対応で study 単位の `aiExtractionStatus` フラグ判定から置き換えた）。効果: (a) AI 抽出結果なしの study（§3 `#/verify` 参照）で AI 出力を見る前に行った手入力は、再抽出成功後も「AI への判定」として算入されない、(b) 再抽出で表示 run が変わると、旧 run 時代に行った判定は算入対象から外れる（AI 根拠が無い、または古い run 時代の手入力を「AI を修正した」と数えると automation bias 指標が汚染されるため） |
+| | 警告が残っている研究（issue #625） | 要相談の一覧 `#dashboard-consults` の直後に `#dashboard-warnings` を出す。1 行 = 1 研究で、種類別（整合性・許容値外・照合の失敗・計算値の不一致）の警告のあるセルの数を並べる。数え方・リンク・空の状態は §5 の「警告が残っている研究」 |
 | `#/export` | usage.csv（owner のみ） | Methods カードの下に独立した `#export-usage` と説明・`#export-usage-generate`。形式ラジオ・未検証セル確認とは独立。非 owner は非表示 |
 | `#/export` | usage.csv 生成中 / 失敗 / 完了 | 生成中はボタン無効化と `#export-usage-generating`、失敗は `#export-usage-error`（role="alert"）。完了は `#export-usage-result` に Drive リンク `#export-usage-result-link`（target="_blank"）とローカル保存 `#export-usage-download`。`exports/usage_{timestamp}.csv` を保存し ExportLog に usage 形式、最新版（なければ 0）、成功 study 数、出力者を記録 |
 | `#/export` | 読み込み中 | `#export-loading`「エクスポート素材を読み込んでいます…」（Documents / StudyData / ResultsData / Evidence / Decisions / ExtractionRuns / 最新版 SchemaFields を読み、3 形式の CSV をメモリ上で構築する間。初回表示時に自動読込） |
@@ -671,3 +672,22 @@ S6 / S7 はテキスト層の無い文書を判定しない。本文の読み込
   - リンク: 自分の印は study 名を該当セルへのリンクにする（`entity` クエリには既存の entity_key に加えて JSON 配列 `[field_id, entity_key]` も指定可能）。他人の印は study 名をリンクにせず、後ろに「担当: <メール>」を添える（オーナー・裁定者はその人の値を直せないため、閲覧だけにする）。
   - 印の付け外しは本人だけが検証画面で行う。
 - CSV: wide の末尾に `consult_fields` を常設し、確定 annotator の印がある study 項目の field_name を表のデザインの項目順（field_index 順）に `|` で連結する（印なしは空欄）。列名の衝突時は `_2`、`_3` … で回避する。long は `flag` を常設し、確定 annotator の有効な印を `consult`、それ以外を空欄で出す。audit は付け外しを各 1 行で記録。印は未検証警告の件数に算入しない。
+
+### 警告が残っている研究
+
+判定画面（S8）の各セルにしか出ない警告を、ダッシュボードで研究をまたいで数える（issue #625）。LLM は使わず、S9 の既存の集計と同じセルモデル（`buildTabModel`）から数える。
+
+- 置き場: 要相談の一覧（`#dashboard-consults`）の直後に別の節 `#dashboard-warnings` を置く。見出しは `headingWithHelp`（ヘルプの節 `dashboard-warnings`）。見出しの下に、何を数えるかの短い注記 `#dashboard-warnings-note` を出す。要相談の一覧の挙動は変えない。
+- 表: 1 行 = 1 研究。列は「研究」「整合性」「許容値外」「照合の失敗」「計算値の不一致」。件数は警告のあるセルの数で、0 は「—」。1 つのセルが複数の種類に当たれば、それぞれの列に数える。並びはマトリクスと同じ研究の順。
+- 研究名は `#/verify?study=<study_id>&entity=<JSON [field_id, entity_key]>` へのリンク。entity は、その研究で最初に警告が当たったセル（検証フォームと同じ順 = タブ順 → グループ順）。
+- 警告が 1 件も無い研究は行を出さない。全研究で 0 件なら表の代わりに `#dashboard-warnings-empty`「警告が残っている研究はありません」を出す。
+- 誰の値か: ログインしている人の行だけを数える（自分の判定の確定値、無ければ AI の値）。他の人の値・判定は読まない（独立入力の盲検を崩さない。オーナー・裁定者でも要相談の一覧と違って他の人の行は数えない）。
+- 数える種類（S8 と同じ判定を使う）:
+  - 整合性: 数値の整合性チェック（#65、`collectConsistencyWarnings`）の警告が付いたセル。値は確定値、無ければ AI の値。1 件の違反は関与した全セルに付くので、関与したセルをそれぞれ数える。
+  - 許容値外: 選択肢の項目で、確定値が許容値に無いセル（#254、`isOutOfAllowedValues`。S8 と同じく確定値だけが対象で、AI の値は数えない）。
+  - 照合の失敗: AI の引用が PDF の本文で見つからないセル（S8 の照合できなかった引用と同じ判定 = `unanchoredReasonOf` が `failed`。スキャン PDF の照合していない引用 = `unchecked` は数えない）。計算値のセルは次の「計算値の不一致」の側で数える（S8 の承認前の警告と同じ振り分け）。
+  - 計算値の不一致: AI の計算値が入力値から計算し直した値と合わない、計算の記録が壊れている、または入力の引用が見つからないセル（`hasDerivationWarning`）。
+  - 照合の失敗と計算値の不一致は、AI の値のままのセルだけを数える: 未判定か、承認（accept）したセル。人が修正・棄却・報告なしにしたセルは数えない（照合の失敗は本人の決定。計算値の不一致にも同じ規則を当てるのは同じ性質の警告として揃えたもの）。
+  - 引用の判定は AI の引用（Evidence）で行う。S9 は人が差し替えた引用（QuoteSets）を読まないので、引用を差し替えたうえで承認したセルは、S8 では警告が消えていても S9 では数えることがある。
+  - 数えないもの: RoB 2 の提案との不一致（#61）、要相談の印。「チェックできなかった」の件数は #624 の後で足す。
+- 独立入力（reviewer_independent）: ダッシュボードはオーナー専用（ガード）で、独立入力の素材は AI の情報を持たない。独立入力の検証画面が AI 由来の情報を出さないのに合わせ、役割が reviewer_independent のときは「照合の失敗」「計算値の不一致」の列を出さない（整合性・許容値外は自分の値に対する警告なので出す）。
