@@ -224,11 +224,13 @@ function renderDecidedRow(
   entry: DecidedEntry,
   model: VerificationFormModel,
   handlers: VerificationFormHandlers,
-): HTMLElement {
+): HTMLElement[] {
   const { cell } = entry;
   // 展開中 or 値入力中（キーボード e / x で編集を始めた場合）は通常カードで描画する
   if (cell.cellKey === model.expandedDecidedKey || cell.cellKey === model.editing?.cellKey) {
-    return renderCell(cell, model, handlers);
+    const coverage = renderConsistencyCoverage(model.consistencyCoverage.get(cell.entityKey));
+    const card = renderCell(cell, model, handlers);
+    return coverage === null ? [card] : [coverage, card];
   }
   const children: HTMLElement[] = [
     renderStatusChip(cell.state.status),
@@ -267,7 +269,7 @@ function renderDecidedRow(
     row.classList.add('verify__cell--focused');
   }
   row.addEventListener('click', () => handlers.onExpandDecided(cell.cellKey));
-  return row;
+  return [row];
 }
 
 /** 「判定済み N / M（残り R）」の定型文（R=0 は「すべて判定済み」） */
@@ -748,7 +750,7 @@ export function renderVerificationForm(
     children.push(
       el('section', { className: 'verify__group verify__group--decided' }, [
         el('h4', { className: 'verify__group-heading', text: t('verify.decidedGroupHeading', { n: decided.length }) }),
-        ...decided.map((entry) => renderDecidedRow(entry, model, handlers)),
+        ...decided.flatMap((entry) => renderDecidedRow(entry, model, handlers)),
       ]),
     );
   }
