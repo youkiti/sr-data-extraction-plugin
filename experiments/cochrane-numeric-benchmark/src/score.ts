@@ -6,6 +6,32 @@ import type { LedgerEntry } from './ledger';
 import { listCostUsd, reportCostUsd } from './cost';
 import { MODELS } from './config';
 
+export function scoreStage(env: NodeJS.ProcessEnv = process.env) {
+  const stage = env.BENCH_SCORE_STAGE;
+  if (stage !== undefined && stage !== 'before-reask') throw new Error('BENCH_SCORE_STAGE は before-reask だけ指定できます');
+  return stage;
+}
+
+export function scoringInputs(runs: RunRecord[], ledger: LedgerEntry[], stage: ReturnType<typeof scoreStage>) {
+  if (!stage) return { runs, ledger };
+  const counts = new Map<string, number>();
+  const before = runs.map((run) => {
+    if (!Array.isArray(run.itemsBeforeReask) || !run.reask || !run.chunks) {
+      throw new Error(`${run.runId} に itemsBeforeReask または聞き直しの記録がありません`);
+    }
+    const count = run.reask.firstRequests;
+    counts.set(run.runId, count);
+    const chunks = run.chunks.filter((chunk) => chunk.chunk < count);
+    if (chunks.length !== count) throw new Error(`${run.runId} の初回の chunk が揃っていません`);
+    return { ...run, items: run.itemsBeforeReask, chunks, requests: count,
+      elapsedMs: chunks.reduce((sum, chunk) => sum + chunk.elapsedMs, 0),
+      thoughtsTokens: chunks.some((chunk) => chunk.thoughtsTokens == null) ? null :
+        chunks.reduce((sum, chunk) => sum + chunk.thoughtsTokens!, 0) };
+  });
+  // 費用と入出力トークンは中断前の試行も含めて台帳から集計する。
+  return { runs: before, ledger: ledger.filter((line) => line.chunk != null && line.chunk < (counts.get(line.runId) ?? 0)) };
+}
+
 // extraction-benchmark-real/src/metrics.ts の decimalText をそのまま移植。
 export function decimalText(value: string | null): string | null {
   if (value === null) return null;

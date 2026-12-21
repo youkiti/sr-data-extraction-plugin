@@ -7,7 +7,7 @@ import { RETRY_MAX_ATTEMPTS } from './retry';
 
 export interface ChunkSummary {
   chunk: number; outcomeIds: string[]; outcome: RunRecord['outcome']; attempts: number;
-  tokensIn: number; tokensOut: number; elapsedMs: number; finishReason: string | null;
+  tokensIn: number; tokensOut: number; thoughtsTokens?: number | null; elapsedMs: number; finishReason: string | null;
   rejectedCount: number; outOfChunkItems: number; costBasis: RunRecord['costBasis'];
 }
 export interface ChunkRecord extends RunRecord { chunk: number; outcomeIds: string[]; finishReason: string | null }
