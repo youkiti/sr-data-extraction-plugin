@@ -307,6 +307,13 @@ test('マトリクス表示 → セルクリックで #/verify?study=&entity= �
   await expect(summary).toContainText('AI 採用率（人が無修正で承認）');
   await expect(summary).toContainText('AI 精度内訳');
 
+  const warnings = page.locator('#dashboard-warnings');
+  await expect(warnings.locator('thead th')).toHaveText(['研究', '整合性', '許容値外', '照合の失敗', '計算値の不一致']);
+  await expect(warnings.locator('tbody td')).toHaveText(['Jones 2021', '—', '—', '1', '—']);
+  await expect(warnings.locator('tbody a')).toHaveAttribute(
+    'href', '#/verify?study=study-2&entity=%5B%22f-total%22%2C%22-%22%5D',
+  );
+
   // マトリクス: 列 = section の和集合 + AI 採用率、行 = study（行見出しに進捗）
   const matrix = page.locator('#dashboard-matrix');
   await expect(matrix.locator('thead th')).toHaveText([
