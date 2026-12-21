@@ -613,6 +613,18 @@ describe('buildRevertDiff', () => {
 
 // ファイルからの読み込み（issue #316）: 最新版と field_name で突き合わせる
 describe('buildImportDiff / applyImportDiff', () => {
+  test('役割が null なら解除を差分にし、未指定なら現在の役割を維持する', () => {
+    const consistencyRole = { role: 'sd', group: 1 } as const;
+    const current = makeField({ dataType: 'float', consistencyRole });
+    const cleared = buildImportDiff([current], [makeRow({ dataType: 'float', consistencyRole: null })]);
+    expect(cleared.changed[0]?.changes).toEqual([{ key: 'consistencyRole', before: 'sd:1', after: '' }]);
+    expect(applyImportDiff(cleared, defaultRedraftSelection(cleared))[0]?.consistencyRole).toBeNull();
+
+    const kept = buildImportDiff([current], [makeRow({ dataType: 'float', consistencyRole: undefined })]);
+    expect(kept.changed).toEqual([]);
+    expect(applyImportDiff(kept, defaultRedraftSelection(kept))[0]?.consistencyRole).toEqual(consistencyRole);
+  });
+
   const current = [
     makeField({ fieldId: 'f-same', fieldName: 'same', schemaVersion: 2 }),
     makeField({

@@ -456,9 +456,10 @@ describe('整合性チェックの適用状況', () => {
       makeCell('outcome_sd', 'float', '  '),
       makeCell('outcome_se', 'float', '文字', ' +2.5 '),
     ]));
-    expect(result).toMatchObject({ applied: 1, insufficient: 4, notApplicable: 10, unreadableFields: [] });
+    expect(result).toMatchObject({ applied: 1, insufficient: 5, notApplicable: 9, unreadableFields: [] });
     expect(result.rules).toContainEqual({ group: null, id: 'B1', status: 'insufficient' });
-    expect(result.rules).toContainEqual({ group: null, id: 'C2', status: 'not_applicable' });
+    // C2 も解析対象数の役割を参照するため、outcome_total があれば対象になる（#628）。
+    expect(result.rules).toContainEqual({ group: null, id: 'C2', status: 'insufficient' });
     expect(result.rules).toContainEqual({ group: null, id: 'C1_se', status: 'applied' });
   });
 

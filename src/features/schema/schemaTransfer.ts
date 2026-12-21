@@ -172,7 +172,7 @@ function toEditorRow(raw: unknown): SchemaEditorRow | string {
   if (raw.consistencyRole !== undefined && typeof raw.consistencyRole !== 'string') {
     return 'consistencyRole';
   }
-  const consistencyRole = parseConsistencyRole(raw.consistencyRole ?? '');
+  const consistencyRole = raw.consistencyRole === undefined ? undefined : parseConsistencyRole(raw.consistencyRole);
   if (consistencyRole === 'invalid') return 'consistencyRole';
   const multiSelect = raw.multiSelect;
   if (
@@ -196,7 +196,7 @@ function toEditorRow(raw: unknown): SchemaEditorRow | string {
     aiGenerated: false,
     note: raw.note as string | null,
     maxQuotes: raw.maxQuotes as number | null,
-    consistencyRole: consistencyRole ?? undefined,
+    consistencyRole,
     allowDerivation: raw.allowDerivation as boolean | undefined,
     multiSelect: multiSelect !== null,
     exclusiveValues: multiSelect === null ? null : (multiSelect.exclusiveValues as string[]).join('|') || null,

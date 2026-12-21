@@ -109,17 +109,17 @@ describe('serializeSchemaCsv', () => {
       {
         fieldId: null, section: 'methods', fieldName: 'study_design', fieldLabel: '研究デザイン', entityLevel: 'study',
         dataType: 'text', unit: null, allowedValues: null, required: true, extractionInstruction: 'Report the design.',
-        allowDerivation: false, example: null, aiGenerated: false, note: null, maxQuotes: null, multiSelect: false, exclusiveValues: null, freeTextValues: null,
+        allowDerivation: false, consistencyRole: null, example: null, aiGenerated: false, note: null, maxQuotes: null, multiSelect: false, exclusiveValues: null, freeTextValues: null,
       },
       {
         fieldId: null, section: 'methods', fieldName: 'symptoms', fieldLabel: '研究デザイン', entityLevel: 'study',
         dataType: 'enum', unit: null, allowedValues: 'a|b|none', required: true, extractionInstruction: 'Report the design.',
-        allowDerivation: false, example: null, aiGenerated: false, note: '改行\nあり', maxQuotes: null, multiSelect: true, exclusiveValues: 'none', freeTextValues: null,
+        allowDerivation: false, consistencyRole: null, example: null, aiGenerated: false, note: '改行\nあり', maxQuotes: null, multiSelect: true, exclusiveValues: 'none', freeTextValues: null,
       },
       {
         fieldId: null, section: 'methods', fieldName: 'quotes', fieldLabel: '研究デザイン', entityLevel: 'study',
         dataType: 'text', unit: null, allowedValues: null, required: false, extractionInstruction: 'Report the design.',
-        allowDerivation: false, example: null, aiGenerated: false, note: null, maxQuotes: 2, multiSelect: false, exclusiveValues: null, freeTextValues: null,
+        allowDerivation: false, consistencyRole: null, example: null, aiGenerated: false, note: null, maxQuotes: 2, multiSelect: false, exclusiveValues: null, freeTextValues: null,
       },
     ]);
   });
@@ -201,7 +201,7 @@ describe('parseSchemaCsv', () => {
   });
 });
 
-test('役割と群を CSV で往復し、旧形式と空欄は未指定、不正な指定は行エラーにする', () => {
+test('役割と群を CSV で往復し、旧形式は未指定、空欄は解除、不正な指定は行エラーにする', () => {
   const consistencyRole = { role: 'sd', group: 1 } as const;
   const csv = serializeSchemaCsv([makeField({ dataType: 'float', consistencyRole })]);
   expect(csv).toContain('allow_derivation,consistency_role\r\n');
@@ -209,6 +209,6 @@ test('役割と群を CSV で往復し、旧形式と空欄は未指定、不正
   const row = 'methods,test,Test,study,float,Report';
   expect(parseSchemaCsv(`${HEADER}\n${row}`)[0]?.consistencyRole).toBeUndefined();
   const prefix = `${HEADER},consistency_role\n${row},`;
-  expect(parseSchemaCsv(prefix)[0]?.consistencyRole).toBeUndefined();
+  expect(parseSchemaCsv(prefix)[0]?.consistencyRole).toBeNull();
   expectImportError(prefix + 'sd:3', '2 行目の consistency_role の値「sd:3」は使えません（使える値: <role> / <role>:1 / <role>:2）。');
 });

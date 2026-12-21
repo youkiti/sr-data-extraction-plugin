@@ -539,8 +539,24 @@ function selectCell(
 
 const emptyToNull = (value: string): string | null => (value.trim() === '' ? null : value.trim());
 
+const CONSISTENCY_ROLE_LABEL_KEYS: Record<ConsistencyRole, MessageKey> = {
+  events: 'schema.consistencyRoleEvents',
+  total: 'schema.consistencyRoleTotal',
+  mean: 'schema.consistencyRoleMean',
+  sd: 'schema.consistencyRoleSd',
+  se: 'schema.consistencyRoleSe',
+  ci_lower: 'schema.consistencyRoleCiLower',
+  ci_upper: 'schema.consistencyRoleCiUpper',
+  ci_level: 'schema.consistencyRoleCiLevel',
+  median: 'schema.consistencyRoleMedian',
+  q1: 'schema.consistencyRoleQ1',
+  q3: 'schema.consistencyRoleQ3',
+  min: 'schema.consistencyRoleMin',
+  max: 'schema.consistencyRoleMax',
+};
+
 function roleLabel(role: ConsistencyRole): string {
-  return t(`schema.consistencyRole.${role}`);
+  return t(CONSISTENCY_ROLE_LABEL_KEYS[role]);
 }
 
 function groupLabel(group: ConsistencyRoleGroup): string {

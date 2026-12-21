@@ -263,6 +263,14 @@ test('一覧と正の整数がそろうときだけ版に小分け設定を保�
   }
 });
 
+test('役割の指定がない数値項目は null を書き込む', async () => {
+  await saveSchemaVersion({
+    spreadsheetId: 's', rows: [makeRow({ dataType: 'integer' })], outcomes: [], listModeBefore: false,
+    parentVersion: 1, protocolVersion: 1, createdByType: 'user_edit', createdBy: '', note: null,
+  }, { google });
+  expect(appendFieldsMock).toHaveBeenCalledWith('s', [expect.objectContaining({ consistencyRole: null })], google);
+});
+
 test('役割は数値型だけに保存し、他の型へ変更したら消す', async () => {
   const consistencyRole = { role: 'mean', group: 1 } as const;
   const rows = (['integer', 'float', 'text'] as const).map((dataType, index) =>

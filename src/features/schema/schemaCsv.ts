@@ -160,7 +160,7 @@ function toEditorRow(cells: readonly string[], positions: Map<SchemaCsvColumn, n
   if (multiSelect === null) {
     throw invalidValue(row, 'multi_select', cell('multi_select').trim(), 'TRUE / FALSE');
   }
-  const consistencyRole = parseConsistencyRole(cell('consistency_role'));
+  const consistencyRole = positions.has('consistency_role') ? parseConsistencyRole(cell('consistency_role')) : undefined;
   if (consistencyRole === 'invalid') {
     throw invalidValue(row, 'consistency_role', cell('consistency_role'), '<role> / <role>:1 / <role>:2');
   }
@@ -187,7 +187,7 @@ function toEditorRow(cells: readonly string[], positions: Map<SchemaCsvColumn, n
     aiGenerated: false,
     note: optional(cell('note')),
     allowDerivation,
-    consistencyRole: consistencyRole ?? undefined,
+    consistencyRole,
     maxQuotes: maxQuotesText === '' ? null : Number(maxQuotesText),
     multiSelect,
     exclusiveValues: multiSelect ? optional(cell('exclusive_values')) : null,

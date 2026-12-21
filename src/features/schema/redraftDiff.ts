@@ -268,7 +268,7 @@ export function buildRedraftDiff(
       exclusiveValues: multiSelect?.exclusiveValues.join('|') || null,
       freeTextValues: multiSelect?.freeTextValues.join('|') || null,
     };
-    const inherited = (proposed.consistencyRole ?? null) === patch.consistencyRole
+    const inherited = formatConsistencyRole(proposed.consistencyRole) === formatConsistencyRole(patch.consistencyRole)
       && proposed.allowDerivation === patch.allowDerivation && proposed.maxQuotes === patch.maxQuotes && proposed.multiSelect === patch.multiSelect
       && proposed.exclusiveValues === patch.exclusiveValues && proposed.freeTextValues === patch.freeTextValues
       ? proposed : { ...proposed, ...patch };
@@ -558,7 +558,7 @@ export function buildImportDiff(
     const importedRow = importedByName.get(name);
     const row = importedRow === undefined ? undefined : {
       ...importedRow,
-      consistencyRole: importedRow.consistencyRole ?? field.consistencyRole ?? null,
+      consistencyRole: importedRow.consistencyRole === undefined ? field.consistencyRole ?? null : importedRow.consistencyRole,
       allowDerivation: importedRow.allowDerivation ?? field.allowDerivation ?? false,
     };
     if (row === undefined) {
