@@ -1977,6 +1977,43 @@
             <span class="ja" lang="ja">判断に迷った値は、承認・修正・棄却・未報告で確定してから、判定ボタンの列の右端にある「要相談 (q)」を押して印を付けます（キーボードの <code>q</code> でも付け外しできます。フォーカス中のセルが未検証のときは、直前に確定したセルが対象になります）。値を確定する前はボタンが押せません。フォーカスモードでは、確定した直後のセルを示す「直近の判定」の帯にも同じボタンがあります。印を付けるとボタンが橙色の塗りになり、直下のメモ欄に相談したい点を書いて「メモを保存」（または Enter）で残せます。印のあるセルには、項目の表・判定済みの行・セルの見出しに橙色の「要相談」の札が出て、研究の選択欄の「判定済み n / m」の後ろに「・要相談 k」と件数が出ます。値は検証済みとして数え、印は未検証警告に影響しません。相談が済んだら同じボタンで外してください。付け外しとメモの保存は監査ログに残り、値の変更や undo では消えません。初めて値を確定したときは、ボタンの横に使い方の案内が一度だけ出ます。</span>
             <span class="en" lang="en">If you are unsure about a value, first accept, edit, reject or mark it not reported, then select “Needs discussion (q)” at the right end of the decision buttons (or press <code>q</code>; when the focused cell is still unverified, <code>q</code> applies to the cell you just decided). The button is disabled until the value is decided. In focus mode, the “Last decision” bar also has this button for the cell you just decided. A marked cell’s button turns solid orange, and a note field appears below it; write what to discuss and select “Save note” (or press Enter). Marked cells show an orange “Needs discussion” label in the field table, in decided rows and in the cell header, and the study selector adds “, k need discussion” after “n / m decided”. The value remains verified, with no change to unverified warnings. Use the same button to clear the mark after discussion. Marking, clearing and saving notes remain in the audit log; changing or undoing the value does not clear the mark. The first time you decide a value, a one-time tip appears next to the button.</span>
           </p>
+          <h3 id="verify-consistency">
+            <span class="ja" lang="ja">数値の整合性チェック</span>
+            <span class="en" lang="en">Numeric consistency check</span>
+          </h3>
+          <div class="help-when">
+            <p class="help-when-label">
+              <span class="ja" lang="ja">こんなとき</span>
+              <span class="en" lang="en">When to read this</span>
+            </p>
+            <ul>
+              <li>
+                <span class="ja" lang="ja">警告がない行で何を確認できたか知りたい</span>
+                <span class="en" lang="en">I want to know what was checked in a row with no warnings</span>
+              </li>
+              <li>
+                <span class="ja" lang="ja">アウトカムの表が対象外と表示された</span>
+                <span class="en" lang="en">My outcome table is marked as outside the scope of the check</span>
+              </li>
+            </ul>
+          </div>
+          <p>
+            <span class="ja" lang="ja">AI を使わず、イベント数が総数を超えていないかなどを決まった規則で確認します。矛盾が見つかると該当するセルに ⚠ が付きます。追加の判定は不要で、警告があっても保存できます。</span>
+            <span class="en" lang="en">Fixed rules check numeric values without AI. For example, the event count cannot exceed the total. A ⚠ badge marks cells with conflicting values. You can save even with a warning, and no extra decision is required.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">チェックの対象は、項目名が次のいずれかと完全に一致する項目です。<code>outcome_events</code>、<code>outcome_total</code>、<code>outcome_mean</code>、<code>outcome_sd</code>、<code>outcome_se</code>、<code>outcome_ci_lower</code>、<code>outcome_ci_upper</code>、<code>outcome_ci_level</code>、<code>outcome_median</code>、<code>outcome_q1</code>、<code>outcome_q3</code>、<code>outcome_min</code>、<code>outcome_max</code>、<code>outcome_n</code>。アウトカムのプリセットから作った表では、これらの項目名を使います。これ以外の名前のアウトカム項目はチェックしません。</span>
+            <span class="en" lang="en">The check covers fields whose names exactly match one of the following. <code>outcome_events</code>, <code>outcome_total</code>, <code>outcome_mean</code>, <code>outcome_sd</code>, <code>outcome_se</code>, <code>outcome_ci_lower</code>, <code>outcome_ci_upper</code>, <code>outcome_ci_level</code>, <code>outcome_median</code>, <code>outcome_q1</code>, <code>outcome_q3</code>, <code>outcome_min</code>, <code>outcome_max</code>, <code>outcome_n</code>. Tables created from outcome presets use these names. Outcome fields with other names are not checked.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">一覧ではアウトカムの各行の見出しの下に、フォーカスモードでは選択中のセルの詳細に、確認した規則の数と、空欄・未報告・数値以外の値のために実施できなかった規則の数が出ます。数値として読めない値（例 <code>1e3</code>）だけ、項目名と値も表示します。</span>
+            <span class="en" lang="en">Look below each outcome row heading in list mode or in the selected cell’s details in focus mode. The line counts rules checked and rules skipped because a value was empty, unreported or non-numeric. Only values that cannot be read as numbers (such as <code>1e3</code>) are shown with their field names.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">対象の項目が一つもない表では、アウトカムタブの上部に対象外であることを 1 行で示します。<strong>警告が出ていないことは、矛盾が無いことの証拠ではありません。</strong></span>
+            <span class="en" lang="en">If the table has none of these fields, a single line at the top of the outcome tab says the table is not covered. <strong>No warning is not evidence that there is no contradiction.</strong></span>
+          </p>
+
           <h3 id="verify-saving">
             <span class="ja" lang="ja">判定の保存完了を確認する</span>
             <span class="en" lang="en">Wait for judgments to finish saving</span>

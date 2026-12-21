@@ -199,7 +199,8 @@ test('画面で使うヘルプ ID が対応表と一致し、全トピックを�
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
         const name = node.expression.text;
-        const argument = name === 'createHelpButton' ? node.arguments[0]
+        // buildHelpUrl の直書き: ポップオーバーを通さない素のリンク（整合性チェックの対象外の案内、issue #624）
+        const argument = name === 'createHelpButton' || name === 'buildHelpUrl' ? node.arguments[0]
           : name === 'headingWithHelp' ? node.arguments[2] : undefined;
         if (argument && ts.isStringLiteral(argument)) used.add(argument.text);
       }

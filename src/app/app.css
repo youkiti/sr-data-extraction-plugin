@@ -2479,6 +2479,17 @@ section.documents__tiab {
   border-color: var(--color-warning-border);
 }
 
+.verify__consistency-coverage,
+.verify__consistency-not-applicable {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.verify__consistency-coverage span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
 /* 決定論的な数値整合性チェック（issue #65）: セル詳細（リストモードのセルカード /
    フォーカスモードの詳細ストリップ）の警告一覧。判定操作は増やさない情報提示のみ */
 .verify__consistency-warnings,

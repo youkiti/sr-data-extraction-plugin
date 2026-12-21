@@ -2995,6 +2995,65 @@ describe('createVerificationPanel: フォーカスモード（issue #38）', () 
     });
   });
 
+  describe('数値の整合性チェックの適用状況', () => {
+    test.each(['list', 'focus'] as const)('%s: study タブでは対象と同名の項目があっても適用状況を出さない', async (layoutMode) => {
+      const { panel } = await createPanel(
+        {
+          fields: [makeField({ entityLevel: 'study', fieldName: 'outcome_sd', dataType: 'float' })],
+          evidence: [makeEvidence({ value: '2' })],
+        },
+        { layoutMode },
+      );
+      expect(panel.root.querySelector('.verify__cell')).not.toBeNull();
+      expect(panel.root.querySelector('.verify__consistency-coverage')).toBeNull();
+      panel.dispose();
+    });
+
+    test.each(['list', 'focus'] as const)('%s: 対象項目がなければタブ全体で 1 回だけ案内する', async (layoutMode) => {
+      const fields = OUTCOME_UNIT_FIELDS.map((field) => ({ ...field, fieldName: field.fieldId }));
+      const { panel } = await createPanel(
+        { fields, evidence: OUTCOME_UNIT_EVIDENCE, armStructure: TWO_ARMS },
+        { layoutMode },
+      );
+      const notes = panel.root.querySelectorAll('#verify-consistency-not-applicable');
+      expect(notes).toHaveLength(1);
+      expect(notes[0]?.textContent).toContain(
+        'この表のアウトカムの項目は、数値の整合性チェックの対象外です。警告が出ないことは、値に矛盾が無いことを意味しません。',
+      );
+      expect(panel.root.querySelector('.verify__consistency-coverage')).toBeNull();
+      panel.dispose();
+    });
+
+    test.each(['list', 'focus'] as const)('%s: 対象項目があれば行ごとの適用数だけを示す', async (layoutMode) => {
+      const { panel } = await createPanel(
+        { fields: OUTCOME_UNIT_FIELDS, evidence: OUTCOME_UNIT_EVIDENCE, armStructure: TWO_ARMS },
+        { layoutMode },
+      );
+      expect(panel.root.querySelector('#verify-consistency-not-applicable')).toBeNull();
+      const lines = panel.root.querySelectorAll('.verify__consistency-coverage');
+      expect(lines).toHaveLength(layoutMode === 'focus' ? 1 : 2);
+      for (const line of lines) {
+        expect(line.textContent).toBe('整合性チェック: 1 件の規則で確認しました');
+      }
+      panel.dispose();
+    });
+
+    test.each([
+      ['study', '-'],
+      ['arm', 'arm:1'],
+      ['rob_domain', 'rob:d1_randomization'],
+    ] as const)('%s タブでは対象外の案内を出さない', async (entityLevel, entityKey) => {
+      const { panel } = await createPanel({
+        fields: [makeField({ entityLevel })],
+        evidence: [makeEvidence({ entityKey })],
+        armStructure: TWO_ARMS,
+      });
+      expect(panel.root.querySelector('.verify__cell')).not.toBeNull();
+      expect(panel.root.querySelector('#verify-consistency-not-applicable')).toBeNull();
+      panel.dispose();
+    });
+  });
+
   describe('outcome_result タブ: ユニット内の行・列移動', () => {
     async function createOutcomePanel() {
       return createPanel(

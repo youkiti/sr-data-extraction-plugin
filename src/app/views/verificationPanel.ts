@@ -50,7 +50,11 @@ import {
   undoRevertValue,
   type CellState,
 } from '../../features/verification/cellState';
-import { collectConsistencyWarnings } from '../../features/verification/consistencyChecks';
+import {
+  collectConsistencyCoverage,
+  collectConsistencyWarnings,
+  hasConsistencyTargetFields,
+} from '../../features/verification/consistencyChecks';
 import { bundleEvidence, quoteKeyOf, cellKeyFromQuoteKey } from '../../features/verification/evidenceBundles';
 import { derivedCellView, isCalculatedCell } from '../../features/verification/derivedCell';
 import { seenEvidenceOf } from '../../features/verification/seenEvidence';
@@ -620,6 +624,7 @@ export function createVerificationPanel(
       recentCell,
       mode: panelMode,
       consistencyWarnings: collectConsistencyWarnings(tabModel),
+      consistencyCoverage: activeTab === 'outcome_result' ? collectConsistencyCoverage(tabModel) : new Map(),
       robAlgorithmInfo: collectRobAlgorithmInfo(tabModel),
       canRelocateQuote,
       relocateStatus,
@@ -2201,11 +2206,13 @@ export function createVerificationPanel(
       armLocked: armLocked(),
       progress: verificationProgress(data.fields, currentEvidence(), ownDecisions, { armStructure, outcomeList: data.outcomeList }),
       layoutMode,
+      consistencyNotApplicable: activeTab === 'outcome_result' && !hasConsistencyTargetFields(tabModel),
       focusCard: layoutMode === 'focus' ? buildFocusCardModel() : null,
       mode: panelMode,
       // 決定論的な数値整合性チェック（issue #65）: 判定・編集のたびに refreshForm が
       // 呼ばれるためここで再計算する（古い警告のキャッシュ持ち越しを防ぐ）
       consistencyWarnings: collectConsistencyWarnings(tabModel),
+      consistencyCoverage: activeTab === 'outcome_result' ? collectConsistencyCoverage(tabModel) : new Map(),
       // RoB 2 SQ アルゴリズム提案（issue #61）: 同じく判定・編集のたびに再計算する
       robAlgorithmInfo: collectRobAlgorithmInfo(tabModel),
       // relocate-quote（issue #94）: ボタン表示可否 + セルごとの実行状態
