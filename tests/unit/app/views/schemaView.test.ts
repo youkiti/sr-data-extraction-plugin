@@ -2671,7 +2671,7 @@ test('役割を変更すると群を保持し、未設定へ戻すと群を消�
   ];
   const root = renderSchemaView(makeState({ versions: [], editorRows }), ctx);
   const note = root.querySelector('#schema-consistency-role-duplicates[role="note"]');
-  expect(note?.textContent).toContain('チェックは表の上にある項目だけを使います');
+  expect(note?.textContent).toContain('チェックは、値のある項目のうち表の上にあるものを使います');
   expect(note?.textContent).toContain('（群なし）: outcome_n, size');
   const groups = root.querySelectorAll<HTMLSelectElement>('.schema__consistency-group');
   expect(groups).toHaveLength(2);

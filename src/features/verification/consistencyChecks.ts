@@ -73,14 +73,17 @@ function toInterval(value: number, raw: string, dataType: FieldDataType): Interv
 
 type RoleCells = Map<ConsistencyRole, VerificationCell>;
 
-/** 群ごとに各役割の先頭セルを採用する。役割のない行も群なしの対象外として数える。 */
+/** 群・役割ごとに値のある最初のセルを採用し、全て空なら先頭を残す。役割のない行も群なしの対象外として数える。 */
 function partitionCells(group: CellGroup): Map<ConsistencyRoleGroup, RoleCells> {
   const partitions = new Map<ConsistencyRoleGroup, RoleCells>([[null, new Map()], [1, new Map()], [2, new Map()]]);
   for (const cell of group.cells) {
     const assignment = effectiveConsistencyRole(cell.field);
     if (!assignment) continue;
     const cells = partitions.get(assignment.group)!;
-    if (!cells.has(assignment.role)) cells.set(assignment.role, cell);
+    const first = cells.get(assignment.role);
+    if (!first || (!resolveCellRawValue(first)?.trim() && resolveCellRawValue(cell)?.trim())) {
+      cells.set(assignment.role, cell);
+    }
   }
   for (const [key, cells] of partitions) {
     if (cells.size === 0) partitions.delete(key);

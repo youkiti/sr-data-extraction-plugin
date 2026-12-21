@@ -14,6 +14,7 @@ import type { Evidence } from '../../domain/evidence';
 import { annotatorTypeForRole } from '../../domain/reviewer';
 import type { StudyRecord } from '../../domain/study';
 import type { ConfirmedArmStructure } from '../../domain/armStructure';
+import { overlayConsistencyRoles } from '../../domain/consistencyRole';
 import type { SchemaField } from '../../domain/schemaField';
 import { readDocuments } from '../../features/documents/documentRepository';
 import { readStudies } from '../../features/documents/studyRepository';
@@ -252,8 +253,8 @@ export async function readVerifyTargetMaterials(
   const documents = await resolveDocuments(store, deps, spreadsheetId, options.force);
   const studies = await resolveStudies(store, deps, spreadsheetId, options.force);
   const outcomes = await readAllSchemaOutcomes(spreadsheetId, deps.google);
-  const versions = outcomes.length === 0 ? [] : await listSchemaVersions(spreadsheetId, deps.google);
-  const outcomeList = buildOutcomeListContext(outcomes, versions, versions[0]?.schemaVersion ?? 0);
+  let versions = outcomes.length === 0 ? undefined : await listSchemaVersions(spreadsheetId, deps.google);
+  const outcomeList = versions ? buildOutcomeListContext(outcomes, versions, versions[0]?.schemaVersion ?? 0) : null;
   const allEvidence = await readEvidenceRows(spreadsheetId, deps.google);
   const completedRuns = await readCompletedRunMetas(spreadsheetId, deps.google);
   const { decisions: allDecisions } = applyOutcomeAliases({ decisions: await readAllDecisions(spreadsheetId, deps.google) }, outcomeList);
@@ -311,7 +312,17 @@ export async function readVerifyTargetMaterials(
 
     let fields = fieldsByVersion.get(schemaVersion);
     if (fields === undefined) {
+      versions ??= await listSchemaVersions(spreadsheetId, deps.google);
+      const latestVersion = versions[0]?.schemaVersion;
       fields = await getSchemaFieldsByVersion(spreadsheetId, schemaVersion, deps.google);
+      if (latestVersion !== undefined && latestVersion !== schemaVersion) {
+        let latestFields = fieldsByVersion.get(latestVersion);
+        if (latestFields === undefined) {
+          latestFields = await getSchemaFieldsByVersion(spreadsheetId, latestVersion, deps.google);
+          fieldsByVersion.set(latestVersion, latestFields);
+        }
+        fields = overlayConsistencyRoles(fields, latestFields);
+      }
       fieldsByVersion.set(schemaVersion, fields);
     }
     materials.push({

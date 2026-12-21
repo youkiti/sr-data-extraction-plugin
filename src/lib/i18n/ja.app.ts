@@ -611,7 +611,7 @@ export const jaApp = {
   'schema.consistencyGroup0': '群なし',
   'schema.consistencyGroup1': '群 1',
   'schema.consistencyGroup2': '群 2',
-  'schema.consistencyRoleDuplicate': '整合性チェックの役割が重なっています。チェックは表の上にある項目だけを使います: {role}（{group}）: {fields}',
+  'schema.consistencyRoleDuplicate': '整合性チェックの役割が重なっています。チェックは、値のある項目のうち表の上にあるものを使います: {role}（{group}）: {fields}',
   'schema.consistencyRoleSummary': '整合性: {role}',
   'schema.consistencyRoleGroupSummary': '整合性: {role}（{group}）',
   'schema.rowConsistencyRoleAria': '{row} 行目の整合性チェックの役割',

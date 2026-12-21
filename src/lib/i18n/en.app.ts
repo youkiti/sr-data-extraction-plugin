@@ -617,7 +617,7 @@ export const enApp: Record<keyof typeof jaApp, string> = {
   'schema.consistencyGroup0': 'No group',
   'schema.consistencyGroup1': 'Group 1',
   'schema.consistencyGroup2': 'Group 2',
-  'schema.consistencyRoleDuplicate': 'Two or more fields have the same role in the consistency check. The check uses only the upper one: {role} ({group}): {fields}',
+  'schema.consistencyRoleDuplicate': 'Two or more fields have the same role in the consistency check. The check uses the upper field that has a value: {role} ({group}): {fields}',
   'schema.consistencyRoleSummary': 'Consistency check: {role}',
   'schema.consistencyRoleGroupSummary': 'Consistency check: {role} ({group})',
   'schema.rowConsistencyRoleAria': 'Role in the consistency check of row {row}',

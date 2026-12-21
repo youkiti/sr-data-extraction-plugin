@@ -44,13 +44,25 @@ export function formatConsistencyRole(value: ConsistencyRoleAssignment | null | 
   return value.group === null ? value.role : `${value.role}:${value.group}`;
 }
 
+/** 抽出版の項目定義を保ち、同じ ID の項目の役割だけを最新版に合わせる。 */
+export function overlayConsistencyRoles(fields: readonly SchemaField[], latest: readonly SchemaField[]): SchemaField[] {
+  const byId = new Map(latest.map((field) => [field.fieldId, field]));
+  return fields.map((field) => {
+    const current = byId.get(field.fieldId);
+    return current ? { ...field, consistencyRole: current.consistencyRole ?? null } : field;
+  });
+}
+
 type RoleField = Pick<SchemaField, 'fieldName' | 'dataType' | 'consistencyRole'>;
+
+function explicitConsistencyRole(field: RoleField): ConsistencyRoleAssignment | null {
+  return field.dataType === 'integer' || field.dataType === 'float' ? field.consistencyRole ?? null : null;
+}
 
 /** 数値項目の明示指定を優先し、未指定なら型を問わずプリセット名の完全一致で決める。 */
 export function effectiveConsistencyRole(field: RoleField): ConsistencyRoleAssignment | null {
-  if ((field.dataType === 'integer' || field.dataType === 'float') && field.consistencyRole) {
-    return field.consistencyRole;
-  }
+  const explicit = explicitConsistencyRole(field);
+  if (explicit) return explicit;
   const role = PRESET_CONSISTENCY_ROLES.get(field.fieldName);
   return role ? { role, group: null } : null;
 }
@@ -59,17 +71,31 @@ interface DuplicateRole extends ConsistencyRoleAssignment {
   fields: string[];
 }
 
-/** 編集中の項目名は保存時と同じく前後の空白を除き、同じ階層・役割・群の項目を表の順で返す。 */
-export function duplicateConsistencyRoles(rows: readonly (RoleField & Pick<SchemaField, 'entityLevel'>)[]): DuplicateRole[] {
+/** 検証時のグループと群が同じで、明示指定を含む役割の重複だけを表の順で返す。 */
+export function duplicateConsistencyRoles(
+  rows: readonly (RoleField & Pick<SchemaField, 'entityLevel' | 'section'>)[],
+): DuplicateRole[] {
   const entries = new Map<string, DuplicateRole>();
+  const explicitKeys = new Set<string>();
+  let studyRun = 0;
+  let previousSection: string | undefined;
   for (const row of rows) {
+    // study は役割のない行も含め、同じセクションが連続する範囲だけをまとめる。
+    const study = row.entityLevel === 'study';
+    if (study) {
+      const section = row.section.trim();
+      if (section !== previousSection) studyRun++;
+      previousSection = section;
+    }
     const fieldName = row.fieldName.trim();
     const assignment = effectiveConsistencyRole({ ...row, fieldName });
     if (!assignment) continue;
-    const key = `${row.entityLevel}:${formatConsistencyRole(assignment)}`;
+    const key = `${row.entityLevel}:${study ? studyRun : 0}:${formatConsistencyRole(assignment)}`;
+    if (explicitConsistencyRole(row)) explicitKeys.add(key);
     const entry: DuplicateRole = entries.get(key) ?? { ...assignment, fields: [] };
     entry.fields.push(fieldName);
     entries.set(key, entry);
   }
-  return [...entries.values()].filter((entry) => entry.fields.length > 1);
+  return [...entries].filter(([key, entry]) => entry.fields.length > 1 && explicitKeys.has(key))
+    .map(([, entry]) => entry);
 }

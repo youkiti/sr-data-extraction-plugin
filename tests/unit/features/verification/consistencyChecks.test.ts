@@ -516,7 +516,33 @@ function assigned(name: string, value: string, role: ConsistencyRole, arm: Consi
   return cell;
 }
 
-test('独自名でも役割の先頭セルを使い、プリセット名より明示指定を優先する', () => {
+test.each([null, '  ', NOT_REPORTED_TOKEN])('総数が空（%s）なら連続アウトカムの人数で C2 を判定する', (empty) => {
+  const cells = group([
+    makeCell('outcome_total', 'integer', empty), makeCell('outcome_n', 'integer', '50'),
+    makeCell('outcome_se', 'float', '3.0'), makeCell('outcome_sd', 'float', '2.0'),
+  ]);
+  const warnings = checkGroupConsistency(cells);
+  expect(warnings).toHaveLength(2);
+  expect(warnings[0]?.message).toContain('n=50');
+  const coverage = countGroupConsistencyCoverage(cells);
+  expect(coverage.rules).toContainEqual({ group: null, id: 'C2', status: 'applied' });
+  expect(coverage.rules).toContainEqual({ group: null, id: 'B2_total', status: 'applied' });
+});
+
+test('同じ役割が全て空なら材料不足として数える', () => {
+  const cells = group([makeCell('outcome_total', 'integer', ' '), makeCell('outcome_n', 'integer', null)]);
+  expect(countGroupConsistencyCoverage(cells).rules)
+    .toContainEqual({ group: null, id: 'B2_total', status: 'insufficient' });
+});
+
+test('人数が空なら後の総数で B1 を判定する', () => {
+  const events = makeCell('outcome_events', 'integer', '12');
+  const total = makeCell('outcome_total', 'integer', '10');
+  const cells = group([makeCell('outcome_n', 'integer', '20', NOT_REPORTED_TOKEN), total, events]);
+  expect(checkGroupConsistency(cells).map((warning) => warning.cellKey)).toEqual([events.cellKey, total.cellKey]);
+});
+
+test('同じ役割に値が複数あれば最初の値を使い、プリセット名より明示指定を優先する', () => {
   const events = assigned('or_events', '9', 'events');
   const total = assigned('or_n', '8', 'total');
   const cells = [events, total, assigned('or_mean', '4', 'mean', null, 'float'),
