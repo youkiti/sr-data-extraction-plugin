@@ -723,6 +723,49 @@ describe('renderVerificationForm: 判定済みブロック（未判定を上・�
 
   const accepted: CellState = { status: 'accept', value: '120', stack: [] };
 
+  function makeDecidedOutcome(fieldName: string) {
+    const cell = makeCell({
+      field: makeField({ fieldName, entityLevel: 'outcome_result' }),
+      entityKey: 'pain',
+      state: accepted,
+    });
+    const cells = [cell];
+    const coverage = countGroupConsistencyCoverage({ heading: 'pain', cells });
+    const model = makeModel(cells, {
+      activeTab: 'outcome_result',
+      consistencyCoverage: new Map([[cell.entityKey, coverage]]),
+    });
+    return { cell, model };
+  }
+
+  test.each(['展開中', '編集中'])('%sの判定済みセルはカードの直前に適用数を出す', (mode) => {
+    const { cell, model } = makeDecidedOutcome('outcome_total');
+    if (mode === '展開中') {
+      model.expandedDecidedKey = cell.cellKey;
+    } else {
+      model.editing = { cellKey: cell.cellKey, action: 'edit' };
+    }
+    const { root } = render(model);
+    const line = root.querySelector('.verify__group--decided > p.verify__consistency-coverage');
+    expect(line?.textContent).toBe('整合性チェック: 1 件の規則で確認しました');
+    expect(line?.nextElementSibling?.matches('.verify__cell')).toBe(true);
+  });
+
+  test('たたんだ判定済みセルには適用数を出さない', () => {
+    const { model } = makeDecidedOutcome('outcome_total');
+    const { root } = render(model);
+    expect(root.querySelector('.verify__group--decided > button.verify__cell--decided')).not.toBeNull();
+    expect(root.querySelector('.verify__consistency-coverage')).toBeNull();
+  });
+
+  test('対象外の規則しかない判定済みセルは展開しても適用数を出さない', () => {
+    const { cell, model } = makeDecidedOutcome('outcome_custom');
+    model.expandedDecidedKey = cell.cellKey;
+    const { root } = render(model);
+    expect(root.querySelector('.verify__group--decided > .verify__cell .verify__actions')).not.toBeNull();
+    expect(root.querySelector('.verify__consistency-coverage')).toBeNull();
+  });
+
   function makeDecidedModel(overrides: Partial<VerificationFormModel> = {}): {
     unverified: VerificationCell;
     decided: VerificationCell;
