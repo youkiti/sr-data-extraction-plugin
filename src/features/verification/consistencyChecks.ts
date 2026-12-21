@@ -234,3 +234,97 @@ export function collectConsistencyWarnings(model: TabModel): Map<string, string[
   }
   return result;
 }
+
+/** checkGroupConsistency の判定順。複数の比較をまとめて行う規則も 1 件と数える。 */
+export const CONSISTENCY_RULES = [
+  { id: 'B1', fields: ['outcome_events', 'outcome_total'] },
+  { id: 'B2_events', fields: ['outcome_events'] },
+  { id: 'B2_total', fields: ['outcome_total'] },
+  { id: 'C1_sd', fields: ['outcome_sd'] },
+  { id: 'C1_se', fields: ['outcome_se'] },
+  { id: 'C1_n', fields: ['outcome_n'] },
+  { id: 'C2', fields: ['outcome_se', 'outcome_sd', 'outcome_n'] },
+  { id: 'C3', fields: ['outcome_ci_lower', 'outcome_ci_upper'] },
+  { id: 'C4', fields: ['outcome_ci_lower', 'outcome_mean', 'outcome_ci_upper'] },
+  { id: 'C5', fields: ['outcome_q1', 'outcome_median', 'outcome_q3'] },
+  { id: 'C6_min_q1', fields: ['outcome_min', 'outcome_q1'] },
+  { id: 'C6_q3_max', fields: ['outcome_q3', 'outcome_max'] },
+  { id: 'C6_median', fields: ['outcome_min', 'outcome_median', 'outcome_max'] },
+  { id: 'C6_mean', fields: ['outcome_min', 'outcome_mean', 'outcome_max'] },
+  { id: 'C6_min_max', fields: ['outcome_min', 'outcome_max'] },
+  { id: 'C7', fields: ['outcome_ci_level'] },
+] as const;
+
+export const CONSISTENCY_FIELD_NAMES: ReadonlySet<string> = new Set(
+  CONSISTENCY_RULES.flatMap<string>((rule) => rule.fields),
+);
+
+/**
+ * 規則ごとの適用の状況（issue #624）。applied = 使う項目が全部あり全部が数値、
+ * not_applicable = 使う項目のどれかがグループに無い、insufficient = 空・NR・数値として読めない値がある
+ */
+export type ConsistencyRuleStatus = 'applied' | 'not_applicable' | 'insufficient';
+
+/** CellGroup 1 つぶんの整合性チェックの適用の状況。S8（#624）と S9（#625）が共有する */
+export interface ConsistencyCoverage {
+  rules: Array<{ id: string; status: ConsistencyRuleStatus }>;
+  applied: number;
+  notApplicable: number;
+  insufficient: number;
+  unreadableFields: Array<{ cellKey: string; fieldName: string; label: string; raw: string }>;
+}
+
+export function countGroupConsistencyCoverage(group: CellGroup): ConsistencyCoverage {
+  const numeric = new Map<string, boolean>();
+  const unreadableFields: ConsistencyCoverage['unreadableFields'] = [];
+  for (const cell of group.cells) {
+    const { fieldName, fieldLabel } = cell.field;
+    // resolveField と同じく、同名の先頭セルを使う。
+    if (!CONSISTENCY_FIELD_NAMES.has(fieldName) || numeric.has(fieldName)) {
+      continue;
+    }
+    const raw = resolveCellRawValue(cell)?.trim() ?? '';
+    const readable = NUMERIC_PATTERN.test(raw);
+    numeric.set(fieldName, readable);
+    if (raw !== '' && !readable) {
+      unreadableFields.push({ cellKey: cell.cellKey, fieldName, label: fieldLabel, raw });
+    }
+  }
+
+  const counts = { applied: 0, not_applicable: 0, insufficient: 0 };
+  const rules = CONSISTENCY_RULES.map(({ id, fields }) => {
+    let status: ConsistencyRuleStatus;
+    if (fields.some((name) => !numeric.has(name))) {
+      status = 'not_applicable';
+    } else if (fields.every((name) => numeric.get(name))) {
+      // C2 は n が 2 未満でも前提条件を判定できたので適用に含める。
+      status = 'applied';
+    } else {
+      status = 'insufficient';
+    }
+    counts[status]++;
+    return { id, status };
+  });
+  return {
+    rules,
+    applied: counts.applied,
+    notApplicable: counts.not_applicable,
+    insufficient: counts.insufficient,
+    unreadableFields,
+  };
+}
+
+export function collectConsistencyCoverage(model: TabModel): Map<string, ConsistencyCoverage> {
+  const result = new Map<string, ConsistencyCoverage>();
+  for (const group of model.groups) {
+    const first = group.cells[0];
+    if (first !== undefined) {
+      result.set(first.entityKey, countGroupConsistencyCoverage(group));
+    }
+  }
+  return result;
+}
+
+export function hasConsistencyTargetFields(model: TabModel): boolean {
+  return model.cells.some((cell) => CONSISTENCY_FIELD_NAMES.has(cell.field.fieldName));
+}

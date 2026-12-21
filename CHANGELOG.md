@@ -13,7 +13,10 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ## 未リリース / Unreleased
 
-（まだありません / Nothing yet）
+### その他の変更 / Other changes
+
+- 検証画面で、アウトカムの行ごとに数値の整合性チェックを実施した規則と未実施の規則の件数を表示します。数値として読めない値は項目名とともに示し、対象の項目がない表ではタブの上部に案内を表示します。（2026-12-21、issue #624）  
+  Verification now shows how many numeric consistency rules ran and how many were skipped for each outcome row. It names fields with unreadable numeric values and shows a notice at the top of the tab if the table has no covered fields. (2026-12-21, issue #624)
 
 ## v0.39.0（2026-12-16）
 

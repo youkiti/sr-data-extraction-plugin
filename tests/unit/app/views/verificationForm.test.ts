@@ -1,3 +1,4 @@
+import { countGroupConsistencyCoverage } from '../../../../src/features/verification/consistencyChecks';
 import { setUiLanguage } from '../../../../src/lib/i18n';
 import {
   renderVerificationForm,
@@ -136,6 +137,8 @@ function makeModel(
     layoutMode: 'list',
     focusCard: null,
     consistencyWarnings: new Map<string, string[]>(),
+    consistencyCoverage: new Map(),
+    consistencyNotApplicable: false,
     robAlgorithmInfo: new Map(),
     ...overrides,
   };
@@ -148,6 +151,58 @@ function render(model: VerificationFormModel, handlers = makeHandlers()) {
 }
 
 describe('renderVerificationForm', () => {
+  test('一覧では見出しの直後に適用数と未実施数、読めない項目を表示する', () => {
+    const cells = [
+      makeCell({ field: makeField({ fieldName: 'outcome_events' }) }),
+      makeCell({
+        field: makeField({ fieldId: 'total', fieldName: 'outcome_total', fieldLabel: '総数' }),
+        evidence: makeEvidence({ value: ' 1e3 ' }),
+      }),
+    ];
+    const coverage = countGroupConsistencyCoverage({ heading: 'pain', cells });
+    const { root } = render(makeModel(cells, {
+      activeTab: 'outcome_result',
+      consistencyCoverage: new Map([['-', coverage]]),
+    }));
+    const line = root.querySelector('.verify__group-heading + p.verify__consistency-coverage');
+    expect(line?.textContent).toBe(
+      '整合性チェック: 1 件の規則で確認しました（2 件は値が空か数値でないため未実施） 総数 ("1e3") を数値として読めないため、チェックしていません',
+    );
+    expect(line?.matches('[aria-live], [role="status"]')).toBe(false);
+  });
+
+  test('対象外の規則しかない行には適用数を出さない', () => {
+    const cells = [makeCell()];
+    const coverage = countGroupConsistencyCoverage({ heading: 'methods', cells });
+    const { root } = render(makeModel(cells, { consistencyCoverage: new Map([['-', coverage]]) }));
+    expect(root.querySelector('.verify__consistency-coverage')).toBeNull();
+  });
+
+  test.each([['ja', '対象の項目'], ['en', 'Covered fields']] as const)(
+    '%s: 対象外の案内から同じ言語のヘルプを新しいタブで開く',
+    (language, label) => {
+      setUiLanguage(language);
+      try {
+        const { root } = render(makeModel([makeCell()], {
+          activeTab: 'outcome_result',
+          consistencyNotApplicable: true,
+        }));
+        const note = root.querySelector('p#verify-consistency-not-applicable.verify__consistency-not-applicable');
+        expect(note?.matches('[aria-live], [role="status"]')).toBe(false);
+        expect(note?.querySelector('button')).toBeNull();
+        const link = note?.querySelector('a');
+        expect(link?.textContent).toBe(label);
+        expect(link?.href).toBe(
+          `https://youkiti.github.io/sr-data-extraction-plugin/help.html?lang=${language}#verify-consistency`,
+        );
+        expect(link?.target).toBe('_blank');
+        expect(link?.rel).toBe('noopener noreferrer');
+      } finally {
+        setUiLanguage('ja');
+      }
+    },
+  );
+
   test('タブ・グループ・ショートカット注記を描画する', () => {
     const { root, handlers } = render(makeModel([makeCell()]));
     const tabs = root.querySelectorAll<HTMLButtonElement>('.verify__tab');
@@ -1067,6 +1122,7 @@ describe('renderVerificationForm: レイアウトモード（issue #38）', () =
       canSearchText: true,
       recentCell: null,
       consistencyWarnings: new Map<string, string[]>(),
+      consistencyCoverage: new Map(),
       robAlgorithmInfo: new Map(),
     };
   }

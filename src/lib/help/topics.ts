@@ -26,6 +26,7 @@ export const HELP_TOPICS = {
   'schema-outcomes': { helpAnchor: 'schema-outcomes' },
   'schema-outcome-migration': { helpAnchor: 'schema-outcomes' },
   'schema-enum': { helpAnchor: 'schema-enum' },
+  'verify-consistency': { helpAnchor: 'verify-consistency' },
   'ask-paper': { tourId: 'verify-basics', helpAnchor: 'verify-ask-paper' },
   'review-sets': { tourId: 'dual-review', helpAnchor: 'project-review-sets' },
   tours: { helpAnchor: 'project-tours' },
