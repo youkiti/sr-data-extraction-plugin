@@ -412,6 +412,16 @@ test.each(['owner', 'reviewer_independent'] as const)('現行一覧を対象読�
   expect(listSchemaVersionsMock).toHaveBeenCalledTimes(1);
 });
 
+test('アウトカムの一覧があっても確定版が無ければ、一覧は使わない', async () => {
+  jest.mocked(readAllSchemaOutcomes).mockResolvedValue([{ aliases: [] as string[], schemaVersion: 2, outcomeId: 'pain' } as SchemaOutcome]);
+  listSchemaVersionsMock.mockResolvedValue([]);
+  getSchemaFieldsMock.mockResolvedValue([makeField({ entityLevel: 'outcome_result' })]);
+  const store = makeStore({ documents: [makeDocument()], role: 'owner' });
+  await loadVerifyTargets(store, makeDeps());
+  expect(store.getState().verify.targets?.[0]?.outcomeList).toBeNull();
+  expect(listSchemaVersionsMock).toHaveBeenCalledTimes(1);
+});
+
 describe('latestRunEvidenceByStudy', () => {
   test('study ごとに最後に現れた run の Evidence だけを残す', () => {
     const map = latestRunEvidenceByStudy(
