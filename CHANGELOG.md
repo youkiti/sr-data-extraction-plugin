@@ -15,8 +15,8 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ### その他の変更 / Other changes
 
-- ダッシュボードで研究ごとに警告の種類別の件数を確認し、研究名から最初の警告があるセルに移れるようになりました。（2026-12-21、PR #PRNUM）  
-  The dashboard now shows warning counts by type for each study. Select a study name to open the first cell with a warning. (2026-12-21, PR #PRNUM)
+- ダッシュボードで研究ごとに警告の種類別の件数を確認し、研究名から最初の警告があるセルに移れるようになりました。（2026-12-21、PR #629）  
+  The dashboard now shows warning counts by type for each study. Select a study name to open the first cell with a warning. (2026-12-21, PR #629)
 
 ## v0.39.0（2026-12-16）
 
