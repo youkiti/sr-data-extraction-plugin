@@ -2659,3 +2659,13 @@ test('再ドラフトは最新版の設定、復帰は戻し元の設定で開�
   applyRedraft(store);
   expect(store.getState().schema.editorOutcomesPerRequest).toBe(2);
 });
+
+test('新規行は役割なしで開始し、確定版からの編集では役割と群を引き継ぐ', () => {
+  expect(emptyEditorRow().consistencyRole).toBeNull();
+  const store = makeStore();
+  const consistencyRole = { role: 'sd', group: 2 } as const;
+  const currentFields = [makeField({ dataType: 'float', consistencyRole })];
+  store.setState({ schema: { ...store.getState().schema, currentFields } });
+  startEditorFromCurrent(store);
+  expect(store.getState().schema.editorRows?.[0]?.consistencyRole).toEqual(consistencyRole);
+});

@@ -1,3 +1,5 @@
+import type { ConsistencyRoleAssignment } from './consistencyRole';
+
 // SchemaFields タブに対応する型（requirements.md §3.2）。1 行 = 1 抽出項目 ×（schema_version）
 
 /** エンティティ階層（requirements.md §3.3）。rob_domain は RoB テンプレート（S5 プリセット）の入口のみ */
@@ -45,4 +47,6 @@ export interface SchemaField {
   multiSelect: MultiSelectConfig | null;
   /** undefined は false（未設定）。integer / float のみで有効 */
   allowDerivation?: boolean;
+  /** 数値項目に明示した役割。未設定時はプリセット名から判定する。 */
+  consistencyRole?: ConsistencyRoleAssignment | null;
 }

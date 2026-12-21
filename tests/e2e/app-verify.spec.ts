@@ -1955,7 +1955,7 @@ test('整合性チェックの対象外（issue #624）: 対象の項目名が�
 
   const note = page.locator('#verify-consistency-not-applicable');
   await expect(note).toHaveCount(1, { timeout: 15_000 });
-  await expect(note).toContainText('数値の整合性チェックの対象外です');
+  await expect(note).toContainText('数値の整合性チェックの役割がありません');
   await expect(note.locator('a')).toHaveAttribute('href', /help\.html\?lang=ja#verify-consistency$/);
   await expect(note.locator('a')).toHaveAttribute('target', '_blank');
   // 行ごとの 1 行は出さない（対象外はタブの上の 1 回だけ）

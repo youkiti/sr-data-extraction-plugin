@@ -1221,6 +1221,14 @@
             </li>
             <li>
               <span class="ja" lang="ja"
+                >整数・小数の項目には「整合性チェックの役割」もあります。イベント数・解析対象数・平均・標準偏差などの役割を選ぶと、判定画面の<a href="#verify-consistency">数値の整合性チェック</a>がその項目を使います。1 行に両群の値を並べる表（例 <code>experimental_cases</code>・<code>control_cases</code>）では、役割の隣で「群 1」「群 2」を選ぶと、群ごとに分けてチェックします。既定は「なし」で、AI の下書きや抽出には影響しません。アウトカムのプリセットの項目名（<code>outcome_events</code> など）は、選ばなくても「項目名から」の役割でチェックされます。同じ役割・同じ群を 2 つの項目に付けると警告が出ます。チェックは、値のある項目のうち表の上にあるものを使います。役割を付け直した版を確定すれば、抽出し直さなくても、抽出済みの研究のチェックに反映されます。</span
+              >
+              <span class="en" lang="en"
+                >Integer and float fields also have “Role in the consistency check”. Choose a role such as events, analyzed participants, mean or SD, and the <a href="#verify-consistency">numeric consistency check</a> on the verification screen uses that field. In a table that puts both groups on one row (for example <code>experimental_cases</code> and <code>control_cases</code>), choose “Group 1” or “Group 2” next to the role to check each group separately. The default is “None”, and the role does not affect AI drafting or extraction. Outcome preset field names (such as <code>outcome_events</code>) are checked with a role “from field name” without choosing one. If two fields have the same role and group, a warning appears. The check uses the upper field that has a value. Once you confirm a version with new roles, the check applies them to studies already extracted, without extracting again.</span
+              >
+            </li>
+            <li>
+              <span class="ja" lang="ja"
                 >テキスト型の項目では「複数の引用を許可」を ON にできます（既定は OFF。最大件数は 2〜20）。主に質的なデータ（テーマの抽出など）を取りたいときに使います。AI
                 はテーマごとに根拠の箇所を 1 つずつ引用し、値はテーマ名の一覧（「A; B; C」）になります。検証画面では引用を一覧で確認し、判定は項目ごとに 1
                 回です。AI が拾えなかったテーマは値を修正して書き足し、根拠はメモに書いてください。</span
@@ -1992,8 +2000,8 @@
                 <span class="en" lang="en">I want to know what was checked in a row with no warnings</span>
               </li>
               <li>
-                <span class="ja" lang="ja">アウトカムの表が対象外と表示された</span>
-                <span class="en" lang="en">My outcome table is marked as outside the scope of the check</span>
+                <span class="ja" lang="ja">アウトカムの表が対象外と表示された・独自の項目名の表をチェックしたい</span>
+                <span class="en" lang="en">My outcome table is marked as outside the scope of the check, or I want my own field names checked</span>
               </li>
             </ul>
           </div>
@@ -2002,16 +2010,16 @@
             <span class="en" lang="en">Fixed rules check numeric values without AI. For example, the event count cannot exceed the total. A ⚠ badge marks cells with conflicting values. You can save even with a warning, and no extra decision is required.</span>
           </p>
           <p>
-            <span class="ja" lang="ja">チェックの対象は、項目名が次のいずれかと完全に一致する項目です。<code>outcome_events</code>、<code>outcome_total</code>、<code>outcome_mean</code>、<code>outcome_sd</code>、<code>outcome_se</code>、<code>outcome_ci_lower</code>、<code>outcome_ci_upper</code>、<code>outcome_ci_level</code>、<code>outcome_median</code>、<code>outcome_q1</code>、<code>outcome_q3</code>、<code>outcome_min</code>、<code>outcome_max</code>、<code>outcome_n</code>。アウトカムのプリセットから作った表では、これらの項目名を使います。これ以外の名前のアウトカム項目はチェックしません。</span>
-            <span class="en" lang="en">The check covers fields whose names exactly match one of the following. <code>outcome_events</code>, <code>outcome_total</code>, <code>outcome_mean</code>, <code>outcome_sd</code>, <code>outcome_se</code>, <code>outcome_ci_lower</code>, <code>outcome_ci_upper</code>, <code>outcome_ci_level</code>, <code>outcome_median</code>, <code>outcome_q1</code>, <code>outcome_q3</code>, <code>outcome_min</code>, <code>outcome_max</code>, <code>outcome_n</code>. Tables created from outcome presets use these names. Outcome fields with other names are not checked.</span>
+            <span class="ja" lang="ja">チェックは、表のデザインで<a href="#schema">「整合性チェックの役割」</a>を選んだ整数・小数の項目を使います。役割を選んでいない項目でも、項目名が次のいずれかと完全に一致すれば、その名前の役割でチェックします。<code>outcome_events</code>、<code>outcome_total</code>、<code>outcome_mean</code>、<code>outcome_sd</code>、<code>outcome_se</code>、<code>outcome_ci_lower</code>、<code>outcome_ci_upper</code>、<code>outcome_ci_level</code>、<code>outcome_median</code>、<code>outcome_q1</code>、<code>outcome_q3</code>、<code>outcome_min</code>、<code>outcome_max</code>、<code>outcome_n</code>（<code>outcome_total</code> と <code>outcome_n</code> はどちらも「解析対象数」）。アウトカムのプリセットから作った表は、これらの項目名を使います。それ以外の名前で役割の無い項目はチェックしません。役割に「群 1」「群 2」を付けた項目は、群ごとに分けてチェックします（群をまたいだ比較はしません）。</span>
+            <span class="en" lang="en">The check uses integer and float fields that have a <a href="#schema">“Role in the consistency check”</a> chosen in the table design. A field without a role is still checked if its name exactly matches one of the following, with the role that name implies. <code>outcome_events</code>, <code>outcome_total</code>, <code>outcome_mean</code>, <code>outcome_sd</code>, <code>outcome_se</code>, <code>outcome_ci_lower</code>, <code>outcome_ci_upper</code>, <code>outcome_ci_level</code>, <code>outcome_median</code>, <code>outcome_q1</code>, <code>outcome_q3</code>, <code>outcome_min</code>, <code>outcome_max</code>, <code>outcome_n</code> (both <code>outcome_total</code> and <code>outcome_n</code> mean “analyzed participants”). Tables created from outcome presets use these names. Fields with other names and no role are not checked. Fields whose role has “Group 1” or “Group 2” are checked group by group, never across groups.</span>
           </p>
           <p>
             <span class="ja" lang="ja">一覧ではアウトカムの各行の見出しの下に、フォーカスモードでは選択中のセルの詳細に、確認した規則の数と、空欄・未報告・数値以外の値のために実施できなかった規則の数が出ます。一覧の判定済みセルでは、展開するとこの行が出ます。数値として読めない値（例 <code>1e3</code>）だけ、項目名と値も表示します。</span>
             <span class="en" lang="en">Look below each outcome row heading in list mode or in the selected cell’s details in focus mode. In list mode, expand a decided cell to see the line. The line counts rules checked and rules skipped because a value was empty, unreported or non-numeric. Only values that cannot be read as numbers (such as <code>1e3</code>) are shown with their field names.</span>
           </p>
           <p>
-            <span class="ja" lang="ja">対象の項目が一つもない表では、アウトカムタブの上部に対象外であることを 1 行で示します。<strong>警告が出ていないことは、矛盾が無いことの証拠ではありません。</strong></span>
-            <span class="en" lang="en">If the table has none of these fields, a single line at the top of the outcome tab says the table is not covered. <strong>No warning is not evidence that there is no contradiction.</strong></span>
+            <span class="ja" lang="ja">役割を持つ項目が一つもない表では、アウトカムタブの上部に、表のデザインで役割を選ぶと対象になることを 1 行で示します。<strong>警告が出ていないことは、矛盾が無いことの証拠ではありません。</strong></span>
+            <span class="en" lang="en">If no field in the table has a role, a single line at the top of the outcome tab says so and that choosing roles in the table design brings the fields into the check. <strong>No warning is not evidence that there is no contradiction.</strong></span>
           </p>
 
           <h3 id="verify-saving">

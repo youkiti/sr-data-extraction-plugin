@@ -4,6 +4,10 @@
 // RoB プリセット事前設定ダイアログ〔issue #103〕）/
 // 確定済み（現行版サマリ + 版履歴 + 新しい版を作る）。
 // データは AppState.schema（schemaService が更新）から描く
+import {
+  CONSISTENCY_ROLES, PRESET_CONSISTENCY_ROLES, duplicateConsistencyRoles,
+  type ConsistencyRole, type ConsistencyRoleGroup,
+} from '../../domain/consistencyRole';
 import { multiSelectConfigOf, splitPipeList } from '../../domain/multiSelect';
 import type { EntityLevel, FieldDataType, SchemaField } from '../../domain/schemaField';
 import type { SchemaVersion } from '../../domain/schemaVersion';
@@ -535,6 +539,41 @@ function selectCell(
 
 const emptyToNull = (value: string): string | null => (value.trim() === '' ? null : value.trim());
 
+const CONSISTENCY_ROLE_LABEL_KEYS: Record<ConsistencyRole, MessageKey> = {
+  events: 'schema.consistencyRoleEvents',
+  total: 'schema.consistencyRoleTotal',
+  mean: 'schema.consistencyRoleMean',
+  sd: 'schema.consistencyRoleSd',
+  se: 'schema.consistencyRoleSe',
+  ci_lower: 'schema.consistencyRoleCiLower',
+  ci_upper: 'schema.consistencyRoleCiUpper',
+  ci_level: 'schema.consistencyRoleCiLevel',
+  median: 'schema.consistencyRoleMedian',
+  q1: 'schema.consistencyRoleQ1',
+  q3: 'schema.consistencyRoleQ3',
+  min: 'schema.consistencyRoleMin',
+  max: 'schema.consistencyRoleMax',
+};
+
+function roleLabel(role: ConsistencyRole): string {
+  return t(CONSISTENCY_ROLE_LABEL_KEYS[role]);
+}
+
+function groupLabel(group: ConsistencyRoleGroup): string {
+  return t(`schema.consistencyGroup${group ?? 0}`);
+}
+
+function renderConsistencyDuplicates(rows: readonly SchemaEditorRow[]): HTMLElement[] {
+  const duplicates = duplicateConsistencyRoles(rows);
+  if (duplicates.length === 0) return [];
+  return [el('div', { id: 'schema-consistency-role-duplicates', attributes: { role: 'note' } },
+    duplicates.map(({ role, group, fields }) => el('p', {
+      text: t('schema.consistencyRoleDuplicate', {
+        role: roleLabel(role), group: groupLabel(group), fields: fields.join(', '),
+      }),
+    })))];
+}
+
 function renderEditorRow(
   row: SchemaEditorRow,
   index: number,
@@ -575,6 +614,37 @@ function renderEditorRow(
     checkbox.checked = row.allowDerivation === true;
     checkbox.addEventListener('change', () => edit({ allowDerivation: checkbox.checked }));
     instructionChildren.push(el('label', {}, [checkbox, t('schema.allowDerivation')]));
+
+    const current = row.consistencyRole;
+    const preset = PRESET_CONSISTENCY_ROLES.get(row.fieldName.trim());
+    const roleSelect = el('select', {
+      className: 'schema__consistency-role',
+      attributes: { 'aria-label': t('schema.rowConsistencyRoleAria', { row: index + 1 }) },
+    });
+    roleSelect.append(new Option(!current && preset
+      ? t('schema.consistencyRoleFromName', { role: roleLabel(preset) })
+      : t('schema.consistencyRoleNone'), ''));
+    for (const role of CONSISTENCY_ROLES) roleSelect.append(new Option(roleLabel(role), role));
+    roleSelect.value = current?.role ?? '';
+    roleSelect.addEventListener('change', () => {
+      const role = roleSelect.value as ConsistencyRole | '';
+      edit({ consistencyRole: role ? { role, group: current?.group ?? null } : null });
+    });
+    const controls = el('div', {}, [el('label', {}, [t('schema.consistencyRole'), roleSelect])]);
+    if (current) {
+      const groupSelect = el('select', {
+        className: 'schema__consistency-group',
+        attributes: { 'aria-label': t('schema.rowConsistencyGroupAria', { row: index + 1 }) },
+      });
+      for (const group of [null, 1, 2] as const) groupSelect.append(new Option(groupLabel(group), String(group ?? '')));
+      groupSelect.value = String(current.group ?? '');
+      groupSelect.addEventListener('change', () => {
+        const group = groupSelect.value === '' ? null : Number(groupSelect.value) as 1 | 2;
+        edit({ consistencyRole: { role: current.role, group } });
+      });
+      controls.append(groupSelect);
+    }
+    instructionChildren.push(controls);
   }
   if (row.fieldId !== null && row.fieldId === state.schema.pilotFieldId) {
     const misses = renderSchemaPilotMisses(state, row.fieldId);
@@ -1535,6 +1605,7 @@ function renderEditor(
   children.push(
     dataTypeHelp,
     ...renderDtaArmWarning(rows, ctx, true),
+    ...renderConsistencyDuplicates(rows),
     el('p', { className: 'schema__editor-hint schema__sample-note', text: t('schema.requiredHint') }),
     el('div', {
       className: 'schema__table-wrap schema__table-wrap--editor',
@@ -1582,15 +1653,24 @@ function renderEditor(
 }
 
 function renderCurrentFieldRow(field: SchemaField): HTMLElement {
+  let typeText: string = field.dataType;
+  if (field.consistencyRole && (field.dataType === 'integer' || field.dataType === 'float')) {
+    const { role, group } = field.consistencyRole;
+    typeText += ' — ' + (group === null
+      ? t('schema.consistencyRoleSummary', { role: roleLabel(role) })
+      : t('schema.consistencyRoleGroupSummary', { role: roleLabel(role), group: groupLabel(group) }));
+  } else if (field.dataType === 'enum' && multiSelectConfigOf(field) !== null) {
+    typeText += ` — ${t('schema.multiSelect')}`;
+  } else if (field.maxQuotes !== null) {
+    typeText += ` — ${t('schema.multiQuoteSummary', { max: field.maxQuotes })}`;
+  }
   return el('tr', {}, [
     el('td', { text: String(field.fieldIndex) }),
     el('td', { text: field.section }),
     el('td', { text: field.fieldName }),
     el('td', { text: field.fieldLabel }),
     el('td', { text: field.entityLevel }),
-    el('td', { text: field.dataType === 'enum' && multiSelectConfigOf(field) !== null
-      ? `${field.dataType} — ${t('schema.multiSelect')}` : field.maxQuotes === null ? field.dataType :
-      `${field.dataType} — ${t('schema.multiQuoteSummary', { max: field.maxQuotes })}` }),
+    el('td', { text: typeText }),
     el('td', { text: field.required ? t('schema.requiredYes') : '—' }),
   ]);
 }
@@ -1728,6 +1808,7 @@ function redraftAttrLabel(key: RedraftComparedKey): string {
   const keys: Partial<Record<RedraftComparedKey, MessageKey>> = {
     multiSelect: 'schema.multiSelect',
     allowDerivation: 'schema.allowDerivation',
+    consistencyRole: 'schema.consistencyRole',
     unit: 'schema.headUnit',
     allowedValues: 'schema.colAllowedValues',
     required: 'schema.headRequired',

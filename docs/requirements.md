@@ -1,6 +1,6 @@
-# sr-data-extraction-plugin 要件定義書（v0.58）
+# sr-data-extraction-plugin 要件定義書（v0.59）
 
-- **更新**: 2026-12-15（v0.58: 小分けの依頼の文面を、担当のアウトカムだけを返す指示に替え、先行の依頼の entity_key も担当のアウトカムの分だけを渡す。extract-data プロンプト版数 19。オフの版の依頼文の本文は変えない）
+- **更新**: 2026-12-21（v0.59: SchemaFields に末尾列 `consistency_role` を足し、数値の整合性チェックの役割を項目ごとに対応づける。issue #628。AI に送る文面は変えない）/ 2026-12-15（v0.58: 小分けの依頼の文面を、担当のアウトカムだけを返す指示に替え、先行の依頼の entity_key も担当のアウトカムの分だけを渡す。extract-data プロンプト版数 19。オフの版の依頼文の本文は変えない）
 
 - **更新**: 2026-12-15（v0.57: スキーマの版の設定「アウトカムを小分けで聞く」を追加。`SchemaVersions.outcomes_per_request` を末尾に足し、オンの版では outcome_result の項目をアウトカムの一覧の 2 件ずつに分けた依頼で抽出する。既定はオフ。保守方針の例外として本人が 2026-12-15 に決定。プロンプトの文面と版数 18 は変えない）
 
@@ -270,6 +270,7 @@ SR では 1 つの試験（trial）が複数の報告文書を持ちうる（本
 | exclusive_values | string | | 2026-10 追加（issue #307）。**ほかの選択肢と同時に選べない選択肢**（`\|` 区切り。例: `NA\|unclear`）。`allowed_values` の部分集合で、`multi_select` が TRUE のときだけ指定できる |
 | free_text_values | string | | 2026-10 追加（issue #307）。**自由記述を付けられる選択肢**（`\|` 区切り。例: `Other`）。`allowed_values` の部分集合で、`multi_select` が TRUE のときだけ指定できる。`exclusive_values` と同じ選択肢は指定できない |
 | allow_derivation | bool | | 2026-12 追加（issue #592。**末尾列**）。本文の報告数値からの計算を許可する。`SchemaField.allowDerivation` に対応し、integer / float のみ有効。空・列なしは false、`TRUE` / `true`（大文字・小文字は区別しない）だけ true（issue #600 で既定を変更）。保存時は先行する追加列と同じ方式でヘッダ末尾へ拡張する |
+| consistency_role | string | | 2026-12 追加（issue #628。**末尾列**）。数値の整合性チェックの役割。空 = 未設定。値は `<役割>`（群なし）か `<役割>:1` / `<役割>:2`（群 1 / 群 2）。役割は `events`（イベント数）・`total`（解析対象数）・`mean`・`sd`・`se`・`ci_lower`・`ci_upper`・`ci_level`・`median`・`q1`・`q3`・`min`・`max` の 13 個。integer / float の項目だけが持てる。規則は下の「整合性チェックの役割」。この列に値を持つ版を確定するときにヘッダ末尾へ追加する（`allow_derivation` と同じ方式）。列が無い・空・読めない値は未設定として読む |
 
 > **field_name の予約名**: `StudyData` の固定列名（`STUDY_DATA_FIXED_HEADERS`）は全 entity_level で使えない。`outcome_result` の行に限り、ma.csv のキー列名 `study_id`, `study_label`, `outcome_id`, `outcome_label`, `timepoint`, `timepoint_value`, `timepoint_unit`, `arm_id`, `arm_label`, `rob_tool`, `rob_overall_judgement`, `schema_version` も使えない。`study` の行に限り、tab1.csv のキー列名 `study_id`, `study_label`, `registration_id`, `n_documents`, `schema_version` も使えない（issue #553。`study_id` と `schema_version` は StudyData 固定列でもある）。arm / rob_domain の追加制約は無く、study の `timepoint` は引き続き使える。AI ドラフトは `<name>_reported`（さらに重なれば `_reported_2`, `_reported_3`…）に自動改名する。手入力では改名を求める。ma.csv・tab1.csv のキー列名に限り、現行の確定版に同じ field_id・同じ名前・同じ entity_level で既にある項目はそのまま保存できる（issue #553。StudyData は項目名で列を持ち、改名すると検証済みの値が新しい列へ移らないため。出力は R セットの値列名の規則で `<name>_field` にする）。再ドラフトでは、現行版に同じ名前・同じ entity_level の項目がある提案は改名せず、改名の候補は現行版の項目名も避ける。表のデザインの JSON / CSV の読み込みはキー列名でファイルを拒否せず、エディタで同じ判定をする。StudyData 固定列名は既存の項目でも使えない。両方の予約名に当たる場合は StudyData 固定列のエラーを優先する。
 
@@ -278,6 +279,14 @@ SR では 1 つの試験（trial）が複数の報告文書を持ちうる（本
 > **AI 再ドラフト時の field_id 継承（issue #197・2026-07-24）**: プロトコル改訂後に draft-schema skill を再実行して現行版と突き合わせる際（§4.3 参照）、**field_name の一致で既存 field_id を継承する**規約とする。突き合わせは trim 済みの field_name で行い、AI 提案（`field_id` を持たない）と現行項目が同名なら承認時にその項目の `field_id` を引き継ぎ、版をまたいだ改名追跡（`field_id` 一致 = 同一項目）を再ドラフト後も保つ。新規提案（現行に同名が無い）は通常の新規行と同じく確定時に UUID を採番する
 
 > **計算の許可の保持（issue #592・#600）**: `SchemaField.allowDerivation: boolean` は新規項目・AI ドラフト・プリセット・デモで `false` とする（issue #600 で既定を変更）。明示した設定（`true` / `false`）は、新しい版の保存（S6 からアウトカムを追加する際の保存を含む）・確定版から編集へ戻す操作・旧版への復帰・AI 再ドラフトの差分承認（redraftDiff）・シート間移送で保持する。JSON / CSV の読み込みで列が無い場合、一致する現行項目はその値を保持し、新規項目だけ `false` とする。既存行・旧ヘッダ・旧 JSON / CSV の単独読み出しで値が無い場合は `false`、`TRUE` / `true`（大文字・小文字は区別しない）だけ `true` と読む。スキーマ CSV 書き出し・シート間移送・再ドラフト差分・項目設定を列挙する相談用ドキュメント（consultDoc）・R セットのデータ辞書にも `max_quotes` と同様に設定を含める。S5 では integer / float の項目だけ「本文の数値から計算してよい」（英語: May be calculated from reported numbers）を表示し、既定 OFF とする。他の型では設定を無視し、操作部も出さない。
+
+> **整合性チェックの役割（issue #628・2026-12-21 本人決定）**: 数値の整合性チェック（issue #65。`src/features/verification/consistencyChecks.ts`）は、各規則が使う値を項目の**役割**で探す。項目の役割は次の順で決まる。(1) `consistency_role` に明示した役割（integer / float の項目だけ。他の型では明示の役割を無視する）。(2) 明示が無ければ、プリセットの項目名 14 個（`outcome_events`→events、`outcome_total`→total、`outcome_n`→total、`outcome_mean`→mean、`outcome_sd`→sd、`outcome_se`→se、`outcome_ci_lower`→ci_lower、`outcome_ci_upper`→ci_upper、`outcome_ci_level`→ci_level、`outcome_median`→median、`outcome_q1`→q1、`outcome_q3`→q3、`outcome_min`→min、`outcome_max`→max。完全一致）から決まる役割（群なし。データ型を問わない＝従来どおり）。(3) どちらも無ければ役割なし。役割は人が S5 で選ぶ。既定は未設定で、AI ドラフト・プリセット・デモ・CSV / JSON の列なしの新規項目は未設定。AI の下書き・抽出・相談用ドキュメント（consultDoc）・ヘルプ相談の文面には役割を含めない（AI の結果を変えないため）。項目名からの推定はプリセットの 14 個の完全一致だけで、それ以外の名前から役割を推定しない。
+> - **群**: 1 行（CellGroup）に両群の値が並ぶ表（例: `experimental_cases`・`experimental_n`・`control_cases`・`control_n`）のため、役割に群（なし / 1 / 2）を添える。チェックは CellGroup の中を群ごとに分け、群なし・群 1・群 2 のそれぞれに全規則を当てる（群をまたいだ比較はしない）。群なしは従来の 1 群の扱い。
+> - **解析対象数**: 二値の解析対象数と連続の人数は 1 つの役割 `total` にまとめる。`total` の項目は B1（events ≤ total）・B2_total（total ≥ 0）・C2（n ≥ 2 の判定）に使う。従来の C1_n（n ≥ 0）は B2_total と同じ項目の同じ確認になるため B2_total に寄せ、規則は 15 個とする（適用の状況で二重に数えない）。
+> - **重複**: 同じ CellGroup に同じ役割・同じ群の項目が 2 つ以上あるとき、チェックは値のある（空・NR でない）項目のうち表の並び順で先頭のものを使い、どれも値が無ければ先頭の項目を使う（両方のプリセットを入れた表では各行に `outcome_total` と `outcome_n` があり、空の方を使って従来のチェックを失わないため）。S5 は編集中に、明示の役割を含む重複だけを警告する（プリセット名どうしの重複は警告しない）。重複を数える単位は判定画面の CellGroup に合わせ、study は節（section）が連続する範囲ごと、それ以外は entity_level ごととする。保存は止めない。
+> - **保持**: 明示した役割は、`allow_derivation` と同じ経路（新しい版の保存・確定版から編集へ戻す・旧版への復帰・AI 再ドラフトの差分承認・シート間移送・スキーマ CSV の読み書き・R セットのデータ辞書）で保持する。再ドラフトの AI 提案は役割を持たないので、field_name が一致した現行項目の役割を引き継ぐ。JSON / CSV の読み込みで列（JSON はキー）が無い場合、一致する現行項目はその値を保持し、新規項目は未設定とする。列があって空欄なら未設定として読む（書き出しは未設定を空欄で書くため、読み戻して役割を外せるようにする。`allow_derivation` の空欄＝保持とは扱いが違う）。データ型を integer / float 以外へ変えた項目は、保存時に役割を空にする。CSV の読み込みで読めない値は、行の検証エラーにする（シートからの読み出しでは未設定として読む）。
+> - **抽出済みの研究への反映**: 判定画面（S8 の AI ありの経路）とダッシュボードの警告は、研究を抽出した版の項目に、最新の確定版で同じ field_id を持つ項目の役割（未設定を含む）を重ねて使う。役割は AI の抽出に関わらないため、役割だけを変えた版を確定すれば再抽出せずに効く。項目の型・名前は抽出した版のまま使う。独立入力・裁定はもともと最新の確定版の項目を使う。
+> - **旧版との互換性**: 役割に対応する前の版の拡張で版を確定し直すと、`consistency_role` 列の設定は引き継がれない（`max_quotes` と同じ既知の制約）。
 
 #### `SchemaOutcomes`（v0.46 新設・20 タブ目・追記型。issue #539）
 

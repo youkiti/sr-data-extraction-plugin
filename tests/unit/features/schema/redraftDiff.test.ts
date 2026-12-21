@@ -613,6 +613,18 @@ describe('buildRevertDiff', () => {
 
 // ファイルからの読み込み（issue #316）: 最新版と field_name で突き合わせる
 describe('buildImportDiff / applyImportDiff', () => {
+  test('役割が null なら解除を差分にし、未指定なら現在の役割を維持する', () => {
+    const consistencyRole = { role: 'sd', group: 1 } as const;
+    const current = makeField({ dataType: 'float', consistencyRole });
+    const cleared = buildImportDiff([current], [makeRow({ dataType: 'float', consistencyRole: null })]);
+    expect(cleared.changed[0]?.changes).toEqual([{ key: 'consistencyRole', before: 'sd:1', after: '' }]);
+    expect(applyImportDiff(cleared, defaultRedraftSelection(cleared))[0]?.consistencyRole).toBeNull();
+
+    const kept = buildImportDiff([current], [makeRow({ dataType: 'float', consistencyRole: undefined })]);
+    expect(kept.changed).toEqual([]);
+    expect(applyImportDiff(kept, defaultRedraftSelection(kept))[0]?.consistencyRole).toEqual(consistencyRole);
+  });
+
   const current = [
     makeField({ fieldId: 'f-same', fieldName: 'same', schemaVersion: 2 }),
     makeField({
@@ -717,4 +729,19 @@ describe('buildImportDiff / applyImportDiff', () => {
       'new_field',
     ]);
   });
+});
+
+test('再ドラフト・旧形式の読み込み・版の復元で役割を保持し、明示した変更は比較する', () => {
+  const consistencyRole = { role: 'sd', group: 1 } as const;
+  const current = makeField({ dataType: 'float', consistencyRole });
+  const proposal = makeRow({ dataType: 'float', fieldLabel: '変更' });
+  const draft = buildRedraftDiff([current], [proposal]);
+  expect(applyRedraftDiff(draft, defaultRedraftSelection(draft))[0]?.consistencyRole).toEqual(consistencyRole);
+  const imported = buildImportDiff([current], [proposal, makeRow({ fieldName: 'new' })]);
+  expect(applyImportDiff(imported, defaultRedraftSelection(imported)).map((r) => r.consistencyRole))
+    .toEqual([consistencyRole, null]);
+  const explicit = buildImportDiff([current], [makeRow({ dataType: 'float', consistencyRole: { role: 'sd', group: 2 } })]);
+  expect(explicit.changed[0]?.changes).toEqual([{ key: 'consistencyRole', before: 'sd:1', after: 'sd:2' }]);
+  const revert = buildRevertDiff([makeField({ dataType: 'float' })], [current]);
+  expect(applyRevertDiff(revert, defaultRevertSelection(revert), [current])[0]?.consistencyRole).toEqual(consistencyRole);
 });

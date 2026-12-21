@@ -1,5 +1,6 @@
 // SchemaVersions / SchemaFields タブの読み書き（requirements.md §3.2）。
 // 追記型・上書き禁止: 版の確定は常に新しい schema_version の行群を追記する
+import { formatConsistencyRole, parseConsistencyRole } from '../../domain/consistencyRole';
 import type { SchemaField, EntityLevel, FieldDataType } from '../../domain/schemaField';
 import type { SchemaCreatedByType, SchemaVersion } from '../../domain/schemaVersion';
 import { multiSelectConfigOf, splitPipeList } from '../../domain/multiSelect';
@@ -86,9 +87,10 @@ export async function appendSchemaFields(
       throw new Error(`SchemaFields のヘッダ ${index + 1} 列目が "${FIELDS_HEADER[index]}" ではありません`);
     }
   });
-  const requiredWidth = fields.some((field) => field.allowDerivation !== undefined) ? FIELDS_HEADER.length
-    : fields.some((field) => multiSelectConfigOf(field) !== null) ? 19
-      : fields.some((field) => field.maxQuotes !== null) ? 16 : header.length;
+  const requiredWidth = fields.some((field) => field.consistencyRole != null) ? FIELDS_HEADER.length
+    : fields.some((field) => field.allowDerivation !== undefined) ? 20
+      : fields.some((field) => multiSelectConfigOf(field) !== null) ? 19
+        : fields.some((field) => field.maxQuotes !== null) ? 16 : header.length;
   if (header.length < requiredWidth) {
     header = FIELDS_HEADER.slice(0, requiredWidth);
     await updateRow(spreadsheetId, 'SchemaFields', 1, header, deps);
@@ -111,6 +113,7 @@ export async function appendSchemaFields(
       ai_generated: field.aiGenerated,
       note: field.note,
       max_quotes: field.maxQuotes,
+      consistency_role: formatConsistencyRole(field.consistencyRole) || null,
       allow_derivation: field.allowDerivation === true,
       multi_select: multiSelectConfigOf(field) !== null ? true : null,
       exclusive_values: multiSelectConfigOf(field)?.exclusiveValues.join('|') || null,
@@ -191,6 +194,7 @@ function fromFieldRow(row: readonly string[]): SchemaField {
     if (idx < 0) return '';
     return row[idx] ?? '';
   };
+  const consistencyRole = parseConsistencyRole(cell('consistency_role'));
   const fieldIndex = Number.parseInt(cell('field_index'), 10);
   return {
     // 呼び出し元（getSchemaFieldsByVersion）が version 一致行だけを渡すため必ず数値
@@ -209,6 +213,7 @@ function fromFieldRow(row: readonly string[]): SchemaField {
     example: emptyToNull(cell('example')),
     aiGenerated: toBool(cell('ai_generated')),
     note: emptyToNull(cell('note')),
+    consistencyRole: consistencyRole === 'invalid' ? null : consistencyRole,
     allowDerivation: cell('allow_derivation').trim().toLowerCase() === 'true',
     maxQuotes: cell('max_quotes').trim() !== '' && Number.isInteger(Number(cell('max_quotes')))
       ? Number(cell('max_quotes')) : null,

@@ -154,6 +154,8 @@ export const SHEET_HEADERS: Record<SheetTabName, readonly string[]> = {
     'exclusive_values',
     'free_text_values',
     'allow_derivation',
+    // 数値の整合性チェックの役割。旧版の列なし・空欄は未設定。
+    'consistency_role',
   ],
   ExtractionRuns: [
     'run_id',
