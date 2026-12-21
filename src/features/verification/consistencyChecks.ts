@@ -291,6 +291,7 @@ export function countGroupConsistencyCoverage(group: CellGroup): ConsistencyCove
     }
   }
 
+  const insufficientFields = new Set<string>();
   const counts = { applied: 0, not_applicable: 0, insufficient: 0 };
   const rules = CONSISTENCY_RULES.map(({ id, fields }) => {
     let status: ConsistencyRuleStatus;
@@ -301,6 +302,9 @@ export function countGroupConsistencyCoverage(group: CellGroup): ConsistencyCove
       status = 'applied';
     } else {
       status = 'insufficient';
+      for (const name of fields) {
+        insufficientFields.add(name);
+      }
     }
     counts[status]++;
     return { id, status };
@@ -310,7 +314,7 @@ export function countGroupConsistencyCoverage(group: CellGroup): ConsistencyCove
     applied: counts.applied,
     notApplicable: counts.not_applicable,
     insufficient: counts.insufficient,
-    unreadableFields,
+    unreadableFields: unreadableFields.filter(({ fieldName }) => insufficientFields.has(fieldName)),
   };
 }
 

@@ -2996,6 +2996,19 @@ describe('createVerificationPanel: フォーカスモード（issue #38）', () 
   });
 
   describe('数値の整合性チェックの適用状況', () => {
+    test.each(['list', 'focus'] as const)('%s: study タブでは対象と同名の項目があっても適用状況を出さない', async (layoutMode) => {
+      const { panel } = await createPanel(
+        {
+          fields: [makeField({ entityLevel: 'study', fieldName: 'outcome_sd', dataType: 'float' })],
+          evidence: [makeEvidence({ value: '2' })],
+        },
+        { layoutMode },
+      );
+      expect(panel.root.querySelector('.verify__cell')).not.toBeNull();
+      expect(panel.root.querySelector('.verify__consistency-coverage')).toBeNull();
+      panel.dispose();
+    });
+
     test.each(['list', 'focus'] as const)('%s: 対象項目がなければタブ全体で 1 回だけ案内する', async (layoutMode) => {
       const fields = OUTCOME_UNIT_FIELDS.map((field) => ({ ...field, fieldName: field.fieldId }));
       const { panel } = await createPanel(

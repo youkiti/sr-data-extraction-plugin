@@ -463,6 +463,26 @@ describe('整合性チェックの適用状況', () => {
     expect(result.rules).toContainEqual({ id: 'C1_se', status: 'applied' });
   });
 
+  test('数値でない平均値を使う規則がすべて対象外なら、平均値を名指ししない', () => {
+    const result = countGroupConsistencyCoverage(group([
+      makeCell('outcome_sd', 'float', '2'),
+      makeCell('outcome_mean', 'float', '1e3'),
+    ]));
+    expect(result).toMatchObject({ applied: 1, insufficient: 0, unreadableFields: [] });
+    expect(result.rules).toContainEqual({ id: 'C1_sd', status: 'applied' });
+  });
+
+  test('総数を数値として読めずに 2 規則が材料不足なら、総数を 1 回だけ示す', () => {
+    const total = makeCell('outcome_total', 'integer', '1e3');
+    const result = countGroupConsistencyCoverage(group([total, makeCell('outcome_events', 'integer', '2')]));
+    expect(result).toMatchObject({ applied: 1, insufficient: 2 });
+    expect(result.rules).toContainEqual({ id: 'B1', status: 'insufficient' });
+    expect(result.rules).toContainEqual({ id: 'B2_total', status: 'insufficient' });
+    expect(result.unreadableFields).toEqual([
+      { cellKey: total.cellKey, fieldName: 'outcome_total', label: 'outcome_total', raw: '1e3' },
+    ]);
+  });
+
   test('数値でない値は複数規則に使われてもセル順に 1 回ずつ示す', () => {
     const total = makeCell('outcome_total', 'integer', ' 1e3 ');
     const events = makeCell('outcome_events', 'integer', '2', ' 不明 ');
