@@ -262,3 +262,14 @@ test('一覧と正の整数がそろうときだけ版に小分け設定を保�
     expect((await saveSchemaVersion({ ...params, ...patch }, { google })).version).not.toHaveProperty('outcomesPerRequest');
   }
 });
+
+test('役割は数値型だけに保存し、他の型へ変更したら消す', async () => {
+  const consistencyRole = { role: 'mean', group: 1 } as const;
+  const rows = (['integer', 'float', 'text'] as const).map((dataType, index) =>
+    makeRow({ fieldName: `value_${index}`, dataType, consistencyRole }));
+  const result = await saveSchemaVersion({
+    spreadsheetId: 's', rows, outcomes: [], listModeBefore: false,
+    parentVersion: 1, protocolVersion: 1, createdByType: 'user_edit', createdBy: '', note: null,
+  }, { google });
+  expect(result.fields.map((field) => field.consistencyRole)).toEqual([consistencyRole, consistencyRole, null]);
+});

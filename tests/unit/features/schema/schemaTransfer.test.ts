@@ -231,3 +231,14 @@ test('JSON の小分け設定はオンだけ出力し、旧形式はオフとし
 test.each([null, '2', 0, -1, 1.5])('JSON の小分け設定 %p は不正', (outcomesPerRequest) => {
   expect(() => parseSchemaExport(fileWith([VALID_RAW], { outcomesPerRequest }))).toThrow(SchemaImportError);
 });
+
+test('JSON の役割を文字列で移送し、列なしは未指定、不正な型と値は拒否する', () => {
+  const consistencyRole = { role: 'mean', group: 2 } as const;
+  const text = serializeSchemaExport([makeField({ dataType: 'float', consistencyRole })], SOURCE);
+  expect(JSON.parse(text).fields[0].consistencyRole).toBe('mean:2');
+  expect(parseSchemaExport(text).rows[0]?.consistencyRole).toEqual(consistencyRole);
+  expect(parseSchemaExport(fileWith([VALID_RAW])).rows[0]?.consistencyRole).toBeUndefined();
+  for (const invalid of [2, 'mean:0']) {
+    expect(() => parseSchemaExport(fileWith([{ ...VALID_RAW, consistencyRole: invalid }]))).toThrow('consistencyRole');
+  }
+});

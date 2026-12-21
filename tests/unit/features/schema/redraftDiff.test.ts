@@ -718,3 +718,18 @@ describe('buildImportDiff / applyImportDiff', () => {
     ]);
   });
 });
+
+test('再ドラフト・旧形式の読み込み・版の復元で役割を保持し、明示した変更は比較する', () => {
+  const consistencyRole = { role: 'sd', group: 1 } as const;
+  const current = makeField({ dataType: 'float', consistencyRole });
+  const proposal = makeRow({ dataType: 'float', fieldLabel: '変更' });
+  const draft = buildRedraftDiff([current], [proposal]);
+  expect(applyRedraftDiff(draft, defaultRedraftSelection(draft))[0]?.consistencyRole).toEqual(consistencyRole);
+  const imported = buildImportDiff([current], [proposal, makeRow({ fieldName: 'new' })]);
+  expect(applyImportDiff(imported, defaultRedraftSelection(imported)).map((r) => r.consistencyRole))
+    .toEqual([consistencyRole, null]);
+  const explicit = buildImportDiff([current], [makeRow({ dataType: 'float', consistencyRole: { role: 'sd', group: 2 } })]);
+  expect(explicit.changed[0]?.changes).toEqual([{ key: 'consistencyRole', before: 'sd:1', after: 'sd:2' }]);
+  const revert = buildRevertDiff([makeField({ dataType: 'float' })], [current]);
+  expect(applyRevertDiff(revert, defaultRevertSelection(revert), [current])[0]?.consistencyRole).toEqual(consistencyRole);
+});

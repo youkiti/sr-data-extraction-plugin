@@ -3,6 +3,7 @@
 // 列は SchemaFields の列のうち版をまたいで意味を持つもの（JSON 書き出し #316 と同じ範囲）。
 // 読み込みは見出し名で列を照合するため、列の順は問わず、知らない列（シート側のメモ列など）は無視する。
 // 行の順がそのまま項目の順になる
+import { formatConsistencyRole, parseConsistencyRole } from '../../domain/consistencyRole';
 import { multiSelectConfigOf } from '../../domain/multiSelect';
 import type { EntityLevel, FieldDataType, SchemaField } from '../../domain/schemaField';
 import { buildCsv, CSV_BOM } from '../export/csvEncode';
@@ -29,6 +30,7 @@ export const SCHEMA_CSV_COLUMNS = [
   'exclusive_values',
   'free_text_values',
   'allow_derivation',
+  'consistency_role',
 ] as const;
 
 type SchemaCsvColumn = (typeof SCHEMA_CSV_COLUMNS)[number];
@@ -66,6 +68,7 @@ export function serializeSchemaCsv(fields: readonly SchemaField[]): string {
         extraction_instruction: field.extractionInstruction,
         example: field.example ?? '',
         note: field.note ?? '',
+        consistency_role: formatConsistencyRole(field.consistencyRole),
         allow_derivation: field.allowDerivation === true ? 'TRUE' : 'FALSE',
         max_quotes: field.maxQuotes === null ? '' : String(field.maxQuotes),
         multi_select: config === null ? 'FALSE' : 'TRUE',
@@ -157,6 +160,10 @@ function toEditorRow(cells: readonly string[], positions: Map<SchemaCsvColumn, n
   if (multiSelect === null) {
     throw invalidValue(row, 'multi_select', cell('multi_select').trim(), 'TRUE / FALSE');
   }
+  const consistencyRole = parseConsistencyRole(cell('consistency_role'));
+  if (consistencyRole === 'invalid') {
+    throw invalidValue(row, 'consistency_role', cell('consistency_role'), '<role> / <role>:1 / <role>:2');
+  }
   const allowDerivation = cell('allow_derivation').trim() === '' ? undefined : parseBool(cell('allow_derivation'));
   if (allowDerivation === null) {
     throw invalidValue(row, 'allow_derivation', cell('allow_derivation'), 'TRUE / FALSE');
@@ -180,6 +187,7 @@ function toEditorRow(cells: readonly string[], positions: Map<SchemaCsvColumn, n
     aiGenerated: false,
     note: optional(cell('note')),
     allowDerivation,
+    consistencyRole: consistencyRole ?? undefined,
     maxQuotes: maxQuotesText === '' ? null : Number(maxQuotesText),
     multiSelect,
     exclusiveValues: multiSelect ? optional(cell('exclusive_values')) : null,

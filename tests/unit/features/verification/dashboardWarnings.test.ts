@@ -69,3 +69,11 @@ test('計算値の入力引用が見つからないときは計算値の不一�
     ...none, derivation: 1, firstCellKey: calculated.cellKey,
   });
 });
+
+test('プリセット名がなくても役割を設定した表の整合性違反を数える', () => {
+  const cases = cell('cases', '12');
+  const n = cell('n', '10');
+  cases.field = { ...cases.field, dataType: 'integer', consistencyRole: { role: 'events', group: 1 } };
+  n.field = { ...n.field, dataType: 'integer', consistencyRole: { role: 'total', group: 1 } };
+  expect(collectDashboardWarnings([tab(cases, n)]).consistency).toBe(2);
+});

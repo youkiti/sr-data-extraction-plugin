@@ -381,3 +381,11 @@ test.each([['ja', 'いいえ', 'はい'], ['en', 'No', 'Yes']] as const)(
     }
   },
 );
+
+test('役割と群を指定しても相談用文書は変わらない', () => {
+  const field = makeField({ dataType: 'float' });
+  const html = buildSchemaConsultDocHtml(base({ fields: [field] }));
+  expect(buildSchemaConsultDocHtml(base({
+    fields: [{ ...field, consistencyRole: { role: 'mean', group: 2 } }],
+  }))).toBe(html);
+});

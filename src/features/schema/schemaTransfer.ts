@@ -2,6 +2,7 @@
 // 別のプロジェクトで読み戻せるようにする純関数群。DOM・store・ネットワークには依存しない。
 // field_id・schema_version・ai_generated は書き出さない（読み込み先で振り直す。
 // 既存項目との突き合わせは field_name で行う — redraftDiff.ts の buildImportDiff）
+import { formatConsistencyRole, parseConsistencyRole } from '../../domain/consistencyRole';
 import { multiSelectConfigOf } from '../../domain/multiSelect';
 import type { EntityLevel, FieldDataType, SchemaField } from '../../domain/schemaField';
 import { t, type MessageKey } from '../../lib/i18n';
@@ -54,6 +55,7 @@ export interface SchemaExportField {
   note: string | null;
   maxQuotes: number | null;
   allowDerivation?: boolean;
+  consistencyRole?: string;
   multiSelect: { exclusiveValues: string[]; freeTextValues: string[] } | null;
 }
 
@@ -119,6 +121,7 @@ export function serializeSchemaExport(
           note: field.note,
           maxQuotes: field.maxQuotes,
           allowDerivation: field.allowDerivation === true,
+          consistencyRole: formatConsistencyRole(field.consistencyRole),
           multiSelect: config === null
             ? null
             : { exclusiveValues: [...config.exclusiveValues], freeTextValues: [...config.freeTextValues] },
@@ -166,6 +169,11 @@ function toEditorRow(raw: unknown): SchemaEditorRow | string {
   if (raw.allowDerivation !== undefined && typeof raw.allowDerivation !== 'boolean') {
     return 'allowDerivation';
   }
+  if (raw.consistencyRole !== undefined && typeof raw.consistencyRole !== 'string') {
+    return 'consistencyRole';
+  }
+  const consistencyRole = parseConsistencyRole(raw.consistencyRole ?? '');
+  if (consistencyRole === 'invalid') return 'consistencyRole';
   const multiSelect = raw.multiSelect;
   if (
     multiSelect !== null &&
@@ -188,6 +196,7 @@ function toEditorRow(raw: unknown): SchemaEditorRow | string {
     aiGenerated: false,
     note: raw.note as string | null,
     maxQuotes: raw.maxQuotes as number | null,
+    consistencyRole: consistencyRole ?? undefined,
     allowDerivation: raw.allowDerivation as boolean | undefined,
     multiSelect: multiSelect !== null,
     exclusiveValues: multiSelect === null ? null : (multiSelect.exclusiveValues as string[]).join('|') || null,

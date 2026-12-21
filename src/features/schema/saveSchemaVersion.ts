@@ -114,6 +114,7 @@ export async function saveSchemaVersion(
     note: row.note,
     maxQuotes: row.maxQuotes,
     allowDerivation: row.allowDerivation === true,
+    consistencyRole: row.dataType === 'integer' || row.dataType === 'float' ? row.consistencyRole ?? null : null,
     multiSelect: row.dataType === 'enum' && row.multiSelect ? {
       exclusiveValues: splitPipeList(row.exclusiveValues),
       freeTextValues: splitPipeList(row.freeTextValues),

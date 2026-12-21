@@ -83,9 +83,9 @@ describe('serializeSchemaCsv', () => {
     expect(csv.startsWith('﻿')).toBe(true);
     const lines = csv.slice(1).split('\r\n');
     expect(lines[0]).toBe(SCHEMA_CSV_COLUMNS.join(','));
-    expect(lines[1]).toBe('methods,study_design,研究デザイン,study,text,,,TRUE,Report the design.,,,,FALSE,,,FALSE');
+    expect(lines[1]).toBe('methods,study_design,研究デザイン,study,text,,,TRUE,Report the design.,,,,FALSE,,,FALSE,');
     expect(lines[2]).toBe(
-      'methods,symptoms,"症状, 複数",study,enum,mg,a|b|none,FALSE,Report the design.,a,"メモ ""引用""",3,TRUE,none,b,FALSE',
+      'methods,symptoms,"症状, 複数",study,enum,mg,a|b|none,FALSE,Report the design.,a,"メモ ""引用""",3,TRUE,none,b,FALSE,',
     );
     expect(lines[3]).toBe('');
   });
@@ -199,4 +199,16 @@ describe('parseSchemaCsv', () => {
       '読み込んだ項目にエラーが 2 件あります（先頭: 2 行目 field_name "a" が重複しています）。',
     );
   });
+});
+
+test('役割と群を CSV で往復し、旧形式と空欄は未指定、不正な指定は行エラーにする', () => {
+  const consistencyRole = { role: 'sd', group: 1 } as const;
+  const csv = serializeSchemaCsv([makeField({ dataType: 'float', consistencyRole })]);
+  expect(csv).toContain('allow_derivation,consistency_role\r\n');
+  expect(parseSchemaCsv(csv)[0]?.consistencyRole).toEqual(consistencyRole);
+  const row = 'methods,test,Test,study,float,Report';
+  expect(parseSchemaCsv(`${HEADER}\n${row}`)[0]?.consistencyRole).toBeUndefined();
+  const prefix = `${HEADER},consistency_role\n${row},`;
+  expect(parseSchemaCsv(prefix)[0]?.consistencyRole).toBeUndefined();
+  expectImportError(prefix + 'sd:3', '2 行目の consistency_role の値「sd:3」は使えません（使える値: <role> / <role>:1 / <role>:2）。');
 });

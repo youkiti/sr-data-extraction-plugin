@@ -53,6 +53,7 @@ describe('buildDataDictionaryCsv', () => {
       '120',
       '1',
       'false',
+      '',
     ]);
     expect(records[2]).toEqual([
       'f-2',
@@ -72,6 +73,7 @@ describe('buildDataDictionaryCsv', () => {
       '',
       '1',
       'false',
+      '',
     ]);
   });
 });
@@ -93,4 +95,13 @@ test('複数選択の設定をデータ辞書に出力する', () => {
   })]).csv);
   expect(records[1]?.slice(DATA_DICTIONARY_HEADER.indexOf('multi_select'), DATA_DICTIONARY_HEADER.indexOf('multi_select') + 3))
     .toEqual(['TRUE', 'NA|unclear', 'Other']);
+});
+
+test('データ辞書には項目名由来を含めず明示した役割だけを出力する', () => {
+  const records = parseCsv(buildDataDictionaryCsv([
+    makeField({ fieldIndex: 1, fieldName: 'outcome_n', dataType: 'integer' }),
+    makeField({ fieldIndex: 2, dataType: 'integer', consistencyRole: { role: 'total', group: 1 } }),
+  ]).csv);
+  expect(records[0]?.slice(-2)).toEqual(['allow_derivation', 'consistency_role']);
+  expect(records.slice(1).map((row) => row.at(-1))).toEqual(['', 'total:1']);
 });

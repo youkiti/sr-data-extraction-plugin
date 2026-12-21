@@ -2,6 +2,7 @@
 // プロトコル改訂後に AI へ表デザインを再ドラフトさせた結果（SchemaEditorRow[]）と、
 // 現行スキーマ版（SchemaField[]）を突き合わせて差分を作る純粋関数群。
 // DOM・store・ネットワークには一切依存しない（差分画面の描画・サービス配線は Chunk B）
+import { formatConsistencyRole } from '../../domain/consistencyRole';
 import { multiSelectConfigOf, splitPipeList } from '../../domain/multiSelect';
 import type { MultiSelectConfig } from '../../domain/schemaField';
 import type { SchemaField } from '../../domain/schemaField';
@@ -24,6 +25,7 @@ export type RedraftComparedKey =
   | 'multiSelect'
   | 'maxQuotes'
   | 'allowDerivation'
+  | 'consistencyRole'
   | 'example';
 
 /** 比較する順序（差分表示の列順に対応させる） */
@@ -38,6 +40,7 @@ const COMPARED_KEYS: readonly RedraftComparedKey[] = [
   'extractionInstruction',
   'maxQuotes',
   'allowDerivation',
+  'consistencyRole',
   'multiSelect',
   'example',
 ];
@@ -116,6 +119,7 @@ type ComparableSource = Pick<
   | 'multiSelect'
   | 'maxQuotes'
   | 'allowDerivation'
+  | 'consistencyRole'
   | 'example'
 >;
 
@@ -156,6 +160,8 @@ function stringifyAttr(key: RedraftComparedKey, source: ComparableSource): strin
     }
     case 'maxQuotes':
       return source.maxQuotes === null ? null : String(source.maxQuotes);
+    case 'consistencyRole':
+      return formatConsistencyRole(source.consistencyRole);
     case 'allowDerivation':
       return String(source.allowDerivation === true);
     case 'example':
@@ -255,13 +261,15 @@ export function buildRedraftDiff(
       freeTextValues: config.freeTextValues.filter((value) => allowed.includes(value)),
     } : null;
     const patch = {
+      consistencyRole: field.consistencyRole ?? null,
       allowDerivation: field.allowDerivation === true,
       maxQuotes,
       multiSelect: multiSelect !== null,
       exclusiveValues: multiSelect?.exclusiveValues.join('|') || null,
       freeTextValues: multiSelect?.freeTextValues.join('|') || null,
     };
-    const inherited = proposed.allowDerivation === patch.allowDerivation && proposed.maxQuotes === patch.maxQuotes && proposed.multiSelect === patch.multiSelect
+    const inherited = (proposed.consistencyRole ?? null) === patch.consistencyRole
+      && proposed.allowDerivation === patch.allowDerivation && proposed.maxQuotes === patch.maxQuotes && proposed.multiSelect === patch.multiSelect
       && proposed.exclusiveValues === patch.exclusiveValues && proposed.freeTextValues === patch.freeTextValues
       ? proposed : { ...proposed, ...patch };
     const rowChanges = computeChanges(field, { ...inherited, multiSelect });
@@ -325,6 +333,7 @@ export function schemaFieldToEditorRow(field: SchemaField): SchemaEditorRow {
     aiGenerated: field.aiGenerated,
     note: field.note,
     maxQuotes: field.maxQuotes,
+    consistencyRole: field.consistencyRole ?? null,
     allowDerivation: field.allowDerivation === true,
     multiSelect: multiSelectConfigOf(field) !== null,
     exclusiveValues: multiSelectConfigOf(field)?.exclusiveValues.join('|') || null,
@@ -548,7 +557,9 @@ export function buildImportDiff(
     const name = field.fieldName.trim();
     const importedRow = importedByName.get(name);
     const row = importedRow === undefined ? undefined : {
-      ...importedRow, allowDerivation: importedRow.allowDerivation ?? field.allowDerivation ?? false,
+      ...importedRow,
+      consistencyRole: importedRow.consistencyRole ?? field.consistencyRole ?? null,
+      allowDerivation: importedRow.allowDerivation ?? field.allowDerivation ?? false,
     };
     if (row === undefined) {
       const item: RedraftRemovedItem = { current: field };
@@ -569,7 +580,7 @@ export function buildImportDiff(
   }
   const addedNames = new Set(importedByName.keys());
   const added: RedraftAddedItem[] = Array.from(importedByName.values()).map((row) => ({
-    row: { ...row, fieldId: null, allowDerivation: row.allowDerivation ?? false },
+    row: { ...row, fieldId: null, allowDerivation: row.allowDerivation ?? false, consistencyRole: row.consistencyRole ?? null },
   }));
   const importOrder = Array.from(new Set(imported.map((row) => row.fieldName.trim())));
   return {

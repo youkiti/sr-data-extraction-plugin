@@ -85,7 +85,7 @@ test.each(['FALSE', 'false', '', 'TRUE', 'true', ' TrUe '])('計算許可 %s の
   expect(fields[0]?.allowDerivation).toBe(cell.trim().toLowerCase() === 'true');
   jest.mocked(getBatchValues).mockResolvedValue([[FIELDS_HEADER.slice(0, 19)]]);
   await appendSchemaFields('s', fields, deps);
-  expect(updateRow).toHaveBeenCalledWith('s', 'SchemaFields', 1, FIELDS_HEADER, deps);
+  expect(updateRow).toHaveBeenCalledWith('s', 'SchemaFields', 1, FIELDS_HEADER.slice(0, 20), deps);
   expect(appendRowsMock.mock.calls[0]?.[2][0]?.[19]).toBe(cell.trim().toLowerCase() === 'true');
 });
 
@@ -186,6 +186,7 @@ describe('appendSchemaVersion / appendSchemaFields', () => {
           null,
           null,
           false,
+          null,
         ],
       ],
       deps,
@@ -268,6 +269,7 @@ describe('getSchemaFieldsByVersion', () => {
     expect(fields[0]).toEqual({
       maxQuotes: null,
       allowDerivation: false,
+      consistencyRole: null,
       multiSelect: null,
       schemaVersion: 1,
       fieldId: 'f-1',
@@ -389,11 +391,11 @@ test('先頭15列のヘッダが異なっても従来の位置で読み取る', 
   });
 });
 
-test('20列目以降の利用者追加列は検査せず空セルを追記する', async () => {
+test('22列目以降の利用者追加列は検査せず空セルを追記する', async () => {
   jest.mocked(getBatchValues).mockResolvedValue([[[...FIELDS_HEADER, 'custom', 'another']]]);
   await appendSchemaFields('sheet-1', [FIELD], deps);
-  expect(appendRowsMock.mock.calls[0]?.[2][0]).toHaveLength(22);
-  expect(appendRowsMock.mock.calls[0]?.[2][0]?.slice(20)).toEqual([null, null]);
+  expect(appendRowsMock.mock.calls[0]?.[2][0]).toHaveLength(23);
+  expect(appendRowsMock.mock.calls[0]?.[2][0]?.slice(21)).toEqual([null, null]);
   expect(updateRow).not.toHaveBeenCalled();
 });
 
@@ -465,4 +467,24 @@ describe('版ごとのアウトカムの小分け設定', () => {
       expect((await listSchemaVersions('s', deps))[0]?.outcomesPerRequest).toBe(size);
     },
   );
+});
+
+test('明示した役割があれば 21 列に拡張し、群とともに読み戻す', async () => {
+  const consistencyRole = { role: 'events', group: 2 } as const;
+  jest.mocked(getBatchValues).mockResolvedValue([[FIELDS_HEADER.slice(0, 20)]]);
+  await appendSchemaFields('s', [{ ...FIELD, consistencyRole }], deps);
+  expect(updateRow).toHaveBeenCalledWith('s', 'SchemaFields', 1, FIELDS_HEADER, deps);
+  const row = appendRowsMock.mock.calls[0]![2][0]!;
+  expect(row).toHaveLength(21);
+  expect(row[20]).toBe('events:2');
+  getSheetValuesMock.mockResolvedValue([FIELDS_HEADER, row.map((value) => String(value ?? ''))]);
+  expect((await getSchemaFieldsByVersion('s', 2, deps))[0]?.consistencyRole).toEqual(consistencyRole);
+});
+
+test('役割の列なし・短い行・読めない指定は未設定とする', async () => {
+  const row = fieldRow({ consistency_role: 'mean' });
+  getSheetValuesMock.mockResolvedValue([FIELDS_HEADER.slice(0, 20), row, row.slice(0, 15)]);
+  expect((await getSchemaFieldsByVersion('s', 1, deps)).map((field) => field.consistencyRole)).toEqual([null, null]);
+  getSheetValuesMock.mockResolvedValue([FIELDS_HEADER, fieldRow({ consistency_role: 'mean:3' }), row.slice(0, 20)]);
+  expect((await getSchemaFieldsByVersion('s', 1, deps)).map((field) => field.consistencyRole)).toEqual([null, null]);
 });

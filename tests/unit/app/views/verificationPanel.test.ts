@@ -3018,7 +3018,7 @@ describe('createVerificationPanel: フォーカスモード（issue #38）', () 
       const notes = panel.root.querySelectorAll('#verify-consistency-not-applicable');
       expect(notes).toHaveLength(1);
       expect(notes[0]?.textContent).toContain(
-        'この表のアウトカムの項目は、数値の整合性チェックの対象外です。警告が出ないことは、値に矛盾が無いことを意味しません。',
+        'この表のアウトカムの項目には、数値の整合性チェックの役割がありません。表のデザインで数値の項目に「整合性チェックの役割」を選ぶと、チェックの対象になります。警告が出ないことは、値に矛盾が無いことを意味しません。',
       );
       expect(panel.root.querySelector('.verify__consistency-coverage')).toBeNull();
       panel.dispose();
