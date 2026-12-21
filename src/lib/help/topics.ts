@@ -18,6 +18,7 @@ export const HELP_TOPICS = {
   extract: { tourId: 'pilot-and-extract', route: '#/extract', helpAnchor: 'extract' },
   verify: { tourId: 'verify-basics', route: '#/verify', helpAnchor: 'verify' },
   consult: { helpAnchor: 'dashboard-consult' },
+  dashboardWarnings: { helpAnchor: 'dashboard-warnings' },
   dashboard: { tourId: 'export-data', route: '#/dashboard', helpAnchor: 'dashboard' },
   aiCompare: { helpAnchor: 'dashboard-ai-compare' },
   export: { tourId: 'export-data', route: '#/export', helpAnchor: 'export' },
