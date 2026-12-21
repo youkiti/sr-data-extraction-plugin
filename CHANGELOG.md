@@ -15,6 +15,8 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ### その他の変更 / Other changes
 
+- 表のデザインで、整数・小数の項目ごとに「整合性チェックの役割」（イベント数・解析対象数・平均・標準偏差など）と群（群 1・群 2）を選べるようにしました。独自の項目名の表でも、検証画面の数値の整合性チェックとダッシュボードの警告の件数が効きます。1 行に両群の値を並べる表は、群ごとに分けてチェックします。アウトカムのプリセットの項目名は今までどおり選ばなくてもチェックされます。二値の解析対象数と連続の人数は 1 つの役割にまとめたため、連続のアウトカムの行で数える規則が 1 件減ります。AI に送る文面は変わりません。（2026-12-21、issue #628）  
+  In the table design, each integer or float field can now have a “Role in the consistency check” (events, analyzed participants, mean, SD and others) and a group (Group 1 or Group 2). The numeric consistency check on the verification screen and the warning counts on the dashboard now work for tables with their own field names. Tables that put both groups on one row are checked group by group. Outcome preset field names are still checked without choosing a role. The binary total and the continuous n now share one role, so continuous outcome rows count one rule fewer. Text sent to AI is unchanged. (2026-12-21, issue #628)
 - ダッシュボードで研究ごとに警告の種類別の件数を確認し、研究名から最初の警告があるセルに移れるようになりました。（2026-12-21、PR #629）  
   The dashboard now shows warning counts by type for each study. Select a study name to open the first cell with a warning. (2026-12-21, PR #629)
 - 検証画面で、アウトカムの行ごとに数値の整合性チェックを実施した規則と未実施の規則の件数を表示します。数値として読めない値は項目名とともに示し、対象の項目がない表ではタブの上部に案内を表示します。（2026-12-21、issue #624）  
