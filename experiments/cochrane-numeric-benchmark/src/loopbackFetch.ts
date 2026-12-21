@@ -16,7 +16,7 @@ export function loopbackFetch(timeoutMs: number): typeof fetch {
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const signal = init?.signal != null ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
     const abortReason = () => timeoutSignal.aborted && signal.reason === timeoutSignal.reason
-      ? Object.assign(new Error(`Qwen の要求が ${timeoutMs} ms で時間切れになりました`), { name: 'TimeoutError', failureKind: 'timeout' })
+      ? Object.assign(new Error(`ローカル LLM の要求が ${timeoutMs} ms で時間切れになりました`), { name: 'TimeoutError', failureKind: 'timeout' })
       : signal.reason;
     const throwIfAborted = () => { if (signal.aborted) throw abortReason(); };
     throwIfAborted();

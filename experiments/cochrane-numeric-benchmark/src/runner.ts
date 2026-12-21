@@ -51,7 +51,7 @@ export function providerConfigFor(model: Extract<typeof MODELS[number], { keyEnv
   return { apiKey: env[model.keyEnv]!, model: model.id, fetch: timeoutFetch };
 }
 export function sentChatOptions(model: typeof MODELS[number], chatOptions: ChatOptions): ChatOptions {
-  // ハッシュは temperature 込みの依頼の組み立ての同一性を記録し、Qwen では送るときにだけ temperature を外す。
+  // ハッシュは temperature 込みの依頼の組み立ての同一性を記録し、omitTemperature のモデルでは送るときにだけ temperature を外す。
   if ('omitTemperature' in model) {
     const { temperature, ...options } = chatOptions;
     return options;

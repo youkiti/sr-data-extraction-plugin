@@ -18,6 +18,8 @@ export const MODELS = [
   // DGX Spark の本番のローカル LLM。窓口はループバック固定で、出力が約 30 tok/s なので 1 要求の時間切れを 60 分にする。
   // 評価計画 §15 の小分けの探索で足した。BENCH_MODELS で明示したときだけ選ぶ。
   { id: 'qwen4-35b-a3b', keyEnv: 'QWEN4_API_KEY', optIn: true, provider: 'openai_compatible', endpoint: 'http://127.0.0.1:8602/v1/chat/completions', requestTimeoutMs: 3_600_000, omitTemperature: true },
+  // 評価計画 §15.7 で足した。窓口は qwen4-35b-a3b と同じで、載っているモデルは片方だけ。
+  { id: 'mistral5-nano', keyEnv: 'MISTRAL5_API_KEY', optIn: true, provider: 'openai_compatible', endpoint: 'http://127.0.0.1:8602/v1/chat/completions', requestTimeoutMs: 3_600_000, omitTemperature: true },
 ] as const;
 export const GUARD_PRICING: Readonly<Record<string, ModelPricing>> = {
   'gpt-6.2-sol': { inputPerMillion: 0, outputPerMillion: 0 },
@@ -30,6 +32,7 @@ export const GUARD_PRICING: Readonly<Record<string, ModelPricing>> = {
   'gemini-4-hydrogen': { inputPerMillion: 1.5, outputPerMillion: 7.5 },
   // ローカルで動くので費用は 0。
   'qwen4-35b-a3b': { inputPerMillion: 0, outputPerMillion: 0 },
+  'mistral5-nano': { inputPerMillion: 0, outputPerMillion: 0 },
 };
 // 定価はキャッシュ割引を適用せず、各リクエストの入力トークン数で段を選ぶ。
 export const LIST_PRICING: Readonly<Record<string, ModelPricing>> = {
@@ -50,6 +53,7 @@ export const REPORT_FALLBACK_PRICING: Readonly<Record<string, ModelPricing>> = {
   'gemini-4-hydrogen': { inputPerMillion: 1.5, outputPerMillion: 7.5, cachedInputPerMillion: 0.075 },
   // ローカルで動くので費用は 0。
   'qwen4-35b-a3b': { inputPerMillion: 0, outputPerMillion: 0, cachedInputPerMillion: 0 },
+  'mistral5-nano': { inputPerMillion: 0, outputPerMillion: 0, cachedInputPerMillion: 0 },
 };
 export const EXPECTED_SHA256_PREFIX: Record<Tier, Record<string, string>> = {
   'cc-by': { 'task3_numeric.jsonl': 'e28acce8f901', 'final.jsonl': '8fa31935d224' },
