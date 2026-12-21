@@ -38,6 +38,7 @@ import type { StudyRecord } from '../../../../src/domain/study';
 import { readDocuments } from '../../../../src/features/documents/documentRepository';
 import { readStudies } from '../../../../src/features/documents/studyRepository';
 import type { DisposablePdfDocument } from '../../../../src/features/documents/extractTextLayer';
+import { buildDashboard } from '../../../../src/features/verification/dashboard';
 import type { VerificationData } from '../../../../src/features/verification/types';
 import {
   AnnotationConflictError,
@@ -1768,6 +1769,26 @@ function makeRelocateDeps(
 }
 
 describe('persistVerifyRelocateQuote（issue #94）', () => {
+  test.each(['relocated', 'not_found', 'cancelled'] as const)(
+    '再特定に成功した場合だけダッシュボードのキャッシュを無効化する（%s）',
+    async (status) => {
+      const evidence = makeEvidence({ anchorStatus: 'failed', quote: null, page: null });
+      const store = makeStore({ verify: { verification: makeVerificationData({ evidence: [evidence] }) } });
+      const data = buildDashboard([], new Map());
+      store.setState({ dashboard: { ...store.getState().dashboard, data } });
+      relocateQuoteMock.mockResolvedValue(
+        status === 'relocated'
+          ? { status, evidence: makeEvidence({ evidenceId: 'ev-relocated', relocatedFrom: evidence.evidenceId }) }
+          : { status },
+      );
+
+      expect(store.getState().dashboard.data).toBe(data);
+      const outcome = await persistVerifyRelocateQuote(store, makeRelocateDeps(), evidence);
+      expect(outcome.status).toBe(status);
+      expect(store.getState().dashboard.data).toBe(status === 'relocated' ? null : data);
+    },
+  );
+
   test('spreadsheetId / driveFolderId / 対象項目 / 出所文書の extracted_texts を解決して relocateQuote へ委譲する', async () => {
     const evidence = makeEvidence({ anchorStatus: 'failed', quote: null, page: null });
     relocateQuoteMock.mockResolvedValue({

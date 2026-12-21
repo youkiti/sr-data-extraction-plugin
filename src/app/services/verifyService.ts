@@ -669,7 +669,7 @@ export async function persistVerifyInstanceDeclarations(
 /**
  * `#/verify` 単独画面の「AI で再特定」ボタン（issue #94）。relocateQuoteService.relocateQuote へ
  * 委譲する薄いラッパ（pilotService.persistPilotRelocateQuote の #/verify 版）。store から
- * spreadsheetId / Drive フォルダ / 対象項目 / 出所文書の extracted_texts を解決するだけの責務を持つ
+ * spreadsheetId / Drive フォルダ / 対象項目 / 出所文書の extracted_texts を解決する
  */
 export async function persistVerifyRelocateQuote(
   store: Store,
@@ -689,7 +689,7 @@ export async function persistVerifyRelocateQuote(
   if (field === undefined || documentView === undefined) {
     return { status: 'not_found', message: '対象項目または出所文書が見つかりません' };
   }
-  return relocateQuote(
+  const outcome = await relocateQuote(
     {
       spreadsheetId: project.spreadsheetId,
       driveFolderId: project.driveFolderId,
@@ -699,6 +699,11 @@ export async function persistVerifyRelocateQuote(
     },
     deps,
   );
+  // S9 の警告一覧・anchor 失敗率の集計で再特定後の Evidence を読み直すため（issue #625）
+  if (outcome.status === 'relocated') {
+    invalidateDashboard(store);
+  }
+  return outcome;
 }
 
 /** owner の検証一覧を担当分だけに切り替え、URL 同期で対象を選び直せる状態にする */
