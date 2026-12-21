@@ -124,7 +124,9 @@ outcome の slug（例 `mortality`）自体は人間可読な短い識別子で�
 
 `field_name` は `SchemaFields` の名前のまま出し、列構成は変えない。その項目の ma.csv / ma_status.csv の列名は通常同名だが、キー列と重なる既存項目では §4.2 の `<field_name>_field`（さらに重なれば連番）の規則で決まる。R コードで列を参照するときはこの読み替えが必要になる。
 
-エクスポートに使う最新確定版 `SchemaFields` の全項目: `field_id`, `field_name`, `field_label`, `section`, `entity_level`, `data_type`, `unit`, `allowed_values`, `required`, `extraction_instruction`, `example`, `schema_version`（`field_label` は issue 本文の候補になかったが、可読性のため追加した）。`fieldIndex` 順。
+エクスポートに使う最新確定版 `SchemaFields` の全項目: `field_id`, `field_name`, `field_label`, `section`, `entity_level`, `data_type`, `unit`, `allowed_values`, `required`, `extraction_instruction`, `example`, `schema_version`（`field_label` は issue 本文の候補になかったが、可読性のため追加した）。`fieldIndex` 順。実際の列は `src/features/export/rset/buildDataDictionaryCsv.ts` の `DATA_DICTIONARY_HEADER` が正で、後から `max_quotes`・`multi_select`・`exclusive_values`・`free_text_values`・`allow_derivation`・`consistency_role` が足されている。
+
+**注記（`consistency_role` 列。[#628](https://github.com/youkiti/sr-data-extraction-plugin/issues/628)、2026-12-21 追記）**: 表のデザインで明示した「整合性チェックの役割」だけを出す。値は `<役割>`（群なし）か `<役割>:1` / `<役割>:2`（1 行に両群を並べる表の群 1 / 群 2）。役割は `events`・`total`（解析対象数）・`mean`・`sd`・`se`・`ci_lower`・`ci_upper`・`ci_level`・`median`・`q1`・`q3`・`min`・`max`。空欄は明示が無いことを表し、プリセットの項目名（`outcome_events` など）から決まる役割はここには出さない（requirements.md §3.2「整合性チェックの役割」）。
 
 **注記**: `ma.csv` の `rob_tool` / `rob_overall_judgement` は `SchemaFields` に実在しない複製列（§4.2.2）のため、`data_dictionary.csv` には出現しない。R 利用者はこの設計書（本節）を正典として参照する。
 
