@@ -3,7 +3,7 @@
      正典はこのファイル（master の hosted/）。デプロイ手順は hosted/README.md を参照。
      内容はワークフローレベルに留める（画面細部はアプリ内のリード文が担う。issue #214 §3）。
      文言は ja / en を両方持ち、表示は lang.js + CSS が片方だけに絞る（併記しない）。
-     version: 2026-12-19 -->
+     version: 2026-12-21 -->
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
@@ -53,8 +53,8 @@
           <span class="en" lang="en">User guide</span>
         </h1>
         <p class="last-updated">
-          <span class="ja" lang="ja">最終更新: 2026-12-19 / 対象バージョン: v0.39.0</span>
-          <span class="en" lang="en">Last updated: 2026-12-19 / Covers v0.39.0</span>
+          <span class="ja" lang="ja">最終更新: 2026-12-21 / 対象バージョン: v0.40.0</span>
+          <span class="en" lang="en">Last updated: 2026-12-21 / Covers v0.40.0</span>
         </p>
 
         <nav class="toc" aria-label="目次" data-en-aria-label="Table of contents">
@@ -1221,6 +1221,14 @@
             </li>
             <li>
               <span class="ja" lang="ja"
+                >整数・小数の項目には「整合性チェックの役割」もあります。イベント数・解析対象数・平均・標準偏差などの役割を選ぶと、判定画面の<a href="#verify-consistency">数値の整合性チェック</a>がその項目を使います。1 行に両群の値を並べる表（例 <code>experimental_cases</code>・<code>control_cases</code>）では、役割の隣で「群 1」「群 2」を選ぶと、群ごとに分けてチェックします。既定は「なし」で、AI の下書きや抽出には影響しません。アウトカムのプリセットの項目名（<code>outcome_events</code> など）は、選ばなくても「項目名から」の役割でチェックされます。同じ役割・同じ群を 2 つの項目に付けると警告が出ます。チェックは、値のある項目のうち表の上にあるものを使います。役割を付け直した版を確定すれば、抽出し直さなくても、抽出済みの研究のチェックに反映されます。</span
+              >
+              <span class="en" lang="en"
+                >Integer and float fields also have “Role in the consistency check”. Choose a role such as events, analyzed participants, mean or SD, and the <a href="#verify-consistency">numeric consistency check</a> on the verification screen uses that field. In a table that puts both groups on one row (for example <code>experimental_cases</code> and <code>control_cases</code>), choose “Group 1” or “Group 2” next to the role to check each group separately. The default is “None”, and the role does not affect AI drafting or extraction. Outcome preset field names (such as <code>outcome_events</code>) are checked with a role “from field name” without choosing one. If two fields have the same role and group, a warning appears. The check uses the upper field that has a value. Once you confirm a version with new roles, the check applies them to studies already extracted, without extracting again.</span
+              >
+            </li>
+            <li>
+              <span class="ja" lang="ja"
                 >テキスト型の項目では「複数の引用を許可」を ON にできます（既定は OFF。最大件数は 2〜20）。主に質的なデータ（テーマの抽出など）を取りたいときに使います。AI
                 はテーマごとに根拠の箇所を 1 つずつ引用し、値はテーマ名の一覧（「A; B; C」）になります。検証画面では引用を一覧で確認し、判定は項目ごとに 1
                 回です。AI が拾えなかったテーマは値を修正して書き足し、根拠はメモに書いてください。</span
@@ -1977,6 +1985,43 @@
             <span class="ja" lang="ja">判断に迷った値は、承認・修正・棄却・未報告で確定してから、判定ボタンの列の右端にある「要相談 (q)」を押して印を付けます（キーボードの <code>q</code> でも付け外しできます。フォーカス中のセルが未検証のときは、直前に確定したセルが対象になります）。値を確定する前はボタンが押せません。フォーカスモードでは、確定した直後のセルを示す「直近の判定」の帯にも同じボタンがあります。印を付けるとボタンが橙色の塗りになり、直下のメモ欄に相談したい点を書いて「メモを保存」（または Enter）で残せます。印のあるセルには、項目の表・判定済みの行・セルの見出しに橙色の「要相談」の札が出て、研究の選択欄の「判定済み n / m」の後ろに「・要相談 k」と件数が出ます。値は検証済みとして数え、印は未検証警告に影響しません。相談が済んだら同じボタンで外してください。付け外しとメモの保存は監査ログに残り、値の変更や undo では消えません。初めて値を確定したときは、ボタンの横に使い方の案内が一度だけ出ます。</span>
             <span class="en" lang="en">If you are unsure about a value, first accept, edit, reject or mark it not reported, then select “Needs discussion (q)” at the right end of the decision buttons (or press <code>q</code>; when the focused cell is still unverified, <code>q</code> applies to the cell you just decided). The button is disabled until the value is decided. In focus mode, the “Last decision” bar also has this button for the cell you just decided. A marked cell’s button turns solid orange, and a note field appears below it; write what to discuss and select “Save note” (or press Enter). Marked cells show an orange “Needs discussion” label in the field table, in decided rows and in the cell header, and the study selector adds “, k need discussion” after “n / m decided”. The value remains verified, with no change to unverified warnings. Use the same button to clear the mark after discussion. Marking, clearing and saving notes remain in the audit log; changing or undoing the value does not clear the mark. The first time you decide a value, a one-time tip appears next to the button.</span>
           </p>
+          <h3 id="verify-consistency">
+            <span class="ja" lang="ja">数値の整合性チェック</span>
+            <span class="en" lang="en">Numeric consistency check</span>
+          </h3>
+          <div class="help-when">
+            <p class="help-when-label">
+              <span class="ja" lang="ja">こんなとき</span>
+              <span class="en" lang="en">When to read this</span>
+            </p>
+            <ul>
+              <li>
+                <span class="ja" lang="ja">警告がない行で何を確認できたか知りたい</span>
+                <span class="en" lang="en">I want to know what was checked in a row with no warnings</span>
+              </li>
+              <li>
+                <span class="ja" lang="ja">アウトカムの表が対象外と表示された・独自の項目名の表をチェックしたい</span>
+                <span class="en" lang="en">My outcome table is marked as outside the scope of the check, or I want my own field names checked</span>
+              </li>
+            </ul>
+          </div>
+          <p>
+            <span class="ja" lang="ja">AI を使わず、イベント数が総数を超えていないかなどを決まった規則で確認します。矛盾が見つかると該当するセルに ⚠ が付きます。追加の判定は不要で、警告があっても保存できます。</span>
+            <span class="en" lang="en">Fixed rules check numeric values without AI. For example, the event count cannot exceed the total. A ⚠ badge marks cells with conflicting values. You can save even with a warning, and no extra decision is required.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">チェックは、表のデザインで<a href="#schema">「整合性チェックの役割」</a>を選んだ整数・小数の項目を使います。役割を選んでいない項目でも、項目名が次のいずれかと完全に一致すれば、その名前の役割でチェックします。<code>outcome_events</code>、<code>outcome_total</code>、<code>outcome_mean</code>、<code>outcome_sd</code>、<code>outcome_se</code>、<code>outcome_ci_lower</code>、<code>outcome_ci_upper</code>、<code>outcome_ci_level</code>、<code>outcome_median</code>、<code>outcome_q1</code>、<code>outcome_q3</code>、<code>outcome_min</code>、<code>outcome_max</code>、<code>outcome_n</code>（<code>outcome_total</code> と <code>outcome_n</code> はどちらも「解析対象数」）。アウトカムのプリセットから作った表は、これらの項目名を使います。それ以外の名前で役割の無い項目はチェックしません。役割に「群 1」「群 2」を付けた項目は、群ごとに分けてチェックします（群をまたいだ比較はしません）。</span>
+            <span class="en" lang="en">The check uses integer and float fields that have a <a href="#schema">“Role in the consistency check”</a> chosen in the table design. A field without a role is still checked if its name exactly matches one of the following, with the role that name implies. <code>outcome_events</code>, <code>outcome_total</code>, <code>outcome_mean</code>, <code>outcome_sd</code>, <code>outcome_se</code>, <code>outcome_ci_lower</code>, <code>outcome_ci_upper</code>, <code>outcome_ci_level</code>, <code>outcome_median</code>, <code>outcome_q1</code>, <code>outcome_q3</code>, <code>outcome_min</code>, <code>outcome_max</code>, <code>outcome_n</code> (both <code>outcome_total</code> and <code>outcome_n</code> mean “analyzed participants”). Tables created from outcome presets use these names. Fields with other names and no role are not checked. Fields whose role has “Group 1” or “Group 2” are checked group by group, never across groups.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">一覧ではアウトカムの各行の見出しの下に、フォーカスモードでは選択中のセルの詳細に、確認した規則の数と、空欄・未報告・数値以外の値のために実施できなかった規則の数が出ます。一覧の判定済みセルでは、展開するとこの行が出ます。数値として読めない値（例 <code>1e3</code>）だけ、項目名と値も表示します。</span>
+            <span class="en" lang="en">Look below each outcome row heading in list mode or in the selected cell’s details in focus mode. In list mode, expand a decided cell to see the line. The line counts rules checked and rules skipped because a value was empty, unreported or non-numeric. Only values that cannot be read as numbers (such as <code>1e3</code>) are shown with their field names.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">役割を持つ項目が一つもない表では、アウトカムタブの上部に、表のデザインで役割を選ぶと対象になることを 1 行で示します。<strong>警告が出ていないことは、矛盾が無いことの証拠ではありません。</strong></span>
+            <span class="en" lang="en">If no field in the table has a role, a single line at the top of the outcome tab says so and that choosing roles in the table design brings the fields into the check. <strong>No warning is not evidence that there is no contradiction.</strong></span>
+          </p>
+
           <h3 id="verify-saving">
             <span class="ja" lang="ja">判定の保存完了を確認する</span>
             <span class="en" lang="en">Wait for judgments to finish saving</span>
@@ -2115,6 +2160,30 @@
           <p>
             <span class="ja" lang="ja">「要相談」が付いたセルを study・項目・現在の値・メモ・判定者の一覧で確認できます。レビュアーには自分の印だけが出ます。オーナーと裁定者には、全レビュアーの印が出ます（現在の値とメモは、印を付けたレビュアーのもの）。判定者が 2 人以上いるときは「判定者で絞り込み」で一人に絞れます。自分の印は study のリンクで該当セルへ移れます。他のレビュアーの印はリンクの代わりに「担当: メールアドレス」が出て、閲覧のみです。値を直すのは担当者で、印を外すのも本人です。印が外れると一覧から消えます。wide CSV の末尾には consult_fields 列を常に出し、確定 annotator の印がある項目名を表のデザインの項目順に | で連結します（印なしは空欄）。列名が既存列と重なる場合は _2、_3 … を付けます。long の flag 列は有効な印を consult、印なしを空欄で出します。audit.csv には付け外しが各 1 行で出ます。</span>
             <span class="en" lang="en">Cells marked “Needs discussion” are listed with study, field, current value, note and reviewer. Reviewers see only their own marks. Owners and adjudicators see the marks of all reviewers, with the value and note of the reviewer who added the mark. When two or more reviewers have marks, use “Filter by reviewer” to show one of them. For your own marks, follow the study link to the exact cell. Marks by other reviewers show “Assigned to: email” instead of a link and are view-only; only that reviewer can change the value or clear the mark. Clearing a mark removes it from the list. Wide CSV always ends with consult_fields, listing the flagged study field names for the final annotator in schema field order, separated by | (blank when none). If the column name is already used, it receives a suffix such as _2 or _3. The long CSV flag column contains consult for active flags, otherwise blank. audit.csv contains one row per flag or clear event.</span>
+          </p>
+          <h3 id="dashboard-warnings">
+            <span class="ja" lang="ja">警告が残っている研究</span>
+            <span class="en" lang="en">Studies with remaining warnings</span>
+          </h3>
+          <div class="help-when">
+            <p class="help-when-label">
+              <span class="ja" lang="ja">こんなとき</span>
+              <span class="en" lang="en">When to read this</span>
+            </p>
+            <ul>
+              <li>
+                <span class="ja" lang="ja">警告が残っている研究を探して、該当するセルを確認したい</span>
+                <span class="en" lang="en">I want to find studies with warnings and check the affected cells</span>
+              </li>
+              <li>
+                <span class="ja" lang="ja">値を修正するとどの警告が集計から外れるか知りたい</span>
+                <span class="en" lang="en">I want to know which warnings stop counting after I edit a value</span>
+              </li>
+            </ul>
+          </div>
+          <p>
+            <span class="ja" lang="ja">自分の行だけを対象に、研究ごとに警告のあるセルを数えます。「整合性」は自分の確定値（なければ AI の値）に数値の矛盾があるセル、「許容値外」は確定値が選択肢にないセルです。「照合の失敗」は AI の引用が本文に見つからないセル、「計算値の不一致」は再計算の結果が合わない、計算記録が壊れている、または入力値の引用が見つからないセルです。後の 2 列は AI の値のままのセル（未判定または承認済み）だけを数え、独立入力では表示しません。引用は AI の引用で照合するので、判定画面で引用を差し替えてから承認したセルは、判定画面で警告が消えていてもここに残ることがあります。研究名を選ぶと、判定画面で最初の警告があるセルに移ります。警告がないときは一覧が空になります。</span>
+            <span class="en" lang="en">The table counts cells with warnings by study using only your own row. “Consistency” flags conflicting numbers in your confirmed values or AI values if unconfirmed. “Outside allowed values” flags confirmed values missing from the choices. “Quote not found” means an AI quote could not be found in the text. “Calculation mismatch” covers a different result on recalculation, a damaged calculation record, or a missing input quote. The last two columns count only cells that retain the AI value (unreviewed or accepted) and are hidden for independent reviewers. Quotes are checked using the AI quotes, so a cell you accepted after replacing its quote in the review form can still appear here even when the review form no longer shows the warning. Select a study name to open the first cell with a warning in the review form. The list is empty when no warnings remain.</span>
           </p>
           <h3 id="dashboard-usage">
             <span class="ja" lang="ja">費用の集計と予算</span>
