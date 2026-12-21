@@ -214,6 +214,7 @@ function makeData(overrides: Partial<DashboardData> = {}): DashboardData {
       {
         studyId: 'study-1',
         studyLabel: 'Smith 2020',
+        warnings: { consistency: 0, outOfRange: 0, anchorFailed: 0, derivation: 0, firstCellKey: null },
         cells: [
           { section: 'methods', decided: 1, total: 2, entityKey: '-' },
           { section: 'outcomes', decided: 0, total: 3, entityKey: 'arm:1' },
@@ -226,6 +227,7 @@ function makeData(overrides: Partial<DashboardData> = {}): DashboardData {
       {
         studyId: 'study 2', // URL エンコード確認用の空白入り ID
         studyLabel: 'Jones 2021',
+        warnings: { consistency: 0, outOfRange: 0, anchorFailed: 0, derivation: 0, firstCellKey: null },
         cells: [null, { section: 'outcomes', decided: 0, total: 0, entityKey: null }],
         progress: { decided: 0, total: 0 },
         accuracy: { accept: 0, edit: 0, reject: 0, notReported: 0, decided: 0 },
@@ -603,5 +605,51 @@ describe('要相談一覧: オーナー・裁定者に出す他のレビュア�
     const after = renderDashboardView(makeState({ data }), makeCtx().ctx);
     expect(after.querySelector<HTMLSelectElement>('#dashboard-consults-reviewer')!.value).toBe('');
     expect(rowsOf(after).every((row) => !row.hidden)).toBe(true);
+  });
+});
+
+describe('警告が残っている研究', () => {
+  test('要相談の直後に種類別の件数と最初の警告へのリンクを出し、警告のない研究は省く', () => {
+    const data = makeData();
+    data.rows[1]!.warnings = {
+      consistency: 2, outOfRange: 0, anchorFailed: 1, derivation: 3, firstCellKey: '["f","-"]',
+    };
+    const view = renderDashboardView(makeState({ data }), makeCtx().ctx);
+    const section = view.querySelector('#dashboard-consults + #dashboard-warnings')!;
+    expect(section.querySelector('h3')?.textContent).toContain('警告が残っている研究');
+    expect(section.querySelector('#dashboard-warnings-note')?.textContent).toContain('未判定または承認済み');
+    expect([...section.querySelectorAll('thead th')].map((th) => th.textContent))
+      .toEqual(['研究', '整合性', '許容値外', '照合の失敗', '計算値の不一致']);
+    expect([...section.querySelectorAll('tbody td')].map((td) => td.textContent))
+      .toEqual(['Jones 2021', '2', '—', '1', '3']);
+    expect(section.querySelector('tbody a')?.getAttribute('href'))
+      .toBe('#/verify?study=study%202&entity=%5B%22f%22%2C%22-%22%5D');
+  });
+
+  test('全研究で警告がなければ表の代わりに案内を出す', () => {
+    const view = renderDashboardView(makeState({ data: makeData() }), makeCtx().ctx);
+    expect(view.querySelector('#dashboard-warnings table')).toBeNull();
+    expect(view.querySelector('#dashboard-warnings-empty')?.textContent).toBe('警告が残っている研究はありません。');
+  });
+
+  test('研究順を保ち、独立入力では AI の列と AI の警告しかない研究を省く', () => {
+    const data = makeData();
+    data.rows[0]!.warnings = {
+      consistency: 0, outOfRange: 0, anchorFailed: 1, derivation: 1, firstCellKey: '["f","-"]',
+    };
+    data.rows[1]!.warnings = {
+      consistency: 0, outOfRange: 1, anchorFailed: 0, derivation: 0, firstCellKey: '["g","-"]',
+    };
+    const state = makeState({ data });
+    const view = renderDashboardView(state, makeCtx().ctx);
+    expect([...view.querySelectorAll('#dashboard-warnings tbody a')].map((a) => a.textContent))
+      .toEqual(['Smith 2020', 'Jones 2021']);
+    state.role.role = 'reviewer_independent';
+    const section = renderDashboardView(state, makeCtx().ctx).querySelector('#dashboard-warnings')!;
+    expect(section.querySelector('#dashboard-warnings-note')?.textContent).not.toContain('AI');
+    expect([...section.querySelectorAll('thead th')].map((th) => th.textContent))
+      .toEqual(['研究', '整合性', '許容値外']);
+    expect([...section.querySelectorAll('tbody td')].map((td) => td.textContent))
+      .toEqual(['Jones 2021', '—', '1']);
   });
 });

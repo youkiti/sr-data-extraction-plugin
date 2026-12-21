@@ -9,7 +9,8 @@ import type { Decision } from '../../domain/decision';
 import type { Evidence } from '../../domain/evidence';
 import type { ConfirmedArmStructure } from '../../domain/armStructure';
 import type { SchemaField } from '../../domain/schemaField';
-import { availableTabs, buildTabModel, type VerificationCell } from './cells';
+import { collectDashboardWarnings, type DashboardWarnings } from './dashboardWarnings';
+import { availableTabs, buildTabModel, type TabModel, type VerificationCell } from './cells';
 
 /** 率の素材（分母 0 のときの「—」表示は view 側の責務） */
 export interface RateCount {
@@ -60,6 +61,7 @@ export interface DashboardConsult {
 
 export interface DashboardRow {
   consults?: DashboardConsult[];
+  warnings: DashboardWarnings;
   studyId: string;
   studyLabel: string;
   /** DashboardData.sections と同順。当該 study のスキーマにない section は null */
@@ -145,14 +147,14 @@ function buildConsults(input: DashboardStudyInput): DashboardConsult[] {
   return consults.map((entry) => entry.consult);
 }
 
-/** 検証フォームと同じ順（タブ順 → グループ順）で全セルを連結する */
-function orderedCells(input: DashboardStudyInput): VerificationCell[] {
-  return availableTabs(input.fields).flatMap(
+/** 検証フォームと同じ順（タブ順 → グループ順）でタブを組み立てる */
+function orderedTabs(input: DashboardStudyInput): TabModel[] {
+  return availableTabs(input.fields).map(
     (tab) =>
       buildTabModel(tab, input.fields, input.evidence, input.ownDecisions, {
         armStructure: input.armStructure ?? null,
         outcomeList: input.outcomeList,
-      }).cells,
+      }),
   );
 }
 
@@ -224,7 +226,8 @@ function buildRow(
     notReported: 0,
     decided: 0,
   };
-  for (const cell of orderedCells(input)) {
+  const tabs = orderedTabs(input);
+  for (const cell of tabs.flatMap((tab) => tab.cells)) {
     // セルはスキーマ項目から作られるため、その section は必ず bySection に存在する
     const entry = bySection.get(cell.field.section) as DashboardSectionCell;
     entry.total += 1;
@@ -255,6 +258,7 @@ function buildRow(
   const reportedRows = input.evidence.filter((item) => item.quoteSeq === null || item.quoteSeq === 1);
   return {
     consults: buildConsults(input),
+    warnings: collectDashboardWarnings(tabs),
     studyId: input.studyId,
     studyLabel: input.studyLabel,
     cells: sections.map((section) => bySection.get(section) ?? null),

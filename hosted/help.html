@@ -2116,6 +2116,30 @@
             <span class="ja" lang="ja">「要相談」が付いたセルを study・項目・現在の値・メモ・判定者の一覧で確認できます。レビュアーには自分の印だけが出ます。オーナーと裁定者には、全レビュアーの印が出ます（現在の値とメモは、印を付けたレビュアーのもの）。判定者が 2 人以上いるときは「判定者で絞り込み」で一人に絞れます。自分の印は study のリンクで該当セルへ移れます。他のレビュアーの印はリンクの代わりに「担当: メールアドレス」が出て、閲覧のみです。値を直すのは担当者で、印を外すのも本人です。印が外れると一覧から消えます。wide CSV の末尾には consult_fields 列を常に出し、確定 annotator の印がある項目名を表のデザインの項目順に | で連結します（印なしは空欄）。列名が既存列と重なる場合は _2、_3 … を付けます。long の flag 列は有効な印を consult、印なしを空欄で出します。audit.csv には付け外しが各 1 行で出ます。</span>
             <span class="en" lang="en">Cells marked “Needs discussion” are listed with study, field, current value, note and reviewer. Reviewers see only their own marks. Owners and adjudicators see the marks of all reviewers, with the value and note of the reviewer who added the mark. When two or more reviewers have marks, use “Filter by reviewer” to show one of them. For your own marks, follow the study link to the exact cell. Marks by other reviewers show “Assigned to: email” instead of a link and are view-only; only that reviewer can change the value or clear the mark. Clearing a mark removes it from the list. Wide CSV always ends with consult_fields, listing the flagged study field names for the final annotator in schema field order, separated by | (blank when none). If the column name is already used, it receives a suffix such as _2 or _3. The long CSV flag column contains consult for active flags, otherwise blank. audit.csv contains one row per flag or clear event.</span>
           </p>
+          <h3 id="dashboard-warnings">
+            <span class="ja" lang="ja">警告が残っている研究</span>
+            <span class="en" lang="en">Studies with remaining warnings</span>
+          </h3>
+          <div class="help-when">
+            <p class="help-when-label">
+              <span class="ja" lang="ja">こんなとき</span>
+              <span class="en" lang="en">When to read this</span>
+            </p>
+            <ul>
+              <li>
+                <span class="ja" lang="ja">警告が残っている研究を探して、該当するセルを確認したい</span>
+                <span class="en" lang="en">I want to find studies with warnings and check the affected cells</span>
+              </li>
+              <li>
+                <span class="ja" lang="ja">値を修正するとどの警告が集計から外れるか知りたい</span>
+                <span class="en" lang="en">I want to know which warnings stop counting after I edit a value</span>
+              </li>
+            </ul>
+          </div>
+          <p>
+            <span class="ja" lang="ja">自分の行だけを対象に、研究ごとに警告のあるセルを数えます。「整合性」は自分の確定値（なければ AI の値）に数値の矛盾があるセル、「許容値外」は確定値が選択肢にないセルです。「照合の失敗」は AI の引用が本文に見つからないセル、「計算値の不一致」は再計算の結果が合わない、計算記録が壊れている、または入力値の引用が見つからないセルです。後の 2 列は AI の値のままのセル（未判定または承認済み）だけを数え、独立入力では表示しません。研究名を選ぶと、判定画面で最初の警告があるセルに移ります。警告がないときは一覧が空になります。</span>
+            <span class="en" lang="en">The table counts cells with warnings by study using only your own row. “Consistency” flags conflicting numbers in your confirmed values or AI values if unconfirmed. “Outside allowed values” flags confirmed values missing from the choices. “Quote not found” means an AI quote could not be found in the text. “Calculation mismatch” covers a different result on recalculation, a damaged calculation record, or a missing input quote. The last two columns count only cells that retain the AI value (unreviewed or accepted) and are hidden for independent reviewers. Select a study name to open the first cell with a warning in the review form. The list is empty when no warnings remain.</span>
+          </p>
           <h3 id="dashboard-usage">
             <span class="ja" lang="ja">費用の集計と予算</span>
             <span class="en" lang="en">Track usage and set a budget</span>
