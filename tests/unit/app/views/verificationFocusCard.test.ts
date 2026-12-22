@@ -1,3 +1,4 @@
+import { countGroupConsistencyCoverage } from '../../../../src/features/verification/consistencyChecks';
 import type { Evidence } from '../../../../src/domain/evidence';
 import type { Decision } from '../../../../src/domain/decision';
 import { setUiLanguage } from '../../../../src/lib/i18n';
@@ -115,6 +116,7 @@ function makeModel(overrides: Partial<VerificationFocusCardModel> = {}): Verific
     canSearchText: true,
     recentCell: null,
     consistencyWarnings: new Map<string, string[]>(),
+    consistencyCoverage: new Map(),
     robAlgorithmInfo: new Map(),
     ...overrides,
   };
@@ -127,6 +129,28 @@ function render(model: VerificationFocusCardModel, handlers = makeHandlers()) {
 }
 
 describe('renderVerificationFocusCard', () => {
+  test('詳細ではフォーカス中の群のセルカード直後に適用ゼロの理由を示す', () => {
+    const first = makeCell({ field: makeField({ fieldName: 'outcome_sd' }) });
+    const second = makeCell({ field: first.field, entityKey: 'outcome:pain|arm:2', evidence: null });
+    const unit = makeUnit({
+      columns: [
+        { entityKey: first.entityKey, label: '介入群' },
+        { entityKey: second.entityKey, label: '対照群' },
+      ],
+      rows: [{ field: first.field, cells: [first, second] }],
+    });
+    const consistencyCoverage = new Map([
+      [first.entityKey, countGroupConsistencyCoverage({ heading: '介入群', cells: [first] })],
+      [second.entityKey, countGroupConsistencyCoverage({ heading: '対照群', cells: [second] })],
+    ]);
+    const { root } = render(makeModel({ unit, focusedCellKey: second.cellKey, consistencyCoverage }));
+    // セルカードの前（詳細ストリップの先頭）に置く
+    const line = root.querySelector('#verify-focus-detail > p.verify__consistency-coverage:first-child');
+    expect(line?.nextElementSibling?.matches('.verify__cell')).toBe(true);
+    expect(line?.textContent).toBe('整合性チェック: 値がそろっていないため、まだ確認していません（1 件の規則）');
+    expect(line?.querySelector('span')).toBeNull();
+  });
+
   test.each(['ja', 'en'] as const)('値・状態・要相談の表示文字を名前の先頭に含める（%s）', (language) => {
     setUiLanguage(language);
     try {

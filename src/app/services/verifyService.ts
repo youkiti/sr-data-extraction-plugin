@@ -14,6 +14,7 @@ import type { Evidence } from '../../domain/evidence';
 import { annotatorTypeForRole } from '../../domain/reviewer';
 import type { StudyRecord } from '../../domain/study';
 import type { ConfirmedArmStructure } from '../../domain/armStructure';
+import { overlayConsistencyRoles } from '../../domain/consistencyRole';
 import type { SchemaField } from '../../domain/schemaField';
 import { readDocuments } from '../../features/documents/documentRepository';
 import { readStudies } from '../../features/documents/studyRepository';
@@ -252,8 +253,8 @@ export async function readVerifyTargetMaterials(
   const documents = await resolveDocuments(store, deps, spreadsheetId, options.force);
   const studies = await resolveStudies(store, deps, spreadsheetId, options.force);
   const outcomes = await readAllSchemaOutcomes(spreadsheetId, deps.google);
-  const versions = outcomes.length === 0 ? [] : await listSchemaVersions(spreadsheetId, deps.google);
-  const outcomeList = buildOutcomeListContext(outcomes, versions, versions[0]?.schemaVersion ?? 0);
+  let versions = outcomes.length === 0 ? undefined : await listSchemaVersions(spreadsheetId, deps.google);
+  const outcomeList = versions ? buildOutcomeListContext(outcomes, versions, versions[0]?.schemaVersion ?? 0) : null;
   const allEvidence = await readEvidenceRows(spreadsheetId, deps.google);
   const completedRuns = await readCompletedRunMetas(spreadsheetId, deps.google);
   const { decisions: allDecisions } = applyOutcomeAliases({ decisions: await readAllDecisions(spreadsheetId, deps.google) }, outcomeList);
@@ -311,7 +312,17 @@ export async function readVerifyTargetMaterials(
 
     let fields = fieldsByVersion.get(schemaVersion);
     if (fields === undefined) {
+      versions ??= await listSchemaVersions(spreadsheetId, deps.google);
+      const latestVersion = versions[0]?.schemaVersion;
       fields = await getSchemaFieldsByVersion(spreadsheetId, schemaVersion, deps.google);
+      if (latestVersion !== undefined && latestVersion !== schemaVersion) {
+        let latestFields = fieldsByVersion.get(latestVersion);
+        if (latestFields === undefined) {
+          latestFields = await getSchemaFieldsByVersion(spreadsheetId, latestVersion, deps.google);
+          fieldsByVersion.set(latestVersion, latestFields);
+        }
+        fields = overlayConsistencyRoles(fields, latestFields);
+      }
       fieldsByVersion.set(schemaVersion, fields);
     }
     materials.push({
@@ -669,7 +680,7 @@ export async function persistVerifyInstanceDeclarations(
 /**
  * `#/verify` 単独画面の「AI で再特定」ボタン（issue #94）。relocateQuoteService.relocateQuote へ
  * 委譲する薄いラッパ（pilotService.persistPilotRelocateQuote の #/verify 版）。store から
- * spreadsheetId / Drive フォルダ / 対象項目 / 出所文書の extracted_texts を解決するだけの責務を持つ
+ * spreadsheetId / Drive フォルダ / 対象項目 / 出所文書の extracted_texts を解決する
  */
 export async function persistVerifyRelocateQuote(
   store: Store,
@@ -689,7 +700,7 @@ export async function persistVerifyRelocateQuote(
   if (field === undefined || documentView === undefined) {
     return { status: 'not_found', message: '対象項目または出所文書が見つかりません' };
   }
-  return relocateQuote(
+  const outcome = await relocateQuote(
     {
       spreadsheetId: project.spreadsheetId,
       driveFolderId: project.driveFolderId,
@@ -699,6 +710,11 @@ export async function persistVerifyRelocateQuote(
     },
     deps,
   );
+  // S9 の警告一覧・anchor 失敗率の集計で再特定後の Evidence を読み直すため（issue #625）
+  if (outcome.status === 'relocated') {
+    invalidateDashboard(store);
+  }
+  return outcome;
 }
 
 /** owner の検証一覧を担当分だけに切り替え、URL 同期で対象を選び直せる状態にする */

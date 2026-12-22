@@ -2590,7 +2590,7 @@ test('小分けを切り替える前にアウトカムの入力を確定する',
     target.dispatchEvent(down);
     expect(down.defaultPrevented).toBe(true);
     target.click();
-    expect(callbacks.onSetOutcomesPerRequest).toHaveBeenLastCalledWith(2);
+    expect(callbacks.onSetOutcomesPerRequest).toHaveBeenLastCalledWith('auto');
   }
   expect(order).toEqual(['blur', 'change', 'blur', 'change']);
   const outside = document.createElement('input');
@@ -2603,7 +2603,7 @@ test('小分けを切り替える前にアウトカムの入力を確定する',
   expect(document.activeElement).toBe(checkbox);
 });
 
-test('小分けは一覧が空の間と確定中に無効で、操作で 2 と null を渡す', () => {
+test('小分けは一覧が空の間と確定中に無効で、操作で auto と null を渡す', () => {
   setUiLanguage('ja');
   const { ctx, callbacks } = makeCtx();
   const editor = { versions: [], editorRows: [makeEditorRow({ entityLevel: 'outcome_result' })] };
@@ -2614,13 +2614,14 @@ test('小分けは一覧が空の間と確定中に無効で、操作で 2 と n
   const rows = { ...editor, editorOutcomes: [viewOutcomeRow] };
   const root = renderSchemaView(makeState(rows), ctx);
   expect(root.querySelector('#schema-outcomes-chunked-disabled')).toBeNull();
-  expect(root.querySelector('#schema-outcomes-chunked-hint')?.textContent).toContain('約 5〜6 倍');
+  expect(root.querySelector('#schema-outcomes-chunked-hint')?.textContent).toContain('アウトカムが多いとさらに増えます');
+  expect(root.querySelector('#schema-outcomes-chunked-hint')?.textContent).toContain('約 3〜6 倍');
   const checkbox = root.querySelector<HTMLInputElement>(selector)!;
   expect(checkbox.checked).toBe(false);
   expect(checkbox.disabled).toBe(false);
   document.body.replaceChildren(root);
   checkbox.click();
-  expect(callbacks.onSetOutcomesPerRequest).toHaveBeenCalledWith(2);
+  expect(callbacks.onSetOutcomesPerRequest).toHaveBeenCalledWith('auto');
   checkbox.click();
   expect(callbacks.onSetOutcomesPerRequest).toHaveBeenLastCalledWith(null);
   const busy = renderSchemaView(makeState({ ...rows, editorOutcomesPerRequest: 2, confirming: true }), ctx);
@@ -2639,4 +2640,73 @@ test('確定済みの一覧があるときだけ現行版の小分け設定を�
   const versions = [{ ...makeVersion(2), outcomesPerRequest: 2 }, makeVersion(1)];
   expect(renderSchemaView(makeState({ ...listed, versions }), ctx).querySelector(selector)?.textContent)
     .toBe('アウトカムを小分けで聞く: オン（2 件ずつ）');
+  const auto = [{ ...makeVersion(2), outcomesPerRequest: 'auto' as const }];
+  expect(renderSchemaView(makeState({ ...listed, versions: auto }), ctx).querySelector(selector)?.textContent)
+    .toBe('アウトカムを小分けで聞く: オン（欄の数に応じて自動）');
+});
+
+test('役割は数値型だけに表示し、未設定なら項目名由来の役割を示す', () => {
+  const { ctx, callbacks } = makeCtx();
+  const editorRows = [
+    makeEditorRow({ fieldName: ' outcome_events ', dataType: 'integer' }),
+    makeEditorRow({ fieldName: 'custom', dataType: 'float' }),
+    makeEditorRow({ fieldName: 'text', dataType: 'text', consistencyRole: { role: 'mean', group: 1 } }),
+  ];
+  const root = renderSchemaView(makeState({ versions: [], editorRows }), ctx);
+  const roles = root.querySelectorAll<HTMLSelectElement>('.schema__consistency-role');
+  expect(roles).toHaveLength(2);
+  expect(roles[0]!.options).toHaveLength(14);
+  expect(roles[0]!.options[0]?.text).toBe('項目名から（イベント数）');
+  expect(roles[1]!.options[0]?.text).toBe('なし');
+  expect(roles[1]!.getAttribute('aria-label')).toContain('2 行目');
+  expect(root.querySelector('.schema__consistency-group')).toBeNull();
+  expect(root.querySelector('#schema-consistency-role-duplicates')).toBeNull();
+  roles[1]!.value = 'mean';
+  roles[1]!.dispatchEvent(new Event('change'));
+  expect(callbacks.onEditRow).toHaveBeenCalledWith(1, { consistencyRole: { role: 'mean', group: null } });
+});
+
+test('役割を変更すると群を保持し、未設定へ戻すと群を消す。群だけの変更では役割を保持する', () => {
+  const { ctx, callbacks } = makeCtx();
+  const editorRows = [
+    makeEditorRow({ dataType: 'float', consistencyRole: { role: 'mean', group: 1 } }),
+    makeEditorRow({ fieldName: 'outcome_n', dataType: 'integer' }),
+    makeEditorRow({ fieldName: 'size', dataType: 'integer', consistencyRole: { role: 'total', group: null } }),
+  ];
+  const root = renderSchemaView(makeState({ versions: [], editorRows }), ctx);
+  const note = root.querySelector('#schema-consistency-role-duplicates[role="note"]');
+  expect(note?.textContent).toContain('チェックは、値のある項目のうち表の上にあるものを使います');
+  expect(note?.textContent).toContain('（群なし）: outcome_n, size');
+  const groups = root.querySelectorAll<HTMLSelectElement>('.schema__consistency-group');
+  expect(groups).toHaveLength(2);
+  expect(groups[0]!.getAttribute('aria-label')).toContain('1 行目');
+  expect(groups[0]!.value).toBe('1');
+  expect(groups[1]!.value).toBe('');
+  for (const group of [2, null] as const) {
+    groups[0]!.value = String(group ?? '');
+    groups[0]!.dispatchEvent(new Event('change'));
+    expect(callbacks.onEditRow).toHaveBeenLastCalledWith(0, { consistencyRole: { role: 'mean', group } });
+  }
+  const role = root.querySelector<HTMLSelectElement>('.schema__consistency-role')!;
+  expect(role.value).toBe('mean');
+  role.value = 'sd';
+  role.dispatchEvent(new Event('change'));
+  expect(callbacks.onEditRow).toHaveBeenLastCalledWith(0, { consistencyRole: { role: 'sd', group: 1 } });
+  role.value = '';
+  role.dispatchEvent(new Event('change'));
+  expect(callbacks.onEditRow).toHaveBeenLastCalledWith(0, { consistencyRole: null });
+});
+
+test('確定版の型には明示した役割だけを表示し、群なしは省略する', () => {
+  const { ctx } = makeCtx();
+  const currentFields = [
+    makeField({ dataType: 'float', consistencyRole: { role: 'mean', group: 2 } }),
+    makeField({ dataType: 'integer', consistencyRole: { role: 'events', group: null } }),
+    makeField({ dataType: 'integer', fieldName: 'outcome_sd' }),
+    makeField({ dataType: 'text', consistencyRole: { role: 'sd', group: 1 } }),
+  ];
+  const root = renderSchemaView(makeState({ versions: [makeVersion(1)], currentFields }), ctx);
+  const types = [...root.querySelectorAll('td')].map((cell) => cell.textContent);
+  expect(types).toEqual(expect.arrayContaining(['float — 整合性: 平均（群 2）', 'integer — 整合性: イベント数', 'integer', 'text']));
+  expect(root.textContent).not.toContain('整合性: 標準偏差');
 });

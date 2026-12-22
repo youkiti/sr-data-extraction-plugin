@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { EXTRACT_DATA_PROMPT_VERSION } from '../../../src/features/extraction/skills/extractData';
-import { repoRoot, runsDir, TIERS, EXPECTED_SHA256_PREFIX, selectedModels, codexEffort, outcomesPerRequest, type Tier } from './config';
+import { repoRoot, runsDir, TIERS, EXPECTED_SHA256_PREFIX, selectedModels, codexEffort, requestSettings, type Tier } from './config';
 import type { LedgerEntry } from './ledger';
 import type { EvaluationSet } from './io';
 import { readOptional, writeJson, fileHash, goldFile, refDir, sha256 } from './io';
@@ -65,13 +65,21 @@ export async function plannedHashes(set: EvaluationSet, root: string): Promise<R
 }
 export function requestHashes(set: EvaluationSet): Record<string, string> {
   const hashes: Record<string, string> = {};
-  const k = outcomesPerRequest();
+  const { k, n, split, reask, candidates } = requestSettings();
   for (const model of selectedModels()) for (const study of set.studies) {
-    if (k !== null) {
+    if (split) {
       // 項目の allowDerivation は #600 で足したキーで、送る本文は messages・chatOptions に現れる。
       // それより前の分割 run（評価計画 §15）の manifest と照合できるよう、ハッシュからはこのキーだけ除く。
-      const chunks = buildStudyRequests(study, set.documents.get(study.studyKey)!, k).map((chunk) => ({ ...chunk,
+      const chunks = buildStudyRequests(study, set.documents.get(study.studyKey)!, k, n, candidates).map((chunk) => ({ ...chunk,
         fields: chunk.fields.map(({ allowDerivation: _omit, ...field }) => field) }));
+      if (n !== null || reask || candidates) {
+        hashes[`request/${runIdFor(model.id, study.studyKey)}`] = sha256(JSON.stringify({
+          ...(n !== null ? { fieldsPerRequest: n } : { outcomesPerRequest: k }), chunks,
+          ...(reask ? { reask: { version: 1 } } : {}),
+          ...(candidates ? { candidates: { version: 1 } } : {}),
+          ...('keyEnv' in model ? {} : { codex: { reasoningEffort: codexEffort() } }) }));
+        continue;
+      }
       hashes[`request/${runIdFor(model.id, study.studyKey)}`] = sha256(JSON.stringify({ outcomesPerRequest: k, chunks,
         ...('keyEnv' in model ? {} : { codex: { reasoningEffort: codexEffort() } }) }));
       continue;

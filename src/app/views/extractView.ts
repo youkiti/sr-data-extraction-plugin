@@ -19,7 +19,7 @@ import {
   resolveFieldIdsForRun,
 } from '../../features/extraction/fieldSelection';
 import type { ExtractStudyRow, ExtractStudyStatus } from '../../features/extraction/studyProgress';
-import { resolveOutcomeChunkingFromSchemaState } from '../../features/extraction/outcomeChunking';
+import { resolveOutcomeChunkingFromSchemaState, suggestOutcomeChunkingCells } from '../../features/extraction/outcomeChunking';
 import { planRun } from '../../features/extraction/planRun';
 import { budgetStatus } from '../../features/usage/aggregateUsage';
 import { t, type MessageKey } from '../../lib/i18n';
@@ -194,7 +194,7 @@ function renderStudySelector(state: AppState, ctx: ViewContext): HTMLElement {
   return el('div', { className: 'extract__study-selector' }, [toolbar, list]);
 }
 
-function renderEstimate(state: AppState, budgetWarningId = 'extract-budget-warning'): HTMLElement {
+function renderEstimate(state: AppState, budgetWarningId = 'extract-budget-warning', showSuggestion = true): HTMLElement {
   const fields = state.schema.currentFields;
   const selected = selectedDocuments(state);
   if (fields === null || fields.length === 0 || selected.length === 0) {
@@ -273,6 +273,14 @@ function renderEstimate(state: AppState, budgetWarningId = 'extract-budget-warni
           }),
         );
       }
+    }
+    const cells = showSuggestion ? suggestOutcomeChunkingCells(state.schema, estimateFields) : null;
+    if (cells !== null) {
+      lines.push(el('p', {
+        id: 'extract-outcome-chunking-suggestion',
+        className: 'extract__estimate-note',
+        text: t('extraction.outcomeChunkingSuggestion', { n: cells }),
+      }));
     }
     const previewWarnings = (state.extract.previewWarnings ?? []).map((filename) => t('extraction.previewWarning', { filename }));
     for (const warning of [...plan.warnings, ...previewWarnings]) {
@@ -442,7 +450,7 @@ function renderConfirm(state: AppState, ctx: ViewContext): HTMLElement {
           ),
         }),
       }),
-      renderEstimate(state, 'extract-confirm-budget-warning'),
+      renderEstimate(state, 'extract-confirm-budget-warning', false),
       el('div', { className: 'extract__confirm-actions' }, [confirmButton, cancelButton]),
     ],
   );

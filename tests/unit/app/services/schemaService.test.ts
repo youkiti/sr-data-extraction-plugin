@@ -2604,7 +2604,7 @@ test('削除確認の待機中に小分け設定が変わったら古い設定�
   expect(store.getState().schema.confirming).toBe(false);
 });
 
-test('現行版の小分け件数は編集時だけ 2 件にそろえる', () => {
+test('現行版の小分け設定は編集時だけ自動にそろえる', () => {
   const store = makeStore();
   seedOutcomeEditor(store);
   cancelEditor(store);
@@ -2612,7 +2612,7 @@ test('現行版の小分け件数は編集時だけ 2 件にそろえる', () =>
     ...store.getState().schema, versions: [makeVersion(2, { outcomesPerRequest: 5 }), makeVersion(1)],
   } });
   startEditorFromCurrent(store);
-  expect(store.getState().schema.editorOutcomesPerRequest).toBe(2);
+  expect(store.getState().schema.editorOutcomesPerRequest).toBe('auto');
   expect(store.getState().schema.versions?.[0]?.outcomesPerRequest).toBe(5);
 });
 
@@ -2632,7 +2632,7 @@ test('小分け設定だけの変更も確定でき、閉じた後は設定を�
   expect(saveVersionMock).toHaveBeenCalledWith(expect.objectContaining({ outcomesPerRequest: 2 }), expect.anything());
   expect(store.getState().schema.editorOutcomesPerRequest).toBeNull();
   startEditorFromCurrent(store);
-  expect(store.getState().schema.editorOutcomesPerRequest).toBe(2);
+  expect(store.getState().schema.editorOutcomesPerRequest).toBe('auto');
   cancelEditor(store);
   setEditorOutcomesPerRequest(store, 2);
   expect(store.getState().schema.editorOutcomesPerRequest).toBeNull();
@@ -2648,7 +2648,7 @@ test('再ドラフトは最新版の設定、復帰は戻し元の設定で開�
     redraft: { diff: buildRedraftDiff(fields, [makeEditorRow()]), selection: { added: {}, changed: {}, removed: {} } },
   } });
   applyRedraft(store);
-  expect(store.getState().schema.editorOutcomesPerRequest).toBe(2);
+  expect(store.getState().schema.editorOutcomesPerRequest).toBe('auto');
   cancelEditor(store);
   expect(store.getState().schema.editorOutcomesPerRequest).toBeNull();
   store.setState({ schema: {
@@ -2657,5 +2657,15 @@ test('再ドラフトは最新版の設定、復帰は戻し元の設定で開�
   getFieldsMock.mockResolvedValue([makeField()]);
   await startRevertFromVersion(store, makeDeps().deps, 1);
   applyRedraft(store);
-  expect(store.getState().schema.editorOutcomesPerRequest).toBe(2);
+  expect(store.getState().schema.editorOutcomesPerRequest).toBe('auto');
+});
+
+test('新規行は役割なしで開始し、確定版からの編集では役割と群を引き継ぐ', () => {
+  expect(emptyEditorRow().consistencyRole).toBeNull();
+  const store = makeStore();
+  const consistencyRole = { role: 'sd', group: 2 } as const;
+  const currentFields = [makeField({ dataType: 'float', consistencyRole })];
+  store.setState({ schema: { ...store.getState().schema, currentFields } });
+  startEditorFromCurrent(store);
+  expect(store.getState().schema.editorRows?.[0]?.consistencyRole).toEqual(consistencyRole);
 });

@@ -9,10 +9,11 @@ import type { ChatOptions, ChatResponse } from '../../../src/lib/llm/LLMProvider
 import { normalizeText } from '../../../src/features/anchoring/normalizeText';
 import { anchorQuote } from '../../../src/features/anchoring/anchorQuote';
 import { anchorQuoteSegments } from '../../../src/features/anchoring/anchorQuoteSegments';
-import { benchRoot, repoRoot, runsDir, selectedModels, codexEffort, codexConcurrency, apiConcurrency, codexTimeoutMs, outcomesPerRequest, MODELS } from './config';
+import { benchRoot, repoRoot, runsDir, selectedModels, codexEffort, codexConcurrency, apiConcurrency, codexTimeoutMs, requestSettings, MODELS } from './config';
 import { codexPreflight, createCodexProvider, type CodexResponse } from './codexProvider';
 import { inputRoot, loadEvaluation, printCounts, writeJson } from './io';
-import { buildStudyRequests, promptCharacters } from './prompt';
+import { assertReaskTargets, canReask, mergeReasks, type ReaskSummary } from './reask';
+import { buildReaskRequest, buildStudyRequests, promptCharacters } from './prompt';
 import { classifyFailure, errorInfo, failureClass, retryDecision, RETRY_MAX_ATTEMPTS } from './retry';
 import { costLimits, failureUsage, guardCostUsd, listCostUsd, reportCostUsd, safeError, otherSpend, type CostBasis } from './cost';
 import { ledgerWriter, readLedger, budgetSpend, type LedgerEntry } from './ledger';
@@ -22,6 +23,7 @@ import type { Study, UsableDocument } from './evaluationSet';
 import { loopbackFetch } from './loopbackFetch';
 
 export interface ScoringItem {
+  forcedLowReasons?: string[];
   fieldId: string; entityKey: string; value: string | null; notReported: boolean; quote: string | null; anchorStatus: string | null;
 }
 export interface RunRecord {
@@ -34,6 +36,7 @@ export interface RunRecord {
   attemptsGuardCostUsd: number;
   outcome: 'ok' | 'format_error' | 'request_failed'; error: string | null;
   finishReason?: string | null; requests?: number; chunks?: ChunkSummary[];
+  itemsBeforeReask?: ScoringItem[]; reask?: ReaskSummary;
   items: ScoringItem[]; rejected: RejectedAiItem[]; rawText: string | null;
 }
 // extraction-benchmark-real/src/runner.ts の timeoutFetch を移植。
@@ -51,7 +54,7 @@ export function providerConfigFor(model: Extract<typeof MODELS[number], { keyEnv
   return { apiKey: env[model.keyEnv]!, model: model.id, fetch: timeoutFetch };
 }
 export function sentChatOptions(model: typeof MODELS[number], chatOptions: ChatOptions): ChatOptions {
-  // ハッシュは temperature 込みの依頼の組み立ての同一性を記録し、Qwen では送るときにだけ temperature を外す。
+  // ハッシュは temperature 込みの依頼の組み立ての同一性を記録し、omitTemperature のモデルでは送るときにだけ temperature を外す。
   if ('omitTemperature' in model) {
     const { temperature, ...options } = chatOptions;
     return options;
@@ -90,7 +93,7 @@ export async function main(): Promise<void> {
     const dry = process.env.BENCH_DRY_RUN === '1';
     if (!dry) dotenv.config({ path: [path.join(benchRoot, '.env'), path.join(repoRoot, '.env')], quiet: true });
     const models = selectedModels();
-    const k = outcomesPerRequest();
+    const { k, n, split, reask, candidates } = requestSettings();
     const usesCodex = models.some((model) => !('keyEnv' in model));
     const effort = usesCodex ? codexEffort() : null;
     const concurrency = usesCodex ? codexConcurrency() : 1;
@@ -113,39 +116,58 @@ export async function main(): Promise<void> {
     for (const model of models) for (const study of set.studies) {
       const runId = runIdFor(model.id, study.studyKey);
       const file = path.join(dir, `${runId}.json`);
-      const action = resumeDecision(await readRunState(file), k === null ? ledger.filter((line) => line.runId === runId) : [], EXTRACT_DATA_PROMPT_VERSION);
+      const action = resumeDecision(await readRunState(file), !split ? ledger.filter((line) => line.runId === runId) : [], EXTRACT_DATA_PROMPT_VERSION);
       const docs = set.documents.get(study.studyKey)!;
-      plans.push({ model, study, docs, runId, file, action, requests: buildStudyRequests(study, docs, k) });
+      plans.push({ model, study, docs, runId, file, action, requests: buildStudyRequests(study, docs, k, n, candidates) });
     }
     await inputManifest(set, dry, root);
     skipped = plans.filter((plan) => plan.action.kind === 'skip').length;
-    if (dry) {
-      let requests = 0;
-      for (const plan of plans) {
-        if (plan.action.kind === 'skip') continue;
-        if (k === null) {
-          if (plan.action.kind === 'execute' || plan.action.kind === 'backup_execute') requests++;
-        } else for (const request of plan.requests) {
-          const saved = await readChunk(path.join(dir, '_chunks', `${plan.runId}.c${request.chunk}.json`), false);
-          if (chunkResumeDecision(plan.runId, request.chunk, ledger, saved !== null).kind === 'execute') requests++;
-        }
+    const needsRequest = new Set<string>();
+    let requests = 0, maxExtra = 0;
+    for (const plan of plans) {
+      if (plan.action.kind === 'skip') continue;
+      if (!split) {
+        if (plan.action.kind === 'execute' || plan.action.kind === 'backup_execute') requests++;
+        continue;
       }
+      const pending = async (chunk: number) => {
+        const saved = await readChunk(path.join(dir, '_chunks', `${plan.runId}.c${chunk}.json`), !dry);
+        const execute = chunkResumeDecision(plan.runId, chunk, ledger, saved !== null).kind === 'execute';
+        if (execute) needsRequest.add(plan.model.id);
+        return { saved, execute };
+      };
+      const first: ChunkRecord[] = [];
+      let remaining = 0;
+      for (const request of plan.requests) {
+        const { saved, execute } = await pending(request.chunk);
+        if (execute) remaining++;
+        if (saved) first.push(saved);
+      }
+      requests += remaining;
+      const count = plan.requests.length;
+      // 保存も実行もされない初回は、中断による失敗で確定する。
+      if (!reask || first.length + remaining !== count || !canReask(first)) continue;
+      // 初回が未完なら最大件数だけ見積もり、保存済みの聞き直しはまだ読まない。
+      maxExtra += remaining;
+      for (const record of first) {
+        const extra = buildReaskRequest(plan.study, plan.docs, record, count, candidates);
+        if (!extra) continue;
+        if (remaining) { maxExtra++; continue; }
+        const { saved, execute } = await pending(extra.chunk);
+        if (saved) assertReaskTargets(saved, extra.reaskTargets);
+        if (execute) maxExtra++;
+      }
+    }
+    if (dry) {
       const userChars = plans.reduce((sum, plan) => sum + plan.requests.reduce((n, request) => n + promptCharacters(request.messages.slice(1)), 0), 0);
       console.log(`requests: ${requests}, planned: ${plans.length - skipped}, skip: ${skipped}, items: ${plans.reduce((n, p) => n + p.study.items.length, 0)}, documents: ${plans.reduce((n, p) => n + p.docs.length, 0)}, user-prompt characters: ${userChars}`);
+      if (reask) console.log(`聞き直しは初回の応答しだいで最大 ${maxExtra} 件追加します`);
       return;
     }
     // 依頼が残る全キーを呼び出し前に検査し、途中で別モデルだけが進むことを防ぐ。
     const pendingModels = models.filter((model) => plans.some((plan) => plan.model.id === model.id &&
       (plan.action.kind === 'execute' || plan.action.kind === 'backup_execute')));
-    const needsRequest = new Set<string>();
-    if (k !== null) for (const plan of plans) {
-      if (plan.action.kind === 'skip') continue;
-      for (const request of plan.requests) {
-        const saved = await readChunk(path.join(dir, '_chunks', `${plan.runId}.c${request.chunk}.json`));
-        if (chunkResumeDecision(plan.runId, request.chunk, ledger, saved !== null).kind === 'execute') needsRequest.add(plan.model.id);
-      }
-    }
-    const activeModels = k === null ? pendingModels : pendingModels.filter((model) => needsRequest.has(model.id));
+    const activeModels = !split ? pendingModels : pendingModels.filter((model) => needsRequest.has(model.id));
     const codex = activeModels.some((model) => !('keyEnv' in model)) ? await codexPreflight() : null;
     for (const plan of plans) if (plan.action.kind === 'finalise') {
       await writeJson(plan.file, interruptedRecord(plan.study, plan.action.last));
@@ -168,14 +190,27 @@ export async function main(): Promise<void> {
         if (plan.action.kind === 'skip' || plan.action.kind === 'finalise') continue;
         if (plan.action.kind === 'backup_execute') await rename(plan.file, path.join(dir, `_corrupt-${Date.now()}__${plan.runId}.json.bak`));
         const records: ChunkRecord[] = [];
-        for (const request of plan.requests) {
+        const count = plan.requests.length;
+        function* requestsForRun(): Generator<ReturnType<typeof buildStudyRequests>[number] & Pick<ChunkRecord, 'reaskTargets'>> {
+          yield* plan.requests;
+          if (!reask || !canReask(records)) return;
+          for (const first of records.slice(0, count)) {
+            const extra = buildReaskRequest(plan.study, plan.docs, first, count, candidates);
+            if (extra) yield extra;
+          }
+        }
+        for (const request of requestsForRun()) {
           const chunkFile = path.join(dir, '_chunks', `${plan.runId}.c${request.chunk}.json`);
-          const saved = k === null ? null : await readChunk(chunkFile);
-          const action = k === null ? plan.action : chunkResumeDecision(plan.runId, request.chunk, ledger, saved !== null);
-          if (action.kind === 'reuse') { records.push(saved!); continue; }
+          const saved = !split ? null : await readChunk(chunkFile);
+          const action = !split ? plan.action : chunkResumeDecision(plan.runId, request.chunk, ledger, saved !== null);
+          if (action.kind === 'reuse') {
+            if (request.reaskTargets) assertReaskTargets(saved!, request.reaskTargets);
+            records.push(saved!); continue;
+          }
+          const chunkInfo = { chunk: request.chunk, outcomeIds: request.outcomeIds, reaskTargets: request.reaskTargets };
           if (action.kind === 'finalise') {
-            const record: ChunkRecord = { ...interruptedRecord(plan.study, action.last), chunk: request.chunk,
-              outcomeIds: request.outcomeIds, finishReason: action.last.finishReason ?? action.last.failureClass ?? 'other' };
+            const record: ChunkRecord = { ...interruptedRecord(plan.study, action.last), ...chunkInfo,
+              finishReason: action.last.finishReason ?? action.last.failureClass ?? 'other' };
             await writeJsonAtomic(chunkFile, record); records.push(record); continue;
           }
           const provider = 'keyEnv' in plan.model
@@ -224,7 +259,7 @@ export async function main(): Promise<void> {
             await append({ runId: plan.runId, attempt, attemptAt, model: plan.model.id, studyKey: plan.study.studyKey,
               outcome, ...usage, guardCostUsd: guard, elapsedMs, httpStatus: response ? null : info.status,
               failureClass: response ? null : failureClass(info), finishReason,
-              ...(k === null ? {} : { chunk: request.chunk, chunkCount: plan.requests.length }) });
+              ...(!split ? {} : { chunk: request.chunk, chunkCount: reask ? 2 * count : count }) });
             const decision = response ? { retry: false, waitMs: 0 } : retryDecision(kind, attempt, info.retryAfterMs);
             if (decision.retry) { await sleep(decision.waitMs); continue; }
             const record: RunRecord = { runId: plan.runId, model: plan.model.id, studyKey: plan.study.studyKey,
@@ -236,18 +271,18 @@ export async function main(): Promise<void> {
               listCostUsd: listCostUsd(plan.model.id, usage.tokensIn, usage.tokensOut), attemptsGuardCostUsd,
               reportCostUsd: reportCostUsd(plan.model.id, usage.tokensIn, usage.tokensOut, usage.cachedTokensIn, Date.parse(attemptAt)),
               finishReason, outcome, error: failure === null ? null : safeError(failure), items, rejected, rawText: response?.text ?? null };
-            if (k === null) {
+            if (!split) {
               await writeJson(plan.file, record);
               executed++; if (outcome !== 'ok') failed++;
             } else {
-              const chunkRecord: ChunkRecord = { ...record, chunk: request.chunk, outcomeIds: request.outcomeIds, finishReason };
+              const chunkRecord: ChunkRecord = { ...record, ...chunkInfo, finishReason };
               await writeJsonAtomic(chunkFile, chunkRecord); records.push(chunkRecord);
             }
             break;
           }
         }
-        if (k !== null) {
-          const record = mergeChunks(records);
+        if (split) {
+          const record = reask ? mergeReasks(plan.study, records.slice(0, count), records.slice(count)) : mergeChunks(records);
           await writeJson(plan.file, record);
           executed++; if (record.outcome !== 'ok') failed++;
         }

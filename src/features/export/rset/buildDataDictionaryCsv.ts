@@ -1,3 +1,4 @@
+import { formatConsistencyRole } from '../../../domain/consistencyRole';
 import { multiSelectConfigOf } from '../../../domain/multiSelect';
 // data_dictionary.csv（issue #60 design-r-export.md §2）: 1 行 = 1 スキーマ項目。
 // エクスポートに使う最新確定版の SchemaFields 全項目を、CSV 列名（field_name）↔ field_id の
@@ -24,6 +25,7 @@ export const DATA_DICTIONARY_HEADER = [
   'example',
   'schema_version',
   'allow_derivation',
+  'consistency_role',
 ] as const;
 
 export interface DataDictionaryBuildResult {
@@ -51,6 +53,7 @@ export function buildDataDictionaryCsv(fields: readonly SchemaField[]): DataDict
     field.example ?? '',
     String(field.schemaVersion),
     String(field.allowDerivation === true),
+    formatConsistencyRole(field.consistencyRole),
   ]);
   return { csv: buildCsv(DATA_DICTIONARY_HEADER, rows), rowCount: rows.length };
 }

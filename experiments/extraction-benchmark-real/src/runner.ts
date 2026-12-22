@@ -27,7 +27,8 @@ import {
 import { normalizeText } from '../../../src/features/anchoring/normalizeText';
 import { anchorQuote } from '../../../src/features/anchoring/anchorQuote';
 import type { AnchorResult, NormalizedPage } from '../../../src/domain/anchor';
-import { assertRunLabelAvailable, benchRoot, repoRoot, REPEATS, runsDir, selectedModels, selectedTargets, type BenchmarkInputMode } from './config';
+import { servedProvider, withRouting } from './openRouterRouting';
+import { assertRunLabelAvailable, runSettings, benchRoot, repoRoot, REPEATS, runsDir, selectedModels, selectedTargets, type BenchmarkInputMode } from './config';
 import { checkRunSchemas } from './runSchema';
 import { checkReaskFrom, loadReaskTargets, reaskFields, reaskFromName, type TargetCell } from './reask';
 import { loadBenchmarkSchema, schemaFileName } from './loadSchema';
@@ -56,7 +57,6 @@ if (process.env.BENCH_DRY_RUN !== '1') dotenv.config({ path: [path.join(benchRoo
 
 /** リクエスト単位のタイムアウト。本番プロバイダには無いためベンチ側で足す（タイムアウトは transport error として記録する） */
 const REQUEST_TIMEOUT_MS = 600_000;
-const MAX_OUTPUT_TOKENS = 32768;
 
 /** 入力モードは常にテキストのみ（issue #176 のページ画像モードは本番から撤去済み・runner からも撤去） */
 const INPUT_MODE: BenchmarkInputMode = 'text_only';
@@ -64,6 +64,7 @@ const INPUT_MODE: BenchmarkInputMode = 'text_only';
 type AnchoredItem = ValidatedAiItem & { anchor: AnchorResult | null };
 
 interface RunRecord {
+  servedProvider: string | null;
   reaskFrom?: string;
   reaskFieldIds?: string[];
   reaskTargetCells?: TargetCell[];
@@ -333,7 +334,7 @@ async function main(): Promise<void> {
     if (apiKey === undefined || apiKey === '') {
       throw new Error(`${model.keyEnv} が .env にありません（model=${model.id}）`);
     }
-    const provider = createProvider({ apiKey, model: model.id, fetch: timeoutFetch });
+    const provider = createProvider({ apiKey, model: model.id, fetch: withRouting(timeoutFetch) });
     providerByModelId.set(model.id, provider);
     return provider;
   }
@@ -381,6 +382,7 @@ async function main(): Promise<void> {
     const { userContent, normPages } = await getContent(p.target.pdfId, p.target.file, runFields);
 
     const t0 = Date.now();
+    const settings = runSettings(p.model.id);
     let res: ChatResponse | null = null;
     let sentSettings: unknown | null = null;
     let failure: unknown = null;
@@ -395,7 +397,7 @@ async function main(): Promise<void> {
         ],
         // maxOutputTokens: 68 項目 ×（最大 6 arm）で応答が数万トークンになりうる。
         // プロバイダ既定では低すぎて JSON 途中切れ（FORMAT_ERROR）が頻発するため明示的に上げる。
-        { temperature: 0, maxOutputTokens: MAX_OUTPUT_TOKENS, responseSchema: extractDataResponseSchema(false, hasDerivableField(runFields)) },
+        { ...settings, responseSchema: extractDataResponseSchema(false, hasDerivableField(runFields)) },
       );
       sentSettings = res.sentSettings ?? null;
     } catch (error) {
@@ -454,7 +456,7 @@ async function main(): Promise<void> {
     const promptCharacters = EXTRACT_DATA_SYSTEM_PROMPT.length + (typeof userContent === 'string'
       ? userContent.length : userContent.reduce((sum, part) => sum + (part.type === 'text' ? part.text.length : 0), 0));
     const billed = res === null
-      ? failedCostUsd(p.model.id, failure, promptCharacters, MAX_OUTPUT_TOKENS)
+      ? failedCostUsd(p.model.id, failure, promptCharacters, settings.maxOutputTokens)
       : { ...billedCostUsd({ model: p.model.id, tokensIn, rawResponse: res.raw, cachedTokensIn }, undefined, undefined, 'guard'),
         costBasis: 'measured' as const };
     cumulativeCost += billed.costUsd ?? 0;
@@ -513,6 +515,7 @@ async function main(): Promise<void> {
       formatError,
       rejected,
       items,
+      servedProvider: servedProvider(res?.raw),
       rawResponse: res?.raw ?? null,
       sentSettings,
     });

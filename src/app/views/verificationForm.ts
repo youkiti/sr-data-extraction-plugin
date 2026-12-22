@@ -17,8 +17,10 @@ import {
 } from '../../features/verification/cells';
 import { isArmDependentLevel } from '../../features/verification/armDraft';
 import type { VerificationProgress } from '../../features/verification/progress';
+import type { ConsistencyCoverage } from '../../features/verification/consistencyChecks';
 import type { RobAlgorithmInfo } from '../../features/verification/robAlgorithm';
-import { t, type MessageKey } from '../../lib/i18n';
+import { getUiLanguage, t, type MessageKey } from '../../lib/i18n';
+import { buildHelpUrl } from '../../lib/help/topics';
 import { el } from '../ui/dom';
 import {
   renderCell,
@@ -29,6 +31,7 @@ import {
 } from './verificationCellCard';
 import { allowedValuesWarningText, renderAllowedValuesBadge } from './enumChoiceEditor';
 import {
+  renderConsistencyCoverage,
   renderVerificationFocusCard,
   type VerificationFocusCardModel,
 } from './verificationFocusCard';
@@ -116,6 +119,8 @@ export interface VerificationFormModel {
    * （判定・編集のたびに refreshForm 経由で作り直されるため古い警告が残らない）
    */
   consistencyWarnings: ReadonlyMap<string, string[]>;
+  consistencyCoverage: ReadonlyMap<string, ConsistencyCoverage>;
+  consistencyNotApplicable: boolean;
   /**
    * RoB 2 signaling question からのアルゴリズム提案（issue #61）。cellKey → 情報。
    * verificationPanel が現在タブの TabModel から collectRobAlgorithmInfo で再計算する
@@ -219,11 +224,13 @@ function renderDecidedRow(
   entry: DecidedEntry,
   model: VerificationFormModel,
   handlers: VerificationFormHandlers,
-): HTMLElement {
+): HTMLElement[] {
   const { cell } = entry;
   // 展開中 or 値入力中（キーボード e / x で編集を始めた場合）は通常カードで描画する
   if (cell.cellKey === model.expandedDecidedKey || cell.cellKey === model.editing?.cellKey) {
-    return renderCell(cell, model, handlers);
+    const coverage = renderConsistencyCoverage(model.consistencyCoverage.get(cell.entityKey));
+    const card = renderCell(cell, model, handlers);
+    return coverage === null ? [card] : [coverage, card];
   }
   const children: HTMLElement[] = [
     renderStatusChip(cell.state.status),
@@ -262,7 +269,7 @@ function renderDecidedRow(
     row.classList.add('verify__cell--focused');
   }
   row.addEventListener('click', () => handlers.onExpandDecided(cell.cellKey));
-  return row;
+  return [row];
 }
 
 /** 「判定済み N / M（残り R）」の定型文（R=0 は「すべて判定済み」） */
@@ -694,6 +701,25 @@ export function renderVerificationForm(
     children.push(el('p', { className: 'verify__shortcut-note', text: shortcutNoteText(model.layoutMode) }));
     return finalizeForm(children);
   }
+  if (model.consistencyNotApplicable) {
+    // 整合性チェックの対象外の案内（issue #624）。ヘルプのポップオーバー（a[data-help]）を通さず、
+    // ヘルプの該当節を新しいタブで直接開く素のリンクにする
+    const link = el('a', {
+      text: t('verify.consistencyNotApplicableLink'),
+      attributes: {
+        href: buildHelpUrl('verify-consistency', getUiLanguage()),
+        target: '_blank',
+        rel: 'noopener noreferrer',
+      },
+    });
+    children.push(
+      el('p', { id: 'verify-consistency-not-applicable', className: 'verify__consistency-not-applicable' }, [
+        t('verify.consistencyNotApplicable'),
+        ' ',
+        link,
+      ]),
+    );
+  }
   if (model.layoutMode === 'focus') {
     // フォーカスモード（issue #38）: ユニット単位のマトリクスカードへ委譲する。
     // focusCard は verificationPanel が現在フォーカス中のセルから解決するため、
@@ -711,9 +737,11 @@ export function renderVerificationForm(
     model.recentDecidedKey,
   );
   for (const group of activeGroups) {
+    const coverage = renderConsistencyCoverage(model.consistencyCoverage.get(group.cells[0]!.entityKey));
     children.push(
       el('section', { className: 'verify__group' }, [
         el('h4', { className: 'verify__group-heading', text: group.heading }),
+        ...(coverage === null ? [] : [coverage]),
         ...group.cells.map((cell) => renderCell(cell, model, handlers)),
       ]),
     );
@@ -722,7 +750,7 @@ export function renderVerificationForm(
     children.push(
       el('section', { className: 'verify__group verify__group--decided' }, [
         el('h4', { className: 'verify__group-heading', text: t('verify.decidedGroupHeading', { n: decided.length }) }),
-        ...decided.map((entry) => renderDecidedRow(entry, model, handlers)),
+        ...decided.flatMap((entry) => renderDecidedRow(entry, model, handlers)),
       ]),
     );
   }

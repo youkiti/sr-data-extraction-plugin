@@ -1914,6 +1914,12 @@ test('決定論的な数値整合性チェック（issue #65）: events > total 
   await expect(page.locator('#verify-consistency-warning')).toContainText(
     'イベント数（群別） (13) が解析対象数（群別） (10) を超えています',
   );
+  // 適用の状況（issue #624）: B1・B2（events ≥ 0・total ≥ 0）の 3 規則を適用した。
+  // 対象の項目があるのでタブの上の対象外の案内は出ない
+  await expect(page.locator('#verify-focus-detail .verify__consistency-coverage')).toHaveText(
+    '整合性チェック: 3 件の規則で確認しました',
+  );
+  await expect(page.locator('#verify-consistency-not-applicable')).toHaveCount(0);
 
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
@@ -1928,6 +1934,35 @@ test('決定論的な数値整合性チェック（issue #65）: events > total 
   await expect
     .poll(() => appendUrls.filter((url) => url.includes('Decisions') && url.includes(':append')).length)
     .toBeGreaterThan(0);
+});
+
+test('整合性チェックの対象外（issue #624）: 対象の項目名が無いアウトカムの表ではタブの上に 1 行だけ案内を出す', async ({
+  page,
+}) => {
+  // 独自の項目名（outcome_events と完全一致しない）のアウトカムの項目だけのスキーマ
+  const CUSTOM_FIELD_ROW = [
+    '1', 'f-out-custom', '1', 'outcomes', 'my_events', 'イベント数（独自）', 'outcome_result',
+    'integer', '', '', 'TRUE', 'Number of participants with the outcome event in this arm.', '', 'FALSE', '',
+  ];
+  const CUSTOM_EVIDENCE_ROW = [
+    'ev-custom', 'run-1', 'study-1', 'f-out-custom', 'doc-1', 'outcome:mortality|arm:1', '13', 'FALSE', QUOTE, '1', 'high', 'exact',
+  ];
+  await setupRoutes(page, { schemaRows: [CUSTOM_FIELD_ROW], evidenceRows: [CUSTOM_EVIDENCE_ROW] });
+  await initApp(page, '#/verify?study=study-1');
+  await expect(page.locator('.verify__panes')).toBeVisible({ timeout: 15_000 });
+  await page.locator('.verify__arm-name').fill('介入群');
+  await page.locator('#verify-arm-confirm').click();
+
+  const note = page.locator('#verify-consistency-not-applicable');
+  await expect(note).toHaveCount(1, { timeout: 15_000 });
+  await expect(note).toContainText('数値の整合性チェックの役割がありません');
+  await expect(note.locator('a')).toHaveAttribute('href', /help\.html\?lang=ja#verify-consistency$/);
+  await expect(note.locator('a')).toHaveAttribute('target', '_blank');
+  // 行ごとの 1 行は出さない（対象外はタブの上の 1 回だけ）
+  await expect(page.locator('.verify__consistency-coverage')).toHaveCount(0);
+
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
 });
 
 test('RoB 2 SQ アルゴリズム提案（issue #61）: 提案チップ表示 → 不一致警告 → AI 判定未確認バッジ', async ({

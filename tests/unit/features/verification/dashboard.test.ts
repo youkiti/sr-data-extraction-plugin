@@ -215,6 +215,16 @@ describe('buildDashboard', () => {
     expect(row?.progress).toEqual({ decided: 1, total: 3 });
   });
 
+  test('他の判定者が修正していても自分の未判定セルの警告を数える', () => {
+    const input = makeInput({
+      reviewerDecisions: [makeDecision({ fieldId: 'f-country', annotator: 'other', action: 'edit' })],
+    });
+    const data = buildDashboard([input], EMPTY_RUN_STARTED_AT);
+    expect(data.rows[0]?.warnings).toEqual({
+      consistency: 0, outOfRange: 0, anchorFailed: 1, derivation: 0, firstCellKey: '["f-country","-"]',
+    });
+  });
+
   test('anchor 失敗率の分母は anchor_status 非 null、not_reported 率の分母は Evidence 総数', () => {
     const data = buildDashboard([makeInput()], EMPTY_RUN_STARTED_AT);
     const row = data.rows[0];

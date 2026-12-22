@@ -17,6 +17,7 @@
 //   - 制約 a ≤ b の違反は「区間同士でも矛盾する場合のみ」= lo(a) > hi(b) のときだけ警告する。
 //     丸めで説明できる見かけの矛盾は警告しない（誤検出を原理的に排除する設計）
 import { NOT_REPORTED_TOKEN } from '../../domain/annotation';
+import { effectiveConsistencyRole, type ConsistencyRole, type ConsistencyRoleGroup } from '../../domain/consistencyRole';
 import type { FieldDataType } from '../../domain/schemaField';
 import type { CellGroup, TabModel, VerificationCell } from './cells';
 
@@ -70,13 +71,30 @@ function toInterval(value: number, raw: string, dataType: FieldDataType): Interv
   return { lo: value - halfUnit, hi: value + halfUnit };
 }
 
-/**
- * group から field_name 完全一致でセルを探し、値を解決する（focusUnits.ts の
- * CONTINUOUS_SUMMARY_FIELDS と同じ「field_name 完全一致」方式）。
- * セル不在・値なし・数値としてパース不能（テキスト・指数表記等）のいずれも null
- */
-function resolveField(group: CellGroup, fieldName: string): ResolvedField | null {
-  const cell = group.cells.find((candidate) => candidate.field.fieldName === fieldName);
+type RoleCells = Map<ConsistencyRole, VerificationCell>;
+
+/** 群・役割ごとに値のある最初のセルを採用し、全て空なら先頭を残す。役割のない行も群なしの対象外として数える。 */
+function partitionCells(group: CellGroup): Map<ConsistencyRoleGroup, RoleCells> {
+  const partitions = new Map<ConsistencyRoleGroup, RoleCells>([[null, new Map()], [1, new Map()], [2, new Map()]]);
+  for (const cell of group.cells) {
+    const assignment = effectiveConsistencyRole(cell.field);
+    if (!assignment) continue;
+    const cells = partitions.get(assignment.group)!;
+    const first = cells.get(assignment.role);
+    if (!first || (!resolveCellRawValue(first)?.trim() && resolveCellRawValue(cell)?.trim())) {
+      cells.set(assignment.role, cell);
+    }
+  }
+  for (const [key, cells] of partitions) {
+    if (cells.size === 0) partitions.delete(key);
+  }
+  if (partitions.size === 0) partitions.set(null, new Map());
+  return partitions;
+}
+
+/** 同じ群の役割から値を解決する。セル不在・値なし・数値として読めない場合は null。 */
+function resolveField(cells: RoleCells, role: ConsistencyRole): ResolvedField | null {
+  const cell = cells.get(role);
   if (cell === undefined) {
     return null;
   }
@@ -134,24 +152,25 @@ function checkNonNegative(warnings: ConsistencyWarning[], field: ResolvedField |
  * パース可能なときだけ各ルールを適用する（値なし・非数値・フィールド不在は自動的にスキップされる）
  */
 export function checkGroupConsistency(group: CellGroup): ConsistencyWarning[] {
+  return [...partitionCells(group).values()].flatMap(checkPartition);
+}
+
+function checkPartition(cells: RoleCells): ConsistencyWarning[] {
   const warnings: ConsistencyWarning[] = [];
 
-  // 二値プリセット（outcomeTemplates.ts OUTCOME_TEMPLATE_BINARY）
-  const events = resolveField(group, 'outcome_events');
-  const total = resolveField(group, 'outcome_total');
-  // 連続プリセット（同 OUTCOME_TEMPLATE_CONTINUOUS）
-  const mean = resolveField(group, 'outcome_mean');
-  const sd = resolveField(group, 'outcome_sd');
-  const se = resolveField(group, 'outcome_se');
-  const ciLower = resolveField(group, 'outcome_ci_lower');
-  const ciUpper = resolveField(group, 'outcome_ci_upper');
-  const ciLevel = resolveField(group, 'outcome_ci_level');
-  const median = resolveField(group, 'outcome_median');
-  const q1 = resolveField(group, 'outcome_q1');
-  const q3 = resolveField(group, 'outcome_q3');
-  const min = resolveField(group, 'outcome_min');
-  const max = resolveField(group, 'outcome_max');
-  const n = resolveField(group, 'outcome_n');
+  const events = resolveField(cells, 'events');
+  const total = resolveField(cells, 'total');
+  const mean = resolveField(cells, 'mean');
+  const sd = resolveField(cells, 'sd');
+  const se = resolveField(cells, 'se');
+  const ciLower = resolveField(cells, 'ci_lower');
+  const ciUpper = resolveField(cells, 'ci_upper');
+  const ciLevel = resolveField(cells, 'ci_level');
+  const median = resolveField(cells, 'median');
+  const q1 = resolveField(cells, 'q1');
+  const q3 = resolveField(cells, 'q3');
+  const min = resolveField(cells, 'min');
+  const max = resolveField(cells, 'max');
 
   // B1: events ≤ total
   checkLe(warnings, events, total);
@@ -159,19 +178,18 @@ export function checkGroupConsistency(group: CellGroup): ConsistencyWarning[] {
   checkNonNegative(warnings, events);
   checkNonNegative(warnings, total);
 
-  // C1: sd ≥ 0、se ≥ 0、n ≥ 0
+  // C1: sd ≥ 0、se ≥ 0
   checkNonNegative(warnings, sd);
   checkNonNegative(warnings, se);
-  checkNonNegative(warnings, n);
 
   // C2: se < sd（n が存在して n ≥ 2 のときのみ。数学的に SE = SD/√n < SD。
   // 違反 = lo(se) > hi(sd)。丸めで説明できる境界一致（例: sd=1.0, se=1.05）は警告しない）
-  if (se !== null && sd !== null && n !== null && n.value >= 2 && se.interval.lo > sd.interval.hi) {
+  if (se !== null && sd !== null && total !== null && total.value >= 2 && se.interval.lo > sd.interval.hi) {
     pushPairWarning(
       warnings,
       se,
       sd,
-      `標準誤差 (${se.raw}) が標準偏差 (${sd.raw}) 以上です（n=${n.raw} のとき標準誤差は標準偏差より小さくなるはずです）`,
+      `標準誤差 (${se.raw}) が標準偏差 (${sd.raw}) 以上です（n=${total.raw} のとき標準誤差は標準偏差より小さくなるはずです）`,
     );
   }
 
@@ -216,9 +234,7 @@ export function checkGroupConsistency(group: CellGroup): ConsistencyWarning[] {
 }
 
 /**
- * タブ全体の警告を cellKey → メッセージ列へ集約する（UI 配線用）。
- * study / arm / rob_domain タブは対象フィールド名（outcome_* プリセット）を持たないため
- * 自然に空になる（entity_level での絞り込みは不要 — field_name 完全一致方式のため）
+ * 同じ群の役割で判定した警告を、タブ全体で cellKey → メッセージ列へ集約する。
  */
 export function collectConsistencyWarnings(model: TabModel): Map<string, string[]> {
   const result = new Map<string, string[]>();
@@ -233,4 +249,95 @@ export function collectConsistencyWarnings(model: TabModel): Map<string, string[
     }
   }
   return result;
+}
+
+/** checkGroupConsistency の判定順。複数の比較をまとめて行う規則も 1 件と数える。 */
+export const CONSISTENCY_RULES = [
+  { id: 'B1', roles: ['events', 'total'] },
+  { id: 'B2_events', roles: ['events'] },
+  { id: 'B2_total', roles: ['total'] },
+  { id: 'C1_sd', roles: ['sd'] },
+  { id: 'C1_se', roles: ['se'] },
+  { id: 'C2', roles: ['se', 'sd', 'total'] },
+  { id: 'C3', roles: ['ci_lower', 'ci_upper'] },
+  { id: 'C4', roles: ['ci_lower', 'mean', 'ci_upper'] },
+  { id: 'C5', roles: ['q1', 'median', 'q3'] },
+  { id: 'C6_min_q1', roles: ['min', 'q1'] },
+  { id: 'C6_q3_max', roles: ['q3', 'max'] },
+  { id: 'C6_median', roles: ['min', 'median', 'max'] },
+  { id: 'C6_mean', roles: ['min', 'mean', 'max'] },
+  { id: 'C6_min_max', roles: ['min', 'max'] },
+  { id: 'C7', roles: ['ci_level'] },
+] as const;
+
+/**
+ * 規則ごとの適用の状況（issue #624）。applied = 使う項目が全部あり全部が数値、
+ * not_applicable = 使う項目のどれかがグループに無い、insufficient = 空・NR・数値として読めない値がある
+ */
+export type ConsistencyRuleStatus = 'applied' | 'not_applicable' | 'insufficient';
+
+/** CellGroup 1 つぶんの整合性チェックの適用の状況。S8（#624）と S9（#625）が共有する */
+export interface ConsistencyCoverage {
+  rules: Array<{ id: string; group: ConsistencyRoleGroup; status: ConsistencyRuleStatus }>;
+  applied: number;
+  notApplicable: number;
+  insufficient: number;
+  unreadableFields: Array<{ cellKey: string; fieldName: string; label: string; raw: string }>;
+}
+
+export function countGroupConsistencyCoverage(group: CellGroup): ConsistencyCoverage {
+  const rules: ConsistencyCoverage['rules'] = [];
+  const counts = { applied: 0, not_applicable: 0, insufficient: 0 };
+  const unreadable = new Map<string, ConsistencyCoverage['unreadableFields'][number]>();
+  for (const [arm, cells] of partitionCells(group)) {
+    const numeric = new Map<ConsistencyRole, boolean>();
+    for (const [role, cell] of cells) {
+      numeric.set(role, NUMERIC_PATTERN.test(resolveCellRawValue(cell)?.trim() ?? ''));
+    }
+    const insufficient = new Set<ConsistencyRole>();
+    for (const { id, roles } of CONSISTENCY_RULES) {
+      let status: ConsistencyRuleStatus;
+      if (roles.some((role) => !numeric.has(role))) {
+        status = 'not_applicable';
+      } else if (roles.every((role) => numeric.get(role))) {
+        // C2 は n が 2 未満でも前提条件を判定できたので適用に含める。
+        status = 'applied';
+      } else {
+        status = 'insufficient';
+        for (const role of roles) insufficient.add(role);
+      }
+      counts[status]++;
+      rules.push({ id, group: arm, status });
+    }
+    for (const [role, cell] of cells) {
+      if (!insufficient.has(role) || numeric.get(role)) continue;
+      const raw = resolveCellRawValue(cell)?.trim();
+      if (raw) {
+        const { cellKey, field: { fieldName, fieldLabel } } = cell;
+        unreadable.set(cellKey, { cellKey, fieldName, label: fieldLabel, raw });
+      }
+    }
+  }
+  return {
+    rules,
+    applied: counts.applied,
+    notApplicable: counts.not_applicable,
+    insufficient: counts.insufficient,
+    unreadableFields: [...unreadable.values()],
+  };
+}
+
+export function collectConsistencyCoverage(model: TabModel): Map<string, ConsistencyCoverage> {
+  const result = new Map<string, ConsistencyCoverage>();
+  for (const group of model.groups) {
+    const first = group.cells[0];
+    if (first !== undefined) {
+      result.set(first.entityKey, countGroupConsistencyCoverage(group));
+    }
+  }
+  return result;
+}
+
+export function hasConsistencyTargetFields(model: TabModel): boolean {
+  return model.cells.some((cell) => effectiveConsistencyRole(cell.field) !== null);
 }

@@ -1,9 +1,13 @@
 import { NOT_REPORTED_TOKEN } from '../../../../src/domain/annotation';
+import { PRESET_CONSISTENCY_ROLES, type ConsistencyRole, type ConsistencyRoleGroup } from '../../../../src/domain/consistencyRole';
 import type { Evidence } from '../../../../src/domain/evidence';
 import type { FieldDataType, SchemaField } from '../../../../src/domain/schemaField';
 import {
   checkGroupConsistency,
   collectConsistencyWarnings,
+  collectConsistencyCoverage,
+  countGroupConsistencyCoverage,
+  hasConsistencyTargetFields,
   type ConsistencyWarning,
 } from '../../../../src/features/verification/consistencyChecks';
 import type { CellGroup, TabModel, VerificationCell } from '../../../../src/features/verification/cells';
@@ -178,7 +182,7 @@ describe('checkGroupConsistency', () => {
     });
   });
 
-  describe('C1: outcome_sd ≥ 0、outcome_se ≥ 0、outcome_n ≥ 0', () => {
+  describe('C1 と B2_total: outcome_sd ≥ 0、outcome_se ≥ 0、outcome_n ≥ 0', () => {
     test('sd が負なら警告する', () => {
       const sd = makeCell('outcome_sd', 'float', '-1.2');
       expect(checkGroupConsistency(group([sd]))).toEqual([
@@ -434,4 +438,150 @@ describe('collectConsistencyWarnings', () => {
     };
     expect(collectConsistencyWarnings(model)).toEqual(new Map());
   });
+});
+
+describe('整合性チェックの適用状況', () => {
+  test('14 項目が数値なら n が 1 でも C2 を含めて 15 規則を適用する', () => {
+    const cells = [...PRESET_CONSISTENCY_ROLES.keys()].map((name) => makeCell(name, 'integer', ' 1 '));
+    const result = countGroupConsistencyCoverage(group(cells));
+    expect(result).toMatchObject({ applied: 15, insufficient: 0, notApplicable: 0, unreadableFields: [] });
+    expect(result.rules).toHaveLength(15);
+    expect(result.rules).toContainEqual({ group: null, id: 'C2', status: 'applied' });
+  });
+
+  test('項目が欠ければ対象外。空欄と未報告は材料不足にだけ数える', () => {
+    const result = countGroupConsistencyCoverage(group([
+      makeCell('outcome_events', 'integer', null),
+      makeCell('outcome_total', 'integer', '10', NOT_REPORTED_TOKEN),
+      makeCell('outcome_sd', 'float', '  '),
+      makeCell('outcome_se', 'float', '文字', ' +2.5 '),
+    ]));
+    expect(result).toMatchObject({ applied: 1, insufficient: 5, notApplicable: 9, unreadableFields: [] });
+    expect(result.rules).toContainEqual({ group: null, id: 'B1', status: 'insufficient' });
+    // C2 も解析対象数の役割を参照するため、outcome_total があれば対象になる（#628）。
+    expect(result.rules).toContainEqual({ group: null, id: 'C2', status: 'insufficient' });
+    expect(result.rules).toContainEqual({ group: null, id: 'C1_se', status: 'applied' });
+  });
+
+  test('数値でない平均値を使う規則がすべて対象外なら、平均値を名指ししない', () => {
+    const result = countGroupConsistencyCoverage(group([
+      makeCell('outcome_sd', 'float', '2'),
+      makeCell('outcome_mean', 'float', '1e3'),
+    ]));
+    expect(result).toMatchObject({ applied: 1, insufficient: 0, unreadableFields: [] });
+    expect(result.rules).toContainEqual({ group: null, id: 'C1_sd', status: 'applied' });
+  });
+
+  test('総数を数値として読めずに 2 規則が材料不足なら、総数を 1 回だけ示す', () => {
+    const total = makeCell('outcome_total', 'integer', '1e3');
+    const result = countGroupConsistencyCoverage(group([total, makeCell('outcome_events', 'integer', '2')]));
+    expect(result).toMatchObject({ applied: 1, insufficient: 2 });
+    expect(result.rules).toContainEqual({ group: null, id: 'B1', status: 'insufficient' });
+    expect(result.rules).toContainEqual({ group: null, id: 'B2_total', status: 'insufficient' });
+    expect(result.unreadableFields).toEqual([
+      { cellKey: total.cellKey, fieldName: 'outcome_total', label: 'outcome_total', raw: '1e3' },
+    ]);
+  });
+
+  test('数値でない値は複数規則に使われてもセル順に 1 回ずつ示す', () => {
+    const total = makeCell('outcome_total', 'integer', ' 1e3 ');
+    const events = makeCell('outcome_events', 'integer', '2', ' 不明 ');
+    const result = countGroupConsistencyCoverage(group([
+      total, makeCell('other', 'text', '除外'), events, total,
+    ]));
+    expect(result).toMatchObject({ applied: 0, insufficient: 3, notApplicable: 12 });
+    expect(result.unreadableFields).toEqual([
+      { cellKey: total.cellKey, fieldName: 'outcome_total', label: 'outcome_total', raw: '1e3' },
+      { cellKey: events.cellKey, fieldName: 'outcome_events', label: 'outcome_events', raw: '不明' },
+    ]);
+  });
+
+  test('空のグループを飛ばし、各行の entityKey で引ける。項目名は完全一致で調べる', () => {
+    const other = makeCell('outcome_sd_alt', 'float', '3');
+    const sd = makeCell('outcome_sd', 'float', '2', undefined, 'outcome:pain|arm:2');
+    const model = { groups: [group([]), group([other]), group([sd])], cells: [other, sd] };
+    const coverage = collectConsistencyCoverage(model);
+    expect([...coverage.keys()]).toEqual([ENTITY_KEY, sd.entityKey]);
+    expect(coverage.get(ENTITY_KEY)?.notApplicable).toBe(15);
+    expect(coverage.get(sd.entityKey)?.applied).toBe(1);
+    expect(hasConsistencyTargetFields(model)).toBe(true);
+    expect(hasConsistencyTargetFields({ groups: [group([other])], cells: [other] })).toBe(false);
+  });
+});
+
+function assigned(name: string, value: string, role: ConsistencyRole, arm: ConsistencyRoleGroup = null,
+  dataType: FieldDataType = 'integer'): VerificationCell {
+  const cell = makeCell(name, dataType, value);
+  cell.field.consistencyRole = { role, group: arm };
+  return cell;
+}
+
+test.each([null, '  ', NOT_REPORTED_TOKEN])('総数が空（%s）なら連続アウトカムの人数で C2 を判定する', (empty) => {
+  const cells = group([
+    makeCell('outcome_total', 'integer', empty), makeCell('outcome_n', 'integer', '50'),
+    makeCell('outcome_se', 'float', '3.0'), makeCell('outcome_sd', 'float', '2.0'),
+  ]);
+  const warnings = checkGroupConsistency(cells);
+  expect(warnings).toHaveLength(2);
+  expect(warnings[0]?.message).toContain('n=50');
+  const coverage = countGroupConsistencyCoverage(cells);
+  expect(coverage.rules).toContainEqual({ group: null, id: 'C2', status: 'applied' });
+  expect(coverage.rules).toContainEqual({ group: null, id: 'B2_total', status: 'applied' });
+});
+
+test('同じ役割が全て空なら材料不足として数える', () => {
+  const cells = group([makeCell('outcome_total', 'integer', ' '), makeCell('outcome_n', 'integer', null)]);
+  expect(countGroupConsistencyCoverage(cells).rules)
+    .toContainEqual({ group: null, id: 'B2_total', status: 'insufficient' });
+});
+
+test('人数が空なら後の総数で B1 を判定する', () => {
+  const events = makeCell('outcome_events', 'integer', '12');
+  const total = makeCell('outcome_total', 'integer', '10');
+  const cells = group([makeCell('outcome_n', 'integer', '20', NOT_REPORTED_TOKEN), total, events]);
+  expect(checkGroupConsistency(cells).map((warning) => warning.cellKey)).toEqual([events.cellKey, total.cellKey]);
+});
+
+test('同じ役割に値が複数あれば最初の値を使い、プリセット名より明示指定を優先する', () => {
+  const events = assigned('or_events', '9', 'events');
+  const total = assigned('or_n', '8', 'total');
+  const cells = [events, total, assigned('or_mean', '4', 'mean', null, 'float'),
+    assigned('or_sd', '1', 'sd', null, 'float'), assigned('other', '20', 'total')];
+  expect(hasConsistencyTargetFields({ cells, groups: [group(cells)] })).toBe(true);
+  expect(checkGroupConsistency(group(cells)).map((w) => w.cellKey)).toEqual([events.cellKey, total.cellKey]);
+  const overridden = assigned('outcome_events', '8', 'total');
+  expect(checkGroupConsistency(group([events, overridden]))).toHaveLength(2);
+  const text = assigned('custom', '-5', 'events', null, 'text');
+  expect(checkGroupConsistency(group([text]))).toEqual([]);
+  expect(checkGroupConsistency(group([assigned('outcome_events', '20', 'total', null, 'text'), total]))).toHaveLength(2);
+  const empty = countGroupConsistencyCoverage(group([text]));
+  expect(empty.rules).toHaveLength(15);
+  expect(empty.rules.every((rule) => rule.group === null && rule.status === 'not_applicable')).toBe(true);
+});
+
+test('群ごとに違反と適用状況を求め、別群の値を比較しない', () => {
+  const a = assigned('experimental_cases', '19', 'events', 1);
+  const b = assigned('experimental_n', '20', 'total', 1);
+  const c = assigned('control_cases', '12', 'events', 2);
+  const d = assigned('control_n', '10', 'total', 2);
+  const both = group([c, a, d, b]);
+  expect(checkGroupConsistency(both).map((w) => w.cellKey)).toEqual([c.cellKey, d.cellKey]);
+  expect(checkGroupConsistency(group([a, d]))).toEqual([]);
+  const coverage = countGroupConsistencyCoverage(both);
+  expect(coverage).toMatchObject({ applied: 6, insufficient: 0, notApplicable: 24 });
+  expect(coverage.rules.map((rule) => rule.group)).toEqual([...Array(15).fill(1), ...Array(15).fill(2)]);
+  const bad = assigned('bad', '不明', 'total', 2);
+  const missing = countGroupConsistencyCoverage(group([a, b, c, bad, d]));
+  expect(missing).toMatchObject({ applied: 4, insufficient: 2, notApplicable: 24 });
+  expect(missing.unreadableFields.map((field) => field.cellKey)).toEqual([bad.cellKey]);
+  expect(countGroupConsistencyCoverage(group([c, a, makeCell('outcome_n', 'integer', '2')])).rules[0]?.group).toBeNull();
+});
+
+test('人数の名前がどちらでも C2 に使い、非負の規則は一度だけ数える', () => {
+  for (const name of ['outcome_n', 'outcome_total']) {
+    const cells = group([makeCell(name, 'integer', '4'), makeCell('outcome_sd', 'float', '1.0'),
+      makeCell('outcome_se', 'float', '2.0')]);
+    expect(checkGroupConsistency(cells)).toHaveLength(2);
+    expect(countGroupConsistencyCoverage(cells).applied).toBe(4);
+  }
 });

@@ -14,6 +14,7 @@ import { NOT_REPORTED_TOKEN } from '../../domain/annotation';
 import { formatFieldValue } from '../../lib/formatFieldValue';
 import type { VerificationCell } from '../../features/verification/cells';
 import type { FocusUnit, FocusUnitColumn, FocusUnitRow } from '../../features/verification/focusUnits';
+import type { ConsistencyCoverage } from '../../features/verification/consistencyChecks';
 import type { RobAlgorithmInfo } from '../../features/verification/robAlgorithm';
 import { t } from '../../lib/i18n';
 import { el } from '../ui/dom';
@@ -71,6 +72,7 @@ export interface VerificationFocusCardModel {
    * マトリクスボタンのバッジ（renderMatrixDataCell）と詳細ストリップ（renderCell）の双方へ渡す
    */
   consistencyWarnings: ReadonlyMap<string, string[]>;
+  consistencyCoverage: ReadonlyMap<string, ConsistencyCoverage>;
   /**
    * RoB 2 signaling question からのアルゴリズム提案（issue #61）。cellKey → 情報。
    * マトリクスボタンの不一致バッジ（renderMatrixDataCell）と詳細ストリップ（renderCell）の
@@ -301,6 +303,31 @@ function findUnitCell(unit: FocusUnit, cellKey: string | null): VerificationCell
 }
 
 /**
+ * 整合性チェックの適用の状況の 1 行（issue #624）。一覧モードのグループ見出しの直下と、
+ * フォーカスモードの詳細ストリップで共有する。適用 + 材料不足が 0 件（全規則が対象外）なら null
+ */
+export function renderConsistencyCoverage(coverage: ConsistencyCoverage | undefined): HTMLElement | null {
+  if (coverage === undefined || coverage.applied + coverage.insufficient === 0) {
+    return null;
+  }
+  const { applied, insufficient, unreadableFields } = coverage;
+  let text: string;
+  if (applied === 0) {
+    text = t('verify.consistencyCoveragePending', { n: insufficient });
+  } else {
+    text = t('verify.consistencyCoverageApplied', { applied });
+    if (insufficient > 0) {
+      text += t('verify.consistencyCoverageInsufficient', { n: insufficient });
+    }
+  }
+  const line = el('p', { className: 'verify__consistency-coverage', text });
+  for (const { label, raw } of unreadableFields) {
+    line.append(' ', el('span', { text: t('verify.consistencyCoverageUnreadable', { label, raw }) }));
+  }
+  return line;
+}
+
+/**
  * 詳細ストリップ: フォーカス中セル 1 件を、既存のセルカード描画（verificationCellCard.renderCell）
  * をそのまま再利用して表示する。判定済みブロックの概念を持たないため expandedDecidedKey は常に null
  * （「たたむ」ボタンは出さない）
@@ -340,7 +367,10 @@ function renderDetailStrip(
     consultHintCellKey: model.recentCell?.cellKey === model.focusedCellKey ? model.consultHintCellKey : null,
     unanchoredAcceptWarning: model.unanchoredAcceptWarning,
   };
+  const coverage = renderConsistencyCoverage(model.consistencyCoverage.get(cell.entityKey));
+  // 整合性チェックの適用の状況（issue #624）は、一覧モードの見出し直下と揃えてセルカードの前に置く
   return el('div', { id: 'verify-focus-detail', className: 'focus-card__detail' }, [
+    ...(coverage === null ? [] : [coverage]),
     renderCell(cell, cellCardModel, handlers),
   ]);
 }

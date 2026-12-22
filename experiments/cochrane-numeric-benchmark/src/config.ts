@@ -18,6 +18,8 @@ export const MODELS = [
   // DGX Spark の本番のローカル LLM。窓口はループバック固定で、出力が約 30 tok/s なので 1 要求の時間切れを 60 分にする。
   // 評価計画 §15 の小分けの探索で足した。BENCH_MODELS で明示したときだけ選ぶ。
   { id: 'qwen4-35b-a3b', keyEnv: 'QWEN4_API_KEY', optIn: true, provider: 'openai_compatible', endpoint: 'http://127.0.0.1:8602/v1/chat/completions', requestTimeoutMs: 3_600_000, omitTemperature: true },
+  // 評価計画 §15.7 で足した。窓口は qwen4-35b-a3b と同じで、載っているモデルは片方だけ。
+  { id: 'mistral5-nano', keyEnv: 'MISTRAL5_API_KEY', optIn: true, provider: 'openai_compatible', endpoint: 'http://127.0.0.1:8602/v1/chat/completions', requestTimeoutMs: 3_600_000, omitTemperature: true },
 ] as const;
 export const GUARD_PRICING: Readonly<Record<string, ModelPricing>> = {
   'gpt-6.2-sol': { inputPerMillion: 0, outputPerMillion: 0 },
@@ -30,6 +32,7 @@ export const GUARD_PRICING: Readonly<Record<string, ModelPricing>> = {
   'gemini-4-hydrogen': { inputPerMillion: 1.5, outputPerMillion: 7.5 },
   // ローカルで動くので費用は 0。
   'qwen4-35b-a3b': { inputPerMillion: 0, outputPerMillion: 0 },
+  'mistral5-nano': { inputPerMillion: 0, outputPerMillion: 0 },
 };
 // 定価はキャッシュ割引を適用せず、各リクエストの入力トークン数で段を選ぶ。
 export const LIST_PRICING: Readonly<Record<string, ModelPricing>> = {
@@ -50,6 +53,7 @@ export const REPORT_FALLBACK_PRICING: Readonly<Record<string, ModelPricing>> = {
   'gemini-4-hydrogen': { inputPerMillion: 1.5, outputPerMillion: 7.5, cachedInputPerMillion: 0.075 },
   // ローカルで動くので費用は 0。
   'qwen4-35b-a3b': { inputPerMillion: 0, outputPerMillion: 0, cachedInputPerMillion: 0 },
+  'mistral5-nano': { inputPerMillion: 0, outputPerMillion: 0, cachedInputPerMillion: 0 },
 };
 export const EXPECTED_SHA256_PREFIX: Record<Tier, Record<string, string>> = {
   'cc-by': { 'task3_numeric.jsonl': 'e28acce8f901', 'final.jsonl': '8fa31935d224' },
@@ -102,9 +106,40 @@ export function codexTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
 export const selectedTiers = () => readSubset('BENCH_TIERS', TIERS);
 
 export function outcomesPerRequest(env: NodeJS.ProcessEnv = process.env): number | null {
-  const raw = env.BENCH_OUTCOMES_PER_REQUEST?.trim();
+  return requestLimit(env, 'BENCH_OUTCOMES_PER_REQUEST');
+}
+export function fieldsPerRequest(env: NodeJS.ProcessEnv = process.env): number | null {
+  return requestLimit(env, 'BENCH_FIELDS_PER_REQUEST');
+}
+function requestLimit(env: NodeJS.ProcessEnv, name: string): number | null {
+  if (env.BENCH_OUTCOMES_PER_REQUEST?.trim() && env.BENCH_FIELDS_PER_REQUEST?.trim()) {
+    throw new Error('BENCH_OUTCOMES_PER_REQUEST と BENCH_FIELDS_PER_REQUEST は併用できません');
+  }
+  const raw = env[name]?.trim();
   if (!raw) return null;
   const value = Number(raw);
-  if (!Number.isSafeInteger(value) || value < 1) throw new Error('BENCH_OUTCOMES_PER_REQUEST は正の整数で指定してください');
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error(`${name} は正の整数で指定してください`);
   return value;
+}
+
+export function requestSettings(env: NodeJS.ProcessEnv = process.env) {
+  const k = outcomesPerRequest(env), n = fieldsPerRequest(env);
+  const split = k !== null || n !== null;
+  if (env.BENCH_REASK !== undefined && (env.BENCH_REASK !== '1' || !split)) {
+    throw new Error('BENCH_REASK は分割時だけ 1 を指定できます');
+  }
+  if (env.BENCH_CANDIDATES !== undefined && (env.BENCH_CANDIDATES !== '1' || !split)) {
+    throw new Error('BENCH_CANDIDATES は分割時だけ 1 を指定できます');
+  }
+  return { k, n, split, reask: env.BENCH_REASK === '1', candidates: env.BENCH_CANDIDATES === '1' };
+}
+
+export function policyLabel(name: 'BENCH_POLICY_LABEL' | 'BENCH_SCORE_POLICY'): string {
+  const label = process.env[name]?.trim();
+  if (!label || !/^[A-Za-z0-9_-]+$/.test(label)) throw new Error(`${name} は英数字・_・- で指定してください`);
+  return label;
+}
+
+export function policyDir(label: string): string {
+  return path.join(benchRoot, 'outputs', `policy-${label}`);
 }

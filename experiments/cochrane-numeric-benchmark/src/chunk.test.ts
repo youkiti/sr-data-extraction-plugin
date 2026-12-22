@@ -221,3 +221,48 @@ test('既定ハッシュは従来の計算式と一致し、K と codex effort �
     });
   }
 });
+
+test('欄の上限は型が混在しても和集合で判定し、単独で超える項目も順番どおり送る', () => {
+  const binary = { ...items[0]!, data_type: 'dichotomous', fields: ['experimental_cases', 'control_n'] };
+  const mixed = { ...study, items: [binary, binary, items[4]!, items[0]!, binary] };
+  const ids = (limit: number) => buildStudyRequests(mixed, docs, null, limit).map((chunk) => chunk.outcomeIds);
+  assert.deepEqual(ids(4), [['o1', 'o2'], ['o3'], ['o4'], ['o5']]);
+  assert.deepEqual(ids(8), [['o1', 'o2'], ['o3'], ['o4'], ['o5']]);
+  assert.deepEqual(ids(9), [['o1', 'o2', 'o3'], ['o4'], ['o5']]);
+  assert.deepEqual(ids(1), [['o1'], ['o2'], ['o3'], ['o4'], ['o5']]);
+  assert.deepEqual(buildStudyRequests(mixed, docs, null, 9)[0]!.fields.map((field) => field.fieldId),
+    ['experimental_cases', 'control_n', 'control_mean']);
+  assert.deepEqual(buildStudyRequests(study, docs, null, 16), buildStudyRequests(study, docs, 2));
+});
+
+test('項目数だけのハッシュを維持し、欄数の上限と聞き直しの版を区別する', () => {
+  const names = ['BENCH_MODELS', 'BENCH_OUTCOMES_PER_REQUEST', 'BENCH_FIELDS_PER_REQUEST', 'BENCH_REASK'];
+  const previous = names.map((name) => process.env[name]);
+  const set: EvaluationSet = { studies: [study], documents: new Map([[study.studyKey, docs]]),
+    values: [], excluded: [], hashes: {}, emptyGold: {} };
+  try {
+    process.env.BENCH_MODELS = line.model;
+    delete process.env.BENCH_FIELDS_PER_REQUEST;
+    delete process.env.BENCH_REASK;
+    process.env.BENCH_OUTCOMES_PER_REQUEST = '2';
+    const hash = () => requestHashes(set)[`request/${runIdFor(line.model, study.studyKey)}`];
+    const chunks = buildStudyRequests(study, docs, 2).map((chunk) => ({ ...chunk,
+      fields: chunk.fields.map(({ allowDerivation: _omit, ...field }) => field) }));
+    assert.equal(hash(), sha256(JSON.stringify({ outcomesPerRequest: 2, chunks })));
+    process.env.BENCH_REASK = '1';
+    assert.equal(hash(), sha256(JSON.stringify({ outcomesPerRequest: 2, chunks, reask: { version: 1 } })));
+    delete process.env.BENCH_OUTCOMES_PER_REQUEST;
+    process.env.BENCH_FIELDS_PER_REQUEST = '16';
+    assert.equal(hash(), sha256(JSON.stringify({ fieldsPerRequest: 16, chunks, reask: { version: 1 } })));
+    delete process.env.BENCH_REASK;
+    assert.equal(hash(), sha256(JSON.stringify({ fieldsPerRequest: 16, chunks })));
+    process.env.BENCH_FIELDS_PER_REQUEST = '17';
+    assert.equal(hash(), sha256(JSON.stringify({ fieldsPerRequest: 17, chunks })));
+    const merged = mergeChunks([record(0)]);
+    assert.ok(!('reask' in merged) && !('itemsBeforeReask' in merged) && !('thoughtsTokens' in merged.chunks![0]!));
+  } finally {
+    names.forEach((name, i) => {
+      if (previous[i] === undefined) delete process.env[name]; else process.env[name] = previous[i];
+    });
+  }
+});

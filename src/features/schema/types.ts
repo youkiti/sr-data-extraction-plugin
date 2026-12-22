@@ -1,5 +1,6 @@
 // S5 スキーマエディタの行型。SchemaFields タブの 1 行に対応するが、
 // schema_version / field_index は「版として確定」時に採番するためここでは持たない
+import type { ConsistencyRoleAssignment } from '../../domain/consistencyRole';
 import type { EntityLevel, FieldDataType } from '../../domain/schemaField';
 import type { OutcomeAddedVia } from '../../domain/schemaOutcome';
 
@@ -35,6 +36,7 @@ export interface SchemaEditorRow {
   /** 複数引用の上限（text のみ 2〜20）。null は通常の 1 引用 */
   maxQuotes: number | null;
   allowDerivation?: boolean;
+  consistencyRole?: ConsistencyRoleAssignment | null;
   multiSelect: boolean;
   exclusiveValues: string | null;
   freeTextValues: string | null;

@@ -1,18 +1,20 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { EXTRACT_DATA_PROMPT_VERSION } from '../../../src/features/extraction/skills/extractData';
-import { goldLockPath, runsDir, scoresDir, selectedModels, selectedTiers } from './config';
+import { goldLockPath, policyDir, policyLabel, runsDir, scoresDir, selectedModels, selectedTiers } from './config';
 import { evaluationCounts, inputRoot, loadEvaluation, printCounts, readOptional, writeJson } from './io';
 import { assertLabels, verifyGoldLock, type GoldLock } from './goldLock';
 import { readLedger, assertRunFilesLedger } from './ledger';
 import { loadRecheck } from './recheck';
 import { harnessCommit, inputManifest, runIdFor } from './resume';
-import { scoreValues, metrics, type ScoredValue } from './score';
+import { scoreStage, scoringInputs, scoreValues, metrics, type ScoredValue } from './score';
+import { applyPolicy, checkPolicyKeys, selectionMetrics, type Rule } from './policy';
 import { bootstrap } from './bootstrap';
 import { safeError } from './cost';
 import type { RunRecord } from './runner';
 
 try {
+  const stage = scoreStage();
   const commit = await harnessCommit();
   console.log(`harness commit: ${commit}, prompt version: ${EXTRACT_DATA_PROMPT_VERSION}`);
   const root = await inputRoot();
@@ -37,7 +39,20 @@ try {
     set.values = set.values.filter((value) => keys.has(value.studyKey));
     console.log(`subset ${subsetName}: studies ${set.studies.length}, values ${set.values.length}`);
   }
-  const outDir = subsetFile ? `${scoresDir()}-sub-${subsetName}` : scoresDir();
+  const baseDir = subsetFile ? `${scoresDir()}-sub-${subsetName}` : scoresDir();
+  const policy = process.env.BENCH_SCORE_POLICY === undefined ? null : policyLabel('BENCH_SCORE_POLICY');
+  const outDir = (stage ? `${baseDir}-${stage}` : baseDir) + (policy ? `-policy-${policy}` : '');
+  const rules = new Map<string, Record<string, Rule>>();
+  if (policy) for (const reviewId of new Set(set.studies.map((study) => study.reviewId))) {
+    const saved = await readOptional<{ version: number; reviewId: string; rules: Record<string, Rule> }>(
+      path.join(policyDir(policy), `${reviewId}.json`));
+    if (!saved || saved.version !== 1 || saved.reviewId !== reviewId || !saved.rules) {
+      throw new Error(`${reviewId} の規則ファイルがないか、形式が不正です`);
+    }
+    checkPolicyKeys(reviewId, set.studies, saved.rules);
+    rules.set(reviewId, saved.rules);
+  }
+  const studies = new Map(set.studies.map((study) => [study.studyKey, study]));
   const models = selectedModels();
   const ledger = await readLedger(path.join(runsDir(), '_ledger.jsonl'), true);
   await assertRunFilesLedger(runsDir(), ledger);
@@ -59,18 +74,30 @@ try {
   const summaries: Record<string, unknown> = {};
   const output = [];
   for (const model of models) {
-    const runs = allRuns.get(model.id)!;
+    const { runs: original, ledger: attempts } = scoringInputs(allRuns.get(model.id)!, ledger, stage);
+    const selections = new Map<string, ReturnType<typeof applyPolicy>['statuses']>();
+    const runs = !policy ? original : original.map((run) => {
+      const study = studies.get(run.studyKey)!;
+      const result = applyPolicy(run, study, rules.get(study.reviewId)!);
+      selections.set(run.studyKey, result.statuses);
+      return result.run;
+    });
     const rows = scoreValues(set.values, new Map(runs.map((run) => [run.studyKey, run])));
     rowsByModel.set(model.id, rows);
-    summaries[model.id] = metrics(rows, runs, ledger);
-    output.push(...rows.map((row) => ({ model: model.id, studyKey: row.studyKey, rowId: row.rowId, field: row.field,
+    const statuses = policy ? rows.map((row) => selections.get(row.studyKey)!.get(`o${row.itemIndex}:${row.field}`)!) : null;
+    const summary = metrics(rows, runs, attempts);
+    summaries[model.id] = statuses ? { ...summary,
+      selection: selectionMetrics(rows, new Map(original.map((run) => [run.studyKey, run])), statuses) } : summary;
+    output.push(...rows.map((row, i) => ({ model: model.id, studyKey: row.studyKey, rowId: row.rowId, field: row.field,
       label: row.label, upstreamLabel: row.upstreamLabel, needsRecheck: row.needsRecheck, relabelled: row.relabelled,
-      state: row.answer.state, errorCategory: row.errorCategory })));
+      state: row.answer.state, errorCategory: row.errorCategory, ...(statuses ? { selection: statuses[i] } : {}) })));
   }
   await mkdir(outDir, { recursive: true });
   const excluded = Object.fromEntries(['no_pdf', 'no_text_layer', 'no_gold'].map((reason) =>
     [reason, set.excluded.filter((study) => study.reason === reason).length]));
   await writeJson(path.join(outDir, 'summary.json'), { inputs: {
+    ...(stage ? { stage } : {}),
+    ...(policy ? { policy } : {}),
     scoredAt: new Date().toISOString(), harnessCommit: commit, promptVersion: EXTRACT_DATA_PROMPT_VERSION,
     runLabel: path.basename(runsDir()).slice('runs-'.length), models: models.map((model) => model.id),
     tiers: selectedTiers(), subset: subsetFile ? subsetName : null, goldLock: lock, counts: evaluationCounts(set), excluded, emptyGold: set.emptyGold,

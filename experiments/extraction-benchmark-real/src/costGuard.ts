@@ -9,7 +9,7 @@ import { FALLBACK_PRICING } from './config';
 
 export type CostBasis = 'measured' | 'measured_failure' | 'estimated_output_limit' | 'unknown';
 
-export type CostSource = 'production_pricing' | 'bench_fallback';
+export type CostSource = 'production_pricing' | 'bench_fallback' | 'provider_reported';
 export type CostPurpose = 'guard' | 'report';
 
 export interface BilledCostInput {
@@ -29,7 +29,8 @@ export interface BilledCostResult {
  * 課金対象の出力込みで概算コストを計算する。
  * - 課金対象の出力 = Gemini の usageMetadata.candidatesTokenCount + thoughtsTokenCount（欠けた側は 0）、
  *   Anthropic の usage.output_tokens（思考込み）
- * - どちらの使用量も無ければ costUsd は null（tokensOut から推定しない）
+ * - OpenRouter は usage.cost を優先し、なければ completion_tokens で見積もる。
+ * - 使用量も実費も無ければ costUsd は null（tokensOut から推定しない）
  * - どちらの単価表が使われたかは「単価表にキーがあるか」で判定する（本番の estimateCostUsd の
  *   null は「モデル不明」と「トークン不明」の 2 つの意味を持つため、null で分岐しない）
  */
@@ -41,6 +42,8 @@ export function billedCostUsd(
 ): BilledCostResult {
   const { model, tokensIn, rawResponse, cachedTokensIn } = input;
   const billedTokensOut = extractBilledTokensOut(rawResponse);
+  const costUsd = reportedCost(rawResponse);
+  if (costUsd !== null) return { costUsd, billedTokensOut, costSource: 'provider_reported' };
   const hasProductionPricing = pricing.production[model] !== undefined;
   const costSource: CostSource = hasProductionPricing ? 'production_pricing' : 'bench_fallback';
 
@@ -98,6 +101,11 @@ export function failedCostUsd(
   };
   let tokensIn = token(usage.tokensIn);
   let tokensOut = token(usage.tokensOut);
+  const costUsd = token(usage.costUsd);
+  if (costUsd !== null) {
+    return { costUsd, reportCostUsd: costUsd, billedTokensOut: tokensOut,
+      costBasis: 'measured_failure', costSource: 'provider_reported' };
+  }
   let cachedTokensIn = token(usage.cachedTokensIn);
   let costBasis: CostBasis = 'unknown';
   if (tokensIn !== null && tokensOut !== null) {
@@ -146,7 +154,12 @@ function finiteTokenCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-/** raw レスポンスから課金対象の出力を取り出す。Gemini の使用量を優先し、無ければ Anthropic を読む。 */
+function reportedCost(raw: unknown) {
+  const cost = finiteTokenCount((raw as { usage?: { cost?: unknown } } | null)?.usage?.cost);
+  return cost !== null && cost >= 0 ? cost : null;
+}
+
+/** raw レスポンスから課金対象の出力を取り出す。Gemini、Anthropic、OpenRouter の順に読む。 */
 export function extractBilledTokensOut(raw: unknown): number | null {
   const metadata = extractUsageMetadata(raw);
   if (metadata !== null) {
@@ -156,12 +169,15 @@ export function extractBilledTokensOut(raw: unknown): number | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const usage = (raw as Record<string, unknown>)['usage'];
   if (typeof usage !== 'object' || usage === null || Array.isArray(usage)) return null;
-  return finiteTokenCount((usage as Record<string, unknown>)['output_tokens']);
+  return finiteTokenCount((usage as Record<string, unknown>)['output_tokens']) ??
+    finiteTokenCount((usage as Record<string, unknown>)['completion_tokens']);
 }
 
-/** raw レスポンスから usageMetadata.thoughtsTokenCount を取り出す（無ければ null）。 */
+/** raw レスポンスから思考のトークン数を取り出す（無ければ null）。 */
 export function extractThoughtsTokens(raw: unknown): number | null {
-  return finiteTokenCount(extractUsageMetadata(raw)?.['thoughtsTokenCount']);
+  const usage = (raw as { usage?: { completion_tokens_details?: { reasoning_tokens?: unknown } } } | null)?.usage;
+  return finiteTokenCount(extractUsageMetadata(raw)?.['thoughtsTokenCount']) ??
+    finiteTokenCount(usage?.completion_tokens_details?.reasoning_tokens);
 }
 
 /** 保存済み run の費用計算に必要な部分。 */
@@ -191,6 +207,10 @@ export function recalculateRunCost(run: RecordedCostRun, purpose: CostPurpose = 
   const timestampMs = Date.parse(run.executedAt ?? '');
   if (purpose === 'report' && run.costBasis === 'measured_failure' && typeof run.reportCostUsd === 'number') {
     return { costUsd: run.reportCostUsd, usedRecordedCost: true };
+  }
+  const reported = reportedCost(run.rawResponse);
+  if (reported !== null && run.costSource !== 'claude_cli_reported' && (!run.costBasis || run.costBasis === 'measured')) {
+    return { costUsd: reported, usedRecordedCost: false };
   }
   if (!Number.isFinite(timestampMs) || run.costBasis === 'measured_failure' || run.costBasis === 'estimated_output_limit' ||
       run.costSource === 'claude_cli_reported' || extractBilledTokensOut(run.rawResponse) === null) {

@@ -38,6 +38,7 @@ import type { StudyRecord } from '../../../../src/domain/study';
 import { readDocuments } from '../../../../src/features/documents/documentRepository';
 import { readStudies } from '../../../../src/features/documents/studyRepository';
 import type { DisposablePdfDocument } from '../../../../src/features/documents/extractTextLayer';
+import { buildDashboard } from '../../../../src/features/verification/dashboard';
 import type { VerificationData } from '../../../../src/features/verification/types';
 import {
   AnnotationConflictError,
@@ -408,6 +409,16 @@ test.each(['owner', 'reviewer_independent'] as const)('現行一覧を対象読�
   await openVerifyStudy(store, makeDeps(), 'study-doc-1');
   expect(store.getState().verify.verification?.outcomeList?.schemaVersion).toBe(2);
   expect(readAllSchemaOutcomes).toHaveBeenCalledTimes(1);
+  expect(listSchemaVersionsMock).toHaveBeenCalledTimes(1);
+});
+
+test('アウトカムの一覧があっても確定版が無ければ、一覧は使わない', async () => {
+  jest.mocked(readAllSchemaOutcomes).mockResolvedValue([{ aliases: [] as string[], schemaVersion: 2, outcomeId: 'pain' } as SchemaOutcome]);
+  listSchemaVersionsMock.mockResolvedValue([]);
+  getSchemaFieldsMock.mockResolvedValue([makeField({ entityLevel: 'outcome_result' })]);
+  const store = makeStore({ documents: [makeDocument()], role: 'owner' });
+  await loadVerifyTargets(store, makeDeps());
+  expect(store.getState().verify.targets?.[0]?.outcomeList).toBeNull();
   expect(listSchemaVersionsMock).toHaveBeenCalledTimes(1);
 });
 
@@ -822,6 +833,47 @@ describe('invalidateVerifyTargets', () => {
   });
 });
 
+test.each(['owner', 'reviewer_with_ai'] as const)('抽出版を保ち最新版の役割を同じ版の研究で共有する: %s', async (role) => {
+  const store = makeStore({ documents: [makeDocument(), makeDocument({ documentId: 'doc-2' })], role });
+  readEvidenceRowsMock.mockResolvedValue([
+    makeEvidence(),
+    makeEvidence({ evidenceId: 'ev-2', studyId: 'study-doc-2', documentId: 'doc-2' }),
+  ]);
+  const consistencyRole = { role: 'total', group: null } as const;
+  listSchemaVersionsMock.mockResolvedValue([makeSchemaVersion({ schemaVersion: 2 }), makeSchemaVersion()]);
+  getSchemaFieldsMock.mockImplementation(async (_, version) => version === 1 ? [makeField()] :
+    [makeField({ schemaVersion: 2, fieldName: 'renamed', consistencyRole })]);
+  const { materials } = await readVerifyTargetMaterials(store, makeDeps(), 'sheet-1');
+  expect(materials[0]?.target.schemaVersion).toBe(1);
+  expect(materials[0]?.target.fields).toEqual([makeField({ consistencyRole })]);
+  expect(materials[1]?.target.fields).toBe(materials[0]?.target.fields);
+  expect(listSchemaVersionsMock).toHaveBeenCalledTimes(1);
+  expect(getSchemaFieldsMock).toHaveBeenCalledTimes(2);
+});
+
+test('抽出版が最新版なら読み込んだ項目をそのまま使う', async () => {
+  const store = makeStore({ documents: [makeDocument()] });
+  const fields = [makeField()];
+  listSchemaVersionsMock.mockResolvedValue([makeSchemaVersion()]);
+  getSchemaFieldsMock.mockResolvedValue(fields);
+  const { materials } = await readVerifyTargetMaterials(store, makeDeps(), 'sheet-1');
+  expect(materials[0]?.target.fields).toBe(fields);
+  expect(getSchemaFieldsMock).toHaveBeenCalledTimes(1);
+});
+
+test('異なる抽出版の研究でも最新版の項目を一度だけ取得する', async () => {
+  const store = makeStore({ documents: [makeDocument(), makeDocument({ documentId: 'doc-2' })] });
+  readCompletedRunMetasMock.mockResolvedValue([
+    makeCompletedRunMeta(),
+    makeCompletedRunMeta({ runId: 'run-2', schemaVersion: 2, studyIds: ['study-doc-2'] }),
+  ]);
+  listSchemaVersionsMock.mockResolvedValue([3, 2, 1].map((schemaVersion) => makeSchemaVersion({ schemaVersion })));
+  const { materials } = await readVerifyTargetMaterials(store, makeDeps(), 'sheet-1');
+  expect(materials.map(({ target }) => target.schemaVersion)).toEqual([1, 2]);
+  expect(getSchemaFieldsMock.mock.calls.map(([, version]) => version).sort()).toEqual([1, 2, 3]);
+  expect(listSchemaVersionsMock).toHaveBeenCalledTimes(1);
+});
+
 describe('readVerifyTargetMaterials: AI 抽出結果なしの study（no_result）', () => {
   test('完了 run の対象だが Evidence が 1 行も無い study は一覧に出て aiExtractionStatus が no_result になる', async () => {
     const store = makeStore({ documents: [makeDocument()] });
@@ -1003,7 +1055,7 @@ describe('readVerifyTargetMaterials: 独立入力モード（reviewer_independen
     const store = makeStore({ documents: [makeDocument()] });
     await readVerifyTargetMaterials(store, makeDeps(), 'sheet-1');
     expect(readEvidenceRowsMock).toHaveBeenCalled();
-    expect(listSchemaVersionsMock).not.toHaveBeenCalled();
+    expect(listSchemaVersionsMock).toHaveBeenCalledTimes(1);
   });
 
   test('email 不明（null）は空文字 annotator として進捗を数える', async () => {
@@ -1768,6 +1820,26 @@ function makeRelocateDeps(
 }
 
 describe('persistVerifyRelocateQuote（issue #94）', () => {
+  test.each(['relocated', 'not_found', 'cancelled'] as const)(
+    '再特定に成功した場合だけダッシュボードのキャッシュを無効化する（%s）',
+    async (status) => {
+      const evidence = makeEvidence({ anchorStatus: 'failed', quote: null, page: null });
+      const store = makeStore({ verify: { verification: makeVerificationData({ evidence: [evidence] }) } });
+      const data = buildDashboard([], new Map());
+      store.setState({ dashboard: { ...store.getState().dashboard, data } });
+      relocateQuoteMock.mockResolvedValue(
+        status === 'relocated'
+          ? { status, evidence: makeEvidence({ evidenceId: 'ev-relocated', relocatedFrom: evidence.evidenceId }) }
+          : { status },
+      );
+
+      expect(store.getState().dashboard.data).toBe(data);
+      const outcome = await persistVerifyRelocateQuote(store, makeRelocateDeps(), evidence);
+      expect(outcome.status).toBe(status);
+      expect(store.getState().dashboard.data).toBe(status === 'relocated' ? null : data);
+    },
+  );
+
   test('spreadsheetId / driveFolderId / 対象項目 / 出所文書の extracted_texts を解決して relocateQuote へ委譲する', async () => {
     const evidence = makeEvidence({ anchorStatus: 'failed', quote: null, page: null });
     relocateQuoteMock.mockResolvedValue({

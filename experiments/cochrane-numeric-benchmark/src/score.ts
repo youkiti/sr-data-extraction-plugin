@@ -6,6 +6,32 @@ import type { LedgerEntry } from './ledger';
 import { listCostUsd, reportCostUsd } from './cost';
 import { MODELS } from './config';
 
+export function scoreStage(env: NodeJS.ProcessEnv = process.env) {
+  const stage = env.BENCH_SCORE_STAGE;
+  if (stage !== undefined && stage !== 'before-reask') throw new Error('BENCH_SCORE_STAGE は before-reask だけ指定できます');
+  return stage;
+}
+
+export function scoringInputs(runs: RunRecord[], ledger: LedgerEntry[], stage: ReturnType<typeof scoreStage>) {
+  if (!stage) return { runs, ledger };
+  const counts = new Map<string, number>();
+  const before = runs.map((run) => {
+    if (!Array.isArray(run.itemsBeforeReask) || !run.reask || !run.chunks) {
+      throw new Error(`${run.runId} に itemsBeforeReask または聞き直しの記録がありません`);
+    }
+    const count = run.reask.firstRequests;
+    counts.set(run.runId, count);
+    const chunks = run.chunks.filter((chunk) => chunk.chunk < count);
+    if (chunks.length !== count) throw new Error(`${run.runId} の初回の chunk が揃っていません`);
+    return { ...run, items: run.itemsBeforeReask, chunks, requests: count,
+      elapsedMs: chunks.reduce((sum, chunk) => sum + chunk.elapsedMs, 0),
+      thoughtsTokens: chunks.some((chunk) => chunk.thoughtsTokens == null) ? null :
+        chunks.reduce((sum, chunk) => sum + chunk.thoughtsTokens!, 0) };
+  });
+  // 費用と入出力トークンは中断前の試行も含めて台帳から集計する。
+  return { runs: before, ledger: ledger.filter((line) => line.chunk != null && line.chunk < (counts.get(line.runId) ?? 0)) };
+}
+
 // extraction-benchmark-real/src/metrics.ts の decimalText をそのまま移植。
 export function decimalText(value: string | null): string | null {
   if (value === null) return null;
@@ -27,19 +53,24 @@ export function matchesGold(ai: string, gold: string): boolean {
 export type AnswerState = 'run_missing' | 'run_failed' | 'not_returned' | 'not_reported' | 'multiple_values' | 'match' | 'wrong_value';
 export interface Answer { state: AnswerState; value: string | null; candidates: ScoringItem[] }
 export type ScoreRun = Pick<RunRecord, 'outcome' | 'items'>;
-export function candidatesFor(value: EvalValue, items: ScoringItem[]): ScoringItem[] {
+export function candidatesFor(value: Pick<EvalValue, 'field' | 'itemIndex'>, items: ScoringItem[]): ScoringItem[] {
   return items.filter((item) => {
     const parsed = parseEntityKey(item.entityKey);
     return item.fieldId === value.field && parsed?.level === 'outcome_result' && parsed.outcome === `o${value.itemIndex}`;
   });
+}
+export function candidateValues(candidates: ScoringItem[]) {
+  const usable = candidates.filter((item) => !item.notReported && item.value !== null && item.value.trim() !== '');
+  const values = usable.map((item) => item.value!);
+  const distinct = values.filter((text, i) => !values.slice(0, i).some((previous) => matchesGold(text, previous)));
+  return { usable, distinct };
 }
 export function answerState(value: EvalValue, run: ScoreRun | null): Answer {
   const candidates = run ? candidatesFor(value, run.items) : [];
   const answer = (state: AnswerState, text: string | null = null): Answer => ({ state, value: text, candidates });
   if (!run) return answer('run_missing');
   if (run.outcome !== 'ok') return answer('run_failed');
-  const values = candidates.filter((item) => !item.notReported && item.value !== null && item.value.trim() !== '').map((item) => item.value!);
-  const distinct = values.filter((text, i) => !values.slice(0, i).some((previous) => matchesGold(text, previous)));
+  const { distinct } = candidateValues(candidates);
   if (!distinct.length) return answer(candidates.some((item) => item.notReported) ? 'not_reported' : 'not_returned');
   if (distinct.length > 1) return answer('multiple_values');
   return answer(matchesGold(distinct[0]!, value.gold) ? 'match' : 'wrong_value', distinct[0]!);

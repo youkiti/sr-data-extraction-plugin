@@ -4,7 +4,7 @@
 import { splitPipeList } from '../../domain/multiSelect';
 import type { SchemaField } from '../../domain/schemaField';
 import type { SchemaOutcome } from '../../domain/schemaOutcome';
-import type { SchemaCreatedByType, SchemaVersion } from '../../domain/schemaVersion';
+import { isOutcomesPerRequest, type OutcomesPerRequest, type SchemaCreatedByType, type SchemaVersion } from '../../domain/schemaVersion';
 import type { GoogleApiDeps } from '../../lib/google/types';
 import { nowIso8601 } from '../../utils/iso8601';
 import { generateUuid } from '../../utils/uuid';
@@ -19,7 +19,7 @@ import { validateOutcomeRows } from './schemaOutcomes';
 import { validateEditorRows } from './validateField';
 
 export interface SaveSchemaVersionParams {
-  outcomesPerRequest?: number | null;
+  outcomesPerRequest?: OutcomesPerRequest | null;
   spreadsheetId: string;
   rows: readonly SchemaEditorRow[];
   existingFields?: readonly Pick<SchemaField, 'fieldId' | 'fieldName' | 'entityLevel'>[];
@@ -85,9 +85,9 @@ export async function saveSchemaVersion(
   const now = deps.now ?? nowIso8601;
   const schemaVersion = await getNextSchemaVersion(params.spreadsheetId, deps.google);
 
-  const size = params.outcomesPerRequest ?? 0;
+  const size = params.outcomesPerRequest;
   const version: SchemaVersion = {
-    ...(params.outcomes.length > 0 && Number.isInteger(size) && size >= 1 ? { outcomesPerRequest: size } : {}),
+    ...(params.outcomes.length > 0 && isOutcomesPerRequest(size) ? { outcomesPerRequest: size } : {}),
     schemaVersion,
     parentVersion: params.parentVersion,
     protocolVersion: params.protocolVersion,
@@ -114,6 +114,7 @@ export async function saveSchemaVersion(
     note: row.note,
     maxQuotes: row.maxQuotes,
     allowDerivation: row.allowDerivation === true,
+    consistencyRole: row.dataType === 'integer' || row.dataType === 'float' ? row.consistencyRole ?? null : null,
     multiSelect: row.dataType === 'enum' && row.multiSelect ? {
       exclusiveValues: splitPipeList(row.exclusiveValues),
       freeTextValues: splitPipeList(row.freeTextValues),

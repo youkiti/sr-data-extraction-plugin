@@ -2,6 +2,7 @@
 // 画面状態（AppState.schema）の遷移を一手に引き受ける（architecture.md §2.2）。
 // LLM 呼び出しは extractionService と同じくレート制限ポリシーとログ記録で包み、
 // 全呼び出しを LLMApiLog + Drive（logs/llm/）に残す
+import type { OutcomesPerRequest } from '../../domain/schemaVersion';
 import { toEditorOutcomesPerRequest } from '../../features/extraction/outcomeChunking';
 import { multiSelectConfigOf } from '../../domain/multiSelect';
 import type { SchemaOutcome } from '../../domain/schemaOutcome';
@@ -155,6 +156,7 @@ export function emptyEditorRow(): SchemaEditorRow {
     note: null,
     maxQuotes: null,
     allowDerivation: false,
+    consistencyRole: null,
     multiSelect: false,
     exclusiveValues: null,
     freeTextValues: null,
@@ -694,6 +696,7 @@ export function startEditorFromCurrent(store: Store): void {
       note: field.note,
       maxQuotes: field.maxQuotes,
       allowDerivation: field.allowDerivation === true,
+      consistencyRole: field.consistencyRole ?? null,
       multiSelect: multiSelectConfigOf(field) !== null,
       exclusiveValues: multiSelectConfigOf(field)?.exclusiveValues.join('|') || null,
       freeTextValues: multiSelectConfigOf(field)?.freeTextValues.join('|') || null,
@@ -1174,7 +1177,7 @@ export function addEditorOutcome(store: Store): void {
   }]);
 }
 
-export function setEditorOutcomesPerRequest(store: Store, size: number | null): void {
+export function setEditorOutcomesPerRequest(store: Store, size: OutcomesPerRequest | null): void {
   if (store.getState().schema.editorRows !== null) {
     patchSchema(store, { editorOutcomesPerRequest: size, editorOrigin: 'user_edit' });
   }

@@ -1026,10 +1026,10 @@ test('スキーマのファイル: 確定済みの版を CSV で書き出す（i
   expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
   const lines = bytes.subarray(3).toString('utf-8').split('\r\n');
   expect(lines[0]).toBe(
-    'section,field_name,field_label,entity_level,data_type,unit,allowed_values,required,extraction_instruction,example,note,max_quotes,multi_select,exclusive_values,free_text_values,allow_derivation',
+    'section,field_name,field_label,entity_level,data_type,unit,allowed_values,required,extraction_instruction,example,note,max_quotes,multi_select,exclusive_values,free_text_values,allow_derivation,consistency_role',
   );
   expect(lines[1]).toContain(',study_design,');
-  expect(lines[1]).toMatch(/,FALSE$/);
+  expect(lines[1]).toMatch(/,FALSE,$/);
 });
 
 test('スキーマのファイル: 列を入れ替え・メモ列を足した Shift_JIS の CSV を、行の順で読み込む（issue #469）', async ({ page }) => {
@@ -1146,7 +1146,7 @@ test('アウトカムの小分けは既定でオフ、一覧に追加するま�
     ...EMPTY_SCHEMA_STATE,
     editorRows: [makeEditorRow({ entityLevel: 'outcome_result' })],
   });
-  const checkbox = page.getByRole('checkbox', { name: 'アウトカムを小分けで聞く（2 件ずつ）' });
+  const checkbox = page.getByRole('checkbox', { name: 'アウトカムを小分けで聞く（欄の数に応じて自動）' });
   await expect(checkbox).toBeVisible();
   await expect(checkbox).not.toBeChecked();
   await expect(checkbox).toBeDisabled();

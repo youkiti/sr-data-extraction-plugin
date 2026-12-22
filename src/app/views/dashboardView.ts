@@ -256,6 +256,36 @@ function renderConsults(data: DashboardData): HTMLElement {
   return el('section', { id: 'dashboard-consults' }, children);
 }
 
+function renderWarnings(data: DashboardData, role: AppState['role']['role']): HTMLElement {
+  const independent = role === 'reviewer_independent';
+  const children: HTMLElement[] = [
+    headingWithHelp('h3', t('dashboard.warningsHeading'), 'dashboardWarnings'),
+    el('p', { id: 'dashboard-warnings-note',
+      text: t(independent ? 'dashboard.warningsNoteIndependent' : 'dashboard.warningsNote') }),
+  ];
+  const headers: MessageKey[] = ['dashboard.headStudy', 'dashboard.warningsConsistency', 'dashboard.warningsOutOfRange'];
+  if (!independent) headers.push('dashboard.warningsAnchorFailed', 'dashboard.warningsDerivation');
+  const rows: HTMLElement[] = [];
+  for (const { studyId, studyLabel, warnings } of data.rows) {
+    const counts = [warnings.consistency, warnings.outOfRange];
+    if (!independent) counts.push(warnings.anchorFailed, warnings.derivation);
+    if (warnings.firstCellKey === null || counts.every((count) => count === 0)) continue;
+    rows.push(el('tr', {}, [
+      el('td', {}, [el('a', { text: studyLabel, attributes: { href: verifyHref(studyId, warnings.firstCellKey) } })]),
+      ...counts.map((count) => el('td', { text: count === 0 ? '—' : String(count) })),
+    ]));
+  }
+  if (rows.length === 0) {
+    children.push(el('p', { id: 'dashboard-warnings-empty', text: t('dashboard.warningsEmpty') }));
+  } else {
+    children.push(el('table', {}, [
+      el('thead', {}, [el('tr', {}, headers.map((key) => el('th', { text: t(key), attributes: { scope: 'col' } })))]),
+      el('tbody', {}, rows),
+    ]));
+  }
+  return el('section', { id: 'dashboard-warnings' }, children);
+}
+
 export function renderDashboardView(state: AppState, ctx: ViewContext): HTMLElement {
   const children: HTMLElement[] = [
     headingWithHelp('h2', t('app.navDashboard'), 'dashboard'),
@@ -313,6 +343,11 @@ export function renderDashboardView(state: AppState, ctx: ViewContext): HTMLElem
     return finish();
   }
 
-  children.push(renderSummary(dashboard.data), renderMatrix(dashboard.data, state), renderConsults(dashboard.data));
+  children.push(
+    renderSummary(dashboard.data),
+    renderMatrix(dashboard.data, state),
+    renderConsults(dashboard.data),
+    renderWarnings(dashboard.data, state.role.role),
+  );
   return finish();
 }

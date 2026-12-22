@@ -1,3 +1,4 @@
+import type { OutcomesPerRequest } from '../../domain/schemaVersion';
 import type { CellQuote } from '../../domain/quoteSet';
 // view が受け取る共通コンテキスト。view は render(state, ctx) の純粋関数のまま、
 // 副作用（サービス呼び出し）はコールバック経由で bootstrap へ委譲する（architecture.md §2.2）
@@ -153,7 +154,7 @@ export interface SchemaViewCallbacks {
   onEditOutcomeMigration?(id: string, patch: { selected?: boolean; label?: string; target?: string | null; newId?: string }): void;
   /** 既存アウトカムから最初の一覧を確定する。 */
   onConfirmOutcomeMigration?(acknowledge?: boolean): void;
-  onSetOutcomesPerRequest(size: number | null): void;
+  onSetOutcomesPerRequest(size: OutcomesPerRequest | null): void;
   onEditOutcome(index: number, patch: Partial<SchemaOutcomeEditorRow>): void;
   onMoveOutcome(from: number, to: number): void;
   onRestoreOutcome(id: string): void;

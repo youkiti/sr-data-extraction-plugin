@@ -8,7 +8,7 @@
 
 | 対象 | 方針・再開条件 |
 |---|---|
-| 新機能 | #496 以外は原則受け付けない。例外: 評価 A の結果に基づく抽出の小分けオプション（アウトカムを 2 件ずつに分けて聞く。2026-12-15 本人決定） |
+| 新機能 | #496 以外は原則受け付けない。例外: 評価 A の結果に基づく抽出の小分けオプション（アウトカムを 2 件ずつに分けて聞く。2026-12-15 本人決定）と、その分け方を欄の数に応じた自動にする変更（既定はオフ。オフで欄の多い表のときは費用の概算の欄で勧める。2026-12-22 本人決定）。警告の見せ方の 2 件: 数値の整合性チェックの適用の状況を判定画面とヘルプに出す（[#624](https://github.com/youkiti/sr-data-extraction-plugin/issues/624)）、S9 に警告が残っている研究の一覧を出す（[#625](https://github.com/youkiti/sr-data-extraction-plugin/issues/625)）（2026-12-21 本人決定。LLM を使わない表示と集計に限る）。数値の整合性チェックを独自の項目名の表にも効かせるため、項目に整合性チェックの役割を対応づける（[#628](https://github.com/youkiti/sr-data-extraction-plugin/issues/628)、2026-12-21 本人決定） |
 | 図の数値読み取り（[#265](https://github.com/youkiti/sr-data-extraction-plugin/issues/265)） | [#356](https://github.com/youkiti/sr-data-extraction-plugin/issues/356) の評価の物差しができるまで凍結する |
 | 二段構えの抽出（[#287](https://github.com/youkiti/sr-data-extraction-plugin/issues/287)） | #356 の評価の物差しができるまで凍結する |
 | LLM プロバイダの追加 | 停止する |
