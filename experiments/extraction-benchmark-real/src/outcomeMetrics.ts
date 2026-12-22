@@ -6,7 +6,8 @@ export type OutcomeRun = { error: string | null; formatError: string | null; ite
 export const STATES = ['no_run', 'run_failed', 'omitted', 'said_not_reported', 'correct', 'wrong_value', 'nr_omitted', 'nr_correct', 'nr_gave_value'] as const;
 export type OutcomeState = typeof STATES[number];
 
-export function outcomeState(row: GoldRow, run: OutcomeRun | undefined): OutcomeState {
+/** matches は値の一致の判定。既定は文字列の一致（過去の採点と同じ）。 */
+export function outcomeState(row: GoldRow, run: OutcomeRun | undefined, matches = matchesValue): OutcomeState {
   if (!run) return 'no_run';
   if (run.error !== null || run.formatError !== null) return 'run_failed';
   const items = new Map(run.items.map((item) => [JSON.stringify([item.fieldId, item.entityKey]), item]));
@@ -14,16 +15,16 @@ export function outcomeState(row: GoldRow, run: OutcomeRun | undefined): Outcome
   if (!item) return row.not_reported ? 'nr_omitted' : 'omitted';
   if (item.notReported || item.value === null) return row.not_reported ? 'nr_correct' : 'said_not_reported';
   if (row.not_reported) return 'nr_gave_value';
-  return matchesValue(item.value, row) ? 'correct' : 'wrong_value';
+  return matches(item.value, row) ? 'correct' : 'wrong_value';
 }
 
-export function discoverValue(row: GoldRow, run: OutcomeRun | undefined): { foundSameArm: boolean; foundAnyArm: boolean } {
+export function discoverValue(row: GoldRow, run: OutcomeRun | undefined, matches = matchesValue): { foundSameArm: boolean; foundAnyArm: boolean } {
   let foundSameArm = false, foundAnyArm = false;
   const goldKey = parseEntityKey(row.entity_key);
   if (!row.not_reported && run && run.error === null && run.formatError === null && goldKey?.level === 'outcome_result') {
     for (const item of run.items) {
       const key = parseEntityKey(item.entityKey);
-      if (key?.level !== 'outcome_result' || item.fieldId !== row.field_id || item.notReported || !matchesValue(item.value, row)) continue;
+      if (key?.level !== 'outcome_result' || item.fieldId !== row.field_id || item.notReported || !matches(item.value, row)) continue;
       foundAnyArm = true;
       if (key.arm === goldKey.arm) foundSameArm = true;
     }

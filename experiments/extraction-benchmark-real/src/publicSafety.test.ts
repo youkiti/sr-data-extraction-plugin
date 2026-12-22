@@ -24,6 +24,7 @@ const safeStrings = new Set([
   'benchmark-schema-outcome-', 'dataset1_conventional_n-shot', 'original_description_insomnia',
   'extraction-benchmark-real', 'runs-v10-issue275-20260930',
   'cache_creation_input_tokens', 'model__text_only__pdf__r1',
+  'completion_tokens_details',
 ]);
 
 interface PrivateValue {
