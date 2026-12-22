@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveProviderId } from '../../../src/lib/llm/providerFactory';
-import { assertRunLabelAvailable, FALLBACK_PRICING, MODELS, selectedModels } from './config';
+import { assertRunLabelAvailable, FALLBACK_PRICING, MODELS, runSettings, selectedModels } from './config';
 
 test('モデル設定: Sonnet 5.5 は Anthropic のキーを使う', () => {
   assert.deepEqual(MODELS.find((model) => model.id === 'claude-sonnet-5-5'),
@@ -90,4 +90,16 @@ test('補助単価: Haiku は長い入力の段を持つ', () => {
     inputPerMillion: 0.1, outputPerMillion: 0.5, cachedInputPerMillion: 0.01,
     longContext: { thresholdTokensIn: 100_000, inputPerMillion: 0.5, outputPerMillion: 2.5, cachedInputPerMillion: 0.05 },
   });
+});
+
+test('Qwen4 はラベル必須で温度を指定しない', () => {
+  const id = 'qwen/qwen4-35b-a3b';
+  assert.equal(resolveProviderId(id), 'openrouter');
+  assert.equal(MODELS.find((m) => m.id === id)?.keyEnv, 'OPENROUTER_API_KEY');
+  for (const label of [undefined, '', 'v9-20260921']) {
+    assert.throws(() => assertRunLabelAvailable([id], label), /OpenRouter/);
+  }
+  assertRunLabelAvailable([id], 'trial');
+  assert.deepEqual(runSettings(id), { maxOutputTokens: 65536 });
+  assert.deepEqual(runSettings('gemini-3.8-flash'), { temperature: 0, maxOutputTokens: 32768 });
 });

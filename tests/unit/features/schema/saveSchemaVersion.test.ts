@@ -250,7 +250,7 @@ test('一覧が無い版では空一覧を渡し、読み書きの I/O はリポ
   expect(appendSchemaOutcomes).toHaveBeenCalledWith('s', [], google);
 });
 
-test('一覧と正の整数がそろうときだけ版に小分け設定を保存する', async () => {
+test('一覧と有効な設定がそろうときだけ版に小分け設定を保存する', async () => {
   const params = {
     spreadsheetId: 's', rows: [makeRow()], listModeBefore: false, outcomesPerRequest: 2,
     parentVersion: 1, protocolVersion: 1, createdByType: 'user_edit' as const, createdBy: '', note: null,
@@ -258,6 +258,9 @@ test('一覧と正の整数がそろうときだけ版に小分け設定を保�
       addedVia: 'schema_editor' as const, note: null, idLocked: false, idEdited: false }],
   };
   expect((await saveSchemaVersion(params, { google })).version.outcomesPerRequest).toBe(2);
+  const auto = { ...params, outcomesPerRequest: 'auto' as const };
+  expect((await saveSchemaVersion(auto, { google })).version.outcomesPerRequest).toBe('auto');
+  expect((await saveSchemaVersion({ ...auto, outcomes: [] }, { google })).version).not.toHaveProperty('outcomesPerRequest');
   for (const patch of [{ outcomes: [] }, { outcomesPerRequest: 0 }, { outcomesPerRequest: 1.5 }]) {
     expect((await saveSchemaVersion({ ...params, ...patch }, { google })).version).not.toHaveProperty('outcomesPerRequest');
   }

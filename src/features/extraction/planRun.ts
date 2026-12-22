@@ -4,8 +4,8 @@
 //   ロール付き区切りで連結して 1 回で抽出するため、分割閾値は study の全文書合計トークンで評価する
 //   section 分割でも outcome_result 項目は最初の対象項目の section に集め、呼び出し間の
 //   entity_key の違いで同じ結果が複数行に分かれることを防ぐ
-// - 小分け設定時（requirements.md §4.3）は一覧が指定件数を超えると、各 study の通常項目の後に
-//   一覧を指定件数ずつ区切った依頼を並べる。各依頼に全 outcome_result 項目を載せる。
+// - 小分けする場合（requirements.md §4.3）は、各 study の通常項目の後に
+//   一覧を自動または固定の件数で区切った依頼を並べる。各依頼に全 outcome_result 項目を載せる。
 // - 概算値は実行前の確認 UI（S7 のコスト概算表示）と ExtractionRuns.cost_estimate の素材。
 //   実測 tokens_in / tokens_out は実行後に executeRun が LLMApiLog / ExtractionRuns へ記録する
 // - text_status = no_text_layer の文書は除外せず、ページ画像を LLM へ添付する pdf_native 入力として
@@ -14,7 +14,7 @@
 //   入力形式を出し分ける）。トークン概算はテキスト文書ぶん（文字数 ÷ 4）と画像文書ぶん
 //   （ページ数 × 画像トークン単価）を別建てで計算してから合算する
 // - 実行（API 呼び出し・進捗・partial_failure）は executeRun の責務。ここは純粋関数のみ
-import type { OutcomeChunking } from './outcomeChunking';
+import { ASSUMED_GROUPS, resolveOutcomesPerRequest, type OutcomeChunking } from './outcomeChunking';
 import { isMultiSelectField, multiSelectConfigOf, splitPipeList } from '../../domain/multiSelect';
 import { derivationAllowed } from '../../domain/derivation';
 import { DOCUMENT_ROLE_ORDER, type DocumentRecord } from '../../domain/document';
@@ -244,6 +244,7 @@ function estimateBatch(
   fields: readonly SchemaField[],
   protocolChars: number,
   pageImages: boolean,
+  instances = ENTITY_INSTANCE_ESTIMATE,
 ): BatchEstimate {
   const textDocs = docs.filter((doc) => !isImageDocument(doc));
   const imageDocs = docs.filter(isImageDocument);
@@ -272,13 +273,13 @@ function estimateBatch(
     outcomeSourceChars;
   const items = fields.reduce((sum, field) => {
     const config = multiSelectConfigOf(field);
-    return sum + ENTITY_INSTANCE_ESTIMATE[field.entityLevel] * (config !== null && isMultiSelectField(field)
+    return sum + instances[field.entityLevel] * (config !== null && isMultiSelectField(field)
     ? Math.max(1, splitPipeList(field.allowedValues).filter((option) => !config.exclusiveValues.includes(option)).length)
     : (field.maxQuotes ?? 1));
   }, 0);
   const imageTokens = imageDocs.reduce((sum, doc) => sum + imageDocumentTokens(doc), 0);
   const derivationChars = fields.filter(derivationAllowed).reduce(
-    (sum, field) => sum + ENTITY_INSTANCE_ESTIMATE[field.entityLevel] * DERIVATION_OUTPUT_CHARS_PER_ITEM, 0,
+    (sum, field) => sum + instances[field.entityLevel] * DERIVATION_OUTPUT_CHARS_PER_ITEM, 0,
   );
   const extraImageTokens = pageImages
     ? textDocs.reduce((sum, doc) => sum + imageDocumentTokens(doc), 0)
@@ -369,8 +370,8 @@ export function planRun(input: PlanRunInput): RunPlan {
   const sortedFields = [...input.fields].sort((a, b) => a.fieldIndex - b.fieldIndex);
   const chunking = input.outcomeChunking;
   const outcomeFields = sortedFields.filter((field) => field.entityLevel === 'outcome_result');
-  const split = chunking && Number.isInteger(chunking.outcomesPerRequest) && chunking.outcomesPerRequest > 0 &&
-    chunking.outcomeIds.length > chunking.outcomesPerRequest && outcomeFields.length > 0;
+  const size = resolveOutcomesPerRequest(chunking, outcomeFields.length);
+  const split = size !== null;
   const regularFields = split ? sortedFields.filter((field) => field.entityLevel !== 'outcome_result') : sortedFields;
   let extraRequests = 0;
   const pageImages = resolveEffectivePageImages(input.pageImages === true, input.model, input.providerOverride);
@@ -429,10 +430,14 @@ export function planRun(input: PlanRunInput): RunPlan {
       }
     }
     if (split) {
-      const { outcomeIds, outcomesPerRequest: size } = chunking;
-      const estimate = estimateBatch(docs, outcomeFields, protocolChars, pageImages);
+      const { outcomeIds, outcomesPerRequest } = chunking!;
       for (let i = 0; i < outcomeIds.length; i += size) {
-        appendBatch(outcomeFields, outcomeFields[0]!.section, estimate, outcomeIds.slice(i, i + size));
+        const ids = outcomeIds.slice(i, i + size);
+        const instances = outcomesPerRequest === 'auto'
+          ? { ...ENTITY_INSTANCE_ESTIMATE, outcome_result: ids.length * ASSUMED_GROUPS }
+          : ENTITY_INSTANCE_ESTIMATE;
+        const estimate = estimateBatch(docs, outcomeFields, protocolChars, pageImages, instances);
+        appendBatch(outcomeFields, outcomeFields[0]!.section, estimate, ids);
       }
       const unsplitEstimate = estimateBatch(docs, sortedFields, protocolChars, pageImages);
       const unsplitCount = withinBudget(unsplitEstimate, budget) ? 1 : groupBySection(sortedFields).size;
@@ -461,7 +466,7 @@ export function planRun(input: PlanRunInput): RunPlan {
 
   const warnings: string[] = [];
   if (extraRequests > 0) {
-    warnings.push(`アウトカムを ${chunking!.outcomesPerRequest} 件ずつ小分けで聞く設定のため、依頼を ${extraRequests} 件足しています（費用はそのぶん増えます）`);
+    warnings.push(`アウトカムを ${size} 件ずつ小分けで聞く設定のため、依頼を ${extraRequests} 件足しています（費用はそのぶん増えます）`);
   }
   if (augmentedImageDocumentIds.size > 0) {
     warnings.push(`本文に加えて文献 ${augmentedImageDocumentIds.size} 件の全ページ画像も送信します（画像トークンぶん費用が増えます）`);

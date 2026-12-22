@@ -17,7 +17,7 @@ import {
   filterFieldsBySelection,
   resolveFieldIdsForRun,
 } from '../../features/extraction/fieldSelection';
-import { resolveOutcomeChunkingFromSchemaState } from '../../features/extraction/outcomeChunking';
+import { resolveOutcomeChunkingFromSchemaState, suggestOutcomeChunkingCells } from '../../features/extraction/outcomeChunking';
 import { planRun } from '../../features/extraction/planRun';
 import { revisionUsedStudyIds, usedPilotStudyIds } from '../../features/extraction/pilotSelection';
 import { t, type MessageKey } from '../../lib/i18n';
@@ -178,6 +178,14 @@ function renderEstimate(state: AppState): HTMLElement {
         text: t('extraction.estimateNote'),
       }),
     ];
+    const cells = suggestOutcomeChunkingCells(state.schema, estimateFields);
+    if (cells !== null) {
+      lines.push(el('p', {
+        id: 'pilot-outcome-chunking-suggestion',
+        className: 'pilot__estimate-note',
+        text: t('extraction.outcomeChunkingSuggestion', { n: cells }),
+      }));
+    }
     const previewWarnings = (state.pilot.previewWarnings ?? []).map((filename) => t('extraction.previewWarning', { filename }));
     for (const warning of [...plan.warnings, ...previewWarnings]) {
       lines.push(

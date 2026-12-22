@@ -8,6 +8,8 @@
 //   select --sheet <id>         最近のスプレッドシートから開く
 //   schema --restore <id>       新しい版を開き、<id> を一覧に戻して小分けをオンにして確定する
 //   schema --add <id>:<表示名>  新しい版を開き、<id> を一覧に足して小分けをオンにして確定する
+//   schema --chunking off       小分けをオフにして確定する（既定は on。--note <文> で版のメモを替える）
+//   suggest                     最新の版の設定に応じて、S6 / S7 の概算に小分けの勧めが出る・出ないを確かめる
 //   extract [--studies a.pdf]   一括抽出（実 API）。概算・呼び出しごとの費用・保存された outcome の id を数える
 //   keys                        最後の run の群のキーとアウトカムのキーを論文ごとに突き合わせる
 //   verify --file a.pdf         検証画面のアウトカムタブを開き、AI の値のあるセルを数えて撮る
@@ -190,7 +192,8 @@ async function sceneSelect(driver) {
 
 async function sceneSchema(driver) {
   const restoreId = optionValue('--restore', '');
-  log('\n[schema] 一覧を 3 件以上にして小分けをオンにし、版を確定する');
+  const wantOn = optionValue('--chunking', 'on') !== 'off';
+  log(`\n[schema] 小分けを${wantOn ? 'オン' : 'オフ'}にして版を確定する`);
   await ensureLogin(driver);
   await openApp(driver, '#/schema');
   await waitVisible(driver, '#schema-confirmed', 60000, '確定済みの表のデザインが表示されません');
@@ -230,13 +233,14 @@ async function sceneSchema(driver) {
   }
   const box = await waitVisible(driver, '#schema-outcomes-chunked', 10000, 'チェックボックスが出ません');
   log(`  説明文: ${await textOf(driver, '#schema-outcomes-chunked-hint')}`);
-  if (!(await box.isSelected())) await (await findVisible(driver, 'label[for="schema-outcomes-chunked"]')).click();
+  log(`  エディタを開いたときのチェック: ${await box.isSelected()}`);
+  if ((await box.isSelected()) !== wantOn) await (await findVisible(driver, 'label[for="schema-outcomes-chunked"]')).click();
   await driver.sleep(500);
-  ((await (await findVisible(driver, '#schema-outcomes-chunked')).isSelected()) ? ok : ng)('ラベルのクリックでチェックが入った');
+  ((await (await findVisible(driver, '#schema-outcomes-chunked')).isSelected()) === wantOn ? ok : ng)(`チェックが${wantOn ? '入っている' : '外れている'}`);
   await saveShot(driver, 'schema-editor-chunked');
   await driver.executeScript(
     'const n = document.querySelector("#schema-note"); if (n) { n.value = arguments[0]; n.dispatchEvent(new Event("input", { bubbles: true })); }',
-    'PR #610 実機確認: 一覧を 3 件にして小分けをオン',
+    optionValue('--note', `小分けの実機確認: ${wantOn ? 'オン' : 'オフ'}`),
   );
   await (await findVisible(driver, '#schema-confirm')).click();
   const result = await driver.wait(async () => {
@@ -252,15 +256,38 @@ async function sceneSchema(driver) {
   }
   ok(`確定: ${await textOf(driver, '#schema-current-meta')}`);
   const status = await textOf(driver, '#schema-outcomes-chunked-status');
-  (status.includes('2') ? ok : ng)(`確定済みの設定の表示: ${status}`);
+  (status.includes('自動') === wantOn ? ok : ng)(`確定済みの設定の表示: ${status}`);
   await saveShot(driver, 'schema-confirmed-chunked');
   const versions = await readTab(driver, 'SchemaVersions');
   const header = versions[0];
   (header[header.length - 1] === 'outcomes_per_request' ? ok : ng)(`SchemaVersions のヘッダ末尾: ${header.slice(-2).join(' / ')}（${header.length} 列）`);
   const last = records(versions).at(-1);
-  (last.outcomes_per_request === '2' ? ok : ng)(`最新の版 v${last.schema_version} の outcomes_per_request = "${last.outcomes_per_request}"`);
+  (last.outcomes_per_request === (wantOn ? 'auto' : '') ? ok : ng)(`最新の版 v${last.schema_version} の outcomes_per_request = "${last.outcomes_per_request}"`);
   const outcomes = records(await readTab(driver, 'SchemaOutcomes')).filter((row) => row.schema_version === last.schema_version);
   (outcomes.length >= 3 ? ok : ng)(`最新の版の一覧: ${outcomes.map((row) => row.outcome_id).join(', ')}`);
+}
+
+async function sceneSuggest(driver) {
+  log('\n[suggest] S6 / S7 の概算に出る小分けの勧め');
+  await ensureLogin(driver);
+  await openApp(driver, '#/home');
+  const last = records(await readTab(driver, 'SchemaVersions')).at(-1);
+  const off = last.outcomes_per_request === '';
+  log(`  最新の版 v${last.schema_version} の outcomes_per_request = "${last.outcomes_per_request}"`);
+  await openApp(driver, '#/schema');
+  await waitVisible(driver, '#schema-confirmed', 60000, '確定済みの表のデザインが表示されません');
+  const status = await textOf(driver, '#schema-outcomes-chunked-status');
+  (status.includes('自動') === (last.outcomes_per_request === 'auto') ? ok : ng)(`読み直した後の設定の表示: ${status || '（表示なし）'}`);
+  for (const name of ['pilot', 'extract']) {
+    await openApp(driver, `#/${name}`);
+    await waitVisible(driver, `#${name}-estimate`, 60000, `${name} の概算の欄が出ません`);
+    const box = await findVisible(driver, `[class^="${name}__study"] input[type="checkbox"]`);
+    if (box !== null && !(await box.isSelected())) await box.click();
+    await driver.wait(async () => /バッチ|概算不可|計算できません/.test(await textOf(driver, `#${name}-estimate`)), 60000, `${name} の概算が出ません`);
+    const text = await textOf(driver, `#${name}-outcome-chunking-suggestion`);
+    ((text !== '') === off ? ok : ng)(`${name} の勧め: ${text || '（表示なし）'}`);
+    await saveShot(driver, `suggest-${name}-${off ? 'off' : 'on'}`);
+  }
 }
 
 async function sceneExtract(driver) {
@@ -297,7 +324,9 @@ async function sceneExtract(driver) {
   await driver.wait(async () => /バッチ|概算不可|計算できません/.test(await textOf(driver, '#extract-estimate')), 60000, 'コスト概算が出ません');
   const estimate = (await textOf(driver, '#extract-estimate')).replace(/\s+/g, ' ');
   log(`  コスト概算: ${estimate}`);
-  (/小分け/.test(estimate) ? ok : ng)('概算に小分けによる依頼の増分が出ている');
+  const batches = estimate.match(/(\d+) バッチ/)?.[1];
+  const splitWarning = /アウトカムを \d+ 件ずつ小分けで聞く設定のため、依頼を \d+ 件足しています/;
+  (splitWarning.test(estimate) ? ok : ng)('概算に小分けによる依頼の増分が出ている');
   await saveShot(driver, 'extract-estimate');
   await (await findVisible(driver, '#extract-run')).click();
   await waitVisible(driver, '#extract-confirm', 10000, '実行確認カードが出ません');
@@ -317,6 +346,9 @@ async function sceneExtract(driver) {
   const apiLog = records(await readTab(driver, 'LLMApiLog')).slice(Math.max(0, logBefore - 1));
   const calls = apiLog.filter((row) => row.purpose === 'extract_study');
   log(`  今回の LLM 呼び出し（extract_study）: ${calls.length} 件`);
+  (batches !== undefined && calls.length === Number(batches) ? ok : ng)(
+    `概算のバッチ数（${batches ?? '読み取り不可'}）と extract_study の呼び出し数（${calls.length}）が一致する`,
+  );
   if (calls.length > 0) log(`  LLMApiLog の列: ${Object.keys(calls[0]).join(', ')}`);
   for (const call of calls) {
     const picked = Object.entries(call).filter(([key]) => /token|cost|usd|latency|ms$|status|batch|model/i.test(key));
@@ -437,7 +469,7 @@ async function sceneKeys(driver) {
   }
 }
 
-const SCENES = { keys: sceneKeys, probe: sceneProbe, select: sceneSelect, schema: sceneSchema, extract: sceneExtract, verify: sceneVerify };
+const SCENES = { suggest: sceneSuggest, keys: sceneKeys, probe: sceneProbe, select: sceneSelect, schema: sceneSchema, extract: sceneExtract, verify: sceneVerify };
 
 async function main() {
   const names = process.argv.slice(2).filter((arg, i, all) => !arg.startsWith('--') && !(all[i - 1] ?? '').startsWith('--'));

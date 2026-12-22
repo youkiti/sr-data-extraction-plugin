@@ -2,7 +2,7 @@
 // 追記型・上書き禁止: 版の確定は常に新しい schema_version の行群を追記する
 import { formatConsistencyRole, parseConsistencyRole } from '../../domain/consistencyRole';
 import type { SchemaField, EntityLevel, FieldDataType } from '../../domain/schemaField';
-import type { SchemaCreatedByType, SchemaVersion } from '../../domain/schemaVersion';
+import { isOutcomesPerRequest, type SchemaCreatedByType, type SchemaVersion } from '../../domain/schemaVersion';
 import { multiSelectConfigOf, splitPipeList } from '../../domain/multiSelect';
 import { SHEET_HEADERS } from '../../domain/sheetsSchema';
 import { appendRow, appendRows, getBatchValues, getSheetValues, updateRow } from '../../lib/google/sheets';
@@ -174,9 +174,10 @@ function fromVersionRow(row: readonly string[]): SchemaVersion {
   const schemaVersion = Number.parseInt(cell('schema_version'), 10);
   const parentVersion = Number.parseInt(cell('parent_version'), 10);
   const protocolVersion = Number.parseInt(cell('protocol_version'), 10);
-  const size = Number(cell('outcomes_per_request'));
+  const raw = cell('outcomes_per_request');
+  const size = raw === 'auto' ? raw : Number(raw);
   return {
-    outcomesPerRequest: Number.isInteger(size) && size >= 1 ? size : null,
+    outcomesPerRequest: isOutcomesPerRequest(size) ? size : null,
     schemaVersion: Number.isFinite(schemaVersion) ? schemaVersion : 0,
     parentVersion: Number.isFinite(parentVersion) ? parentVersion : null,
     protocolVersion: Number.isFinite(protocolVersion) ? protocolVersion : 0,
