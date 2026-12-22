@@ -502,3 +502,33 @@ test('失敗費用: 再計算後も保存値を維持し、累計と費用上限
     assert.equal(isCostLimitReached(totalCostUsd([entry]), 1), true);
   }
 });
+
+test('OpenRouter の実費は監視・報告・台帳・再計算で一致する', () => {
+  for (const cost of [0, 0.023]) {
+    const rawResponse = { usage: { prompt_tokens: 50, completion_tokens: 30, cost,
+      completion_tokens_details: { reasoning_tokens: 20 } } };
+    const input = { model: 'qwen/qwen4-35b-a3b', rawResponse, tokensIn: 50, cachedTokensIn: null };
+    const billed = billedCostUsd(input, undefined, undefined, 'guard');
+    assert.deepEqual(billed, { costUsd: cost, billedTokensOut: 30, costSource: 'provider_reported' });
+    assert.deepEqual(billedCostUsd(input), billed);
+    assert.equal(extractThoughtsTokens(rawResponse), 20);
+    const entry: LedgerEntry = { ...costEntry, ...input, ...billed, tokensOut: 30, thoughtsTokens: 20 };
+    const run = { ...entry, rawResponse, costUsd: 99 };
+    assert.equal(recalculateRunCost(run).costUsd, cost);
+    assert.equal(recalculateLedger([entry], new Map([[entry.runId, run]])).totalUsd, cost);
+    assert.deepEqual(failedCostUsd(input.model, { usage: { costUsd: cost, tokensOut: 30 } }, 0, 65536),
+      { ...billed, reportCostUsd: cost, costBasis: 'measured_failure' });
+  }
+});
+
+test('OpenRouter の実費が不正なら単価で見積もり、思考を二重に加算しない', () => {
+  const model = 'qwen/qwen4-35b-a3b';
+  for (const cost of [undefined, -1, Infinity, NaN, '0']) {
+    const rawResponse = { usage: { completion_tokens: 1_000_000, cost } };
+    const billed = billedCostUsd({ model, rawResponse, tokensIn: 1_000_000, cachedTokensIn: null },
+      { production: {}, fallback: FALLBACK_PRICING, estimate: estimateCostUsd });
+    assert.equal(billed.costSource, 'bench_fallback');
+    assert.equal(billed.costUsd, 0.84);
+  }
+  assert.equal(extractBilledTokensOut({ usage: { output_tokens: 2, completion_tokens: 3 } }), 2);
+});

@@ -20,9 +20,7 @@ export const MODELS = [
   { id: 'gemini-3.5-flash-lite', keyEnv: 'GEMINI_API_KEY' },
   { id: 'claude-sonnet-5-5', keyEnv: 'ANTHROPIC_API_KEY' },
   { id: 'claude-haiku-5-5', keyEnv: 'ANTHROPIC_API_KEY' },
-  // qwen は初回ベンチ（2026-07-06 REPORT.md）で「低精度 + 1 コール 2〜33 分 + truncation 2/10 = 非実用」と
-  // 結論済みのため既定から除外（必要ならコメント解除）
-  // { id: 'qwen/qwen3-235b-a22b-2507', keyEnv: 'OPENROUTER_API_KEY' },
+  { id: 'qwen/qwen4-35b-a3b', keyEnv: 'OPENROUTER_API_KEY' },
 ] as const;
 
 /**
@@ -33,6 +31,8 @@ export const MODELS = [
  * 本番の単価表に入ったらこの行は使われなくなる。
  */
 export const FALLBACK_PRICING: Readonly<Record<string, ModelPricing>> = {
+  // 2026-12-22 OpenRouter 公開 API で確認した対象提供元の最高額。実費は usage.cost を使い、報告がないときだけ見積もる。
+  'qwen/qwen4-35b-a3b': { inputPerMillion: 0.12, outputPerMillion: 0.72 },
   'gemini-3.8-flash': { inputPerMillion: 1.5, outputPerMillion: 7.5 },
   // 評価計画書 docs/evaluation-plan.md §3.2。2026-11-23 に Anthropic の公式の料金ページで確認
   'claude-sonnet-5-5': { inputPerMillion: 2, outputPerMillion: 10 },
@@ -78,10 +78,14 @@ export function selectedModels(): typeof MODELS[number][] {
   return MODELS.filter((model) => ids.includes(model.id));
 }
 
-/** 異なるプロンプト版数の結果が既定の出力先で混ざらないよう、Anthropic ではラベルを明示する。 */
+/** 異なるプロンプト版数の結果が既定の出力先で混ざらないよう、Anthropic と OpenRouter ではラベルを明示する。 */
 export function assertRunLabelAvailable(modelIds: readonly string[], rawRunLabel: string | undefined): void {
   const label = rawRunLabel?.trim();
-  if (modelIds.some((id) => id.startsWith('claude-')) && (!label || label === 'v9-20260921')) {
+  if (label && label !== 'v9-20260921') return;
+  if (modelIds.some((id) => id.includes('/'))) {
+    throw new Error('OpenRouter のモデルを含む実行では BENCH_RUN_LABEL を明示してください');
+  }
+  if (modelIds.some((id) => id.startsWith('claude-'))) {
     throw new Error('Anthropic のモデルを含む実行では、前回の run と分けるため BENCH_RUN_LABEL を明示してください（例: v17-20261125）');
   }
 }
@@ -110,4 +114,10 @@ export function scoresDir(): string {
   const override = process.env.BENCH_SCORES_DIR?.trim();
   if (override !== undefined && override !== '') return override;
   return path.join(benchRoot, 'outputs', `scores-${RUN_LABEL}`);
+}
+
+// Qwen4 は思考ありのため温度を提供元に任せる。
+export function runSettings(modelId: string) {
+  return modelId === 'qwen/qwen4-35b-a3b'
+    ? { maxOutputTokens: 65536 } : { temperature: 0, maxOutputTokens: 32768 };
 }
