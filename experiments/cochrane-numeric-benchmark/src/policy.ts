@@ -14,6 +14,13 @@ export function policyKey(item: TaskItem): string {
   return JSON.stringify([item.analysis_name ?? '', item.outcome ?? '']);
 }
 
+export function checkPolicyKeys(reviewId: string, studies: Study[], rules: Record<string, Rule>) {
+  const keys = new Set(studies.filter((study) => study.reviewId === reviewId)
+    .flatMap((study) => study.items.map(policyKey)));
+  const missing = [...keys].filter((key) => !Object.hasOwn(rules, key)).length;
+  if (missing) throw new Error(`${reviewId} の規則が ${missing} 件欠落しています`);
+}
+
 const units: Record<string, number> = {
   min: 1 / 1440, mins: 1 / 1440, minute: 1 / 1440, minutes: 1 / 1440,
   h: 1 / 24, hr: 1 / 24, hrs: 1 / 24, hour: 1 / 24, hours: 1 / 24,
@@ -58,26 +65,42 @@ export function parseTimeDays(label: string | null): number | null {
 }
 
 export type SelectionStatus = 'single' | 'no_rule' | 'unparsed_time' | 'empty_window' | 'tie' | 'other_axis' | 'selected';
-function candidateTime(item: ScoringItem): string | null {
-  const entity = parseEntityKey(item.entityKey);
-  return entity?.level === 'outcome_result' ? entity.time : null;
+function isAfterEnd(label: string): boolean {
+  if (isEndOfIntervention(label)) return false;
+  const text = normalizeTime(label).replace(/[-\s]+/g, ' ');
+  return /\bfollow ?up\b/.test(text) ||
+    /\b(?:post ?|(?:after|since|from) (?:the )?(?:(?:end|completion) of (?:the )?)?)(?:treatment|intervention|therapy|training|program(?:me)?|test|eot)\b/.test(text);
 }
 
 export function selectCandidates(items: ScoringItem[], rule: Rule | null): { status: SelectionStatus; items: ScoringItem[] } {
   const { usable, distinct } = candidateValues(items);
   if (distinct.length < 2) return { status: 'single', items };
   if (!rule || rule.pick === 'none') return { status: 'no_rule', items };
+  const arms = new Set<string>();
+  const values = new Map<string, string>();
+  const timed = usable.map((item) => {
+    const entity = parseEntityKey(item.entityKey);
+    const outcome = entity?.level === 'outcome_result' ? entity : null;
+    if (outcome?.arm) arms.add(outcome.arm);
+    return { item, label: outcome?.time ?? '' };
+  });
+  if (arms.size > 1) return { status: 'other_axis', items };
+  for (const { item, label } of timed) {
+    const previous = values.get(label);
+    if (previous !== undefined && !matchesGold(item.value!, previous)) return { status: 'other_axis', items };
+    values.set(label, item.value!);
+  }
   function choose(chosen: ScoringItem[]) {
     if (!chosen.length) return { status: 'empty_window' as const, items };
     if (candidateValues(chosen).distinct.length > 1) return { status: 'other_axis' as const, items };
     return { status: 'selected' as const, items: chosen };
   }
   if (rule.pick === 'end_of_intervention') {
-    return choose(usable.filter((item) => isEndOfIntervention(candidateTime(item))));
+    return choose(timed.filter(({ label }) => isEndOfIntervention(label)).map(({ item }) => item));
   }
+  if (new Set(timed.map(({ label }) => isAfterEnd(label))).size > 1) return { status: 'unparsed_time', items };
   const groups = new Map<number, ScoringItem[]>();
-  for (const item of usable) {
-    const label = candidateTime(item);
+  for (const { item, label } of timed) {
     // 介入終了直後でも、開始からの日数が 0 とは限らない。
     const days = label && !/\d/.test(normalizeTime(label)) && isEndOfIntervention(label) ? null : parseTimeDays(label);
     if (days === null) return { status: 'unparsed_time', items };
@@ -121,6 +144,7 @@ export function selectionMetrics(rows: ScoredValue[], before: Map<string, RunRec
     summary.all[status]++;
     if (row.label !== 'reported') return;
     summary.reported[status]++;
+    if (row.answer.state === 'run_failed') return;
     const { usable } = candidateValues(candidatesFor(row, before.get(row.studyKey)!.items));
     const hit = usable.some((item) => matchesGold(item.value!, row.gold));
     if (hit) summary.anyCandidateMatch++;

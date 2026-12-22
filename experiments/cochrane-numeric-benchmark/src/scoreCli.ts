@@ -8,7 +8,7 @@ import { readLedger, assertRunFilesLedger } from './ledger';
 import { loadRecheck } from './recheck';
 import { harnessCommit, inputManifest, runIdFor } from './resume';
 import { scoreStage, scoringInputs, scoreValues, metrics, type ScoredValue } from './score';
-import { applyPolicy, selectionMetrics, type Rule } from './policy';
+import { applyPolicy, checkPolicyKeys, selectionMetrics, type Rule } from './policy';
 import { bootstrap } from './bootstrap';
 import { safeError } from './cost';
 import type { RunRecord } from './runner';
@@ -49,6 +49,7 @@ try {
     if (!saved || saved.version !== 1 || saved.reviewId !== reviewId || !saved.rules) {
       throw new Error(`${reviewId} の規則ファイルがないか、形式が不正です`);
     }
+    checkPolicyKeys(reviewId, set.studies, saved.rules);
     rules.set(reviewId, saved.rules);
   }
   const studies = new Map(set.studies.map((study) => [study.studyKey, study]));

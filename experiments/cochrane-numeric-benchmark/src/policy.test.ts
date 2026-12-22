@@ -4,7 +4,7 @@ import { MODELS, requestSettings } from './config';
 import type { EvalValue, Study, UsableDocument } from './evaluationSet';
 import type { ChunkRecord } from './chunk';
 import { sha256, type EvaluationSet } from './io';
-import { applyPolicy, isEndOfIntervention, parseTimeDays, policyKey, policyRequest, policySchema, selectCandidates, selectionMetrics, validateRules, type Rule } from './policy';
+import { applyPolicy, checkPolicyKeys, isEndOfIntervention, parseTimeDays, policyKey, policyRequest, policySchema, selectCandidates, selectionMetrics, validateRules, type Rule } from './policy';
 import { buildReaskRequest, buildStudyRequests } from './prompt';
 import { requestHashes, runIdFor } from './resume';
 import type { ScoringItem } from './runner';
@@ -163,6 +163,44 @@ test('食い違いのない値と選べない欄はそのまま残す', () => {
   unchanged([a, b, answer('21d', '61')], latest, 'other_axis');
 });
 
+test('群や同じ時点表記での食い違いは範囲で絞る前に判定する', () => {
+  const a = answer('1w', '37', { entityKey: 'outcome:o1|arm:A|time:1w' });
+  const b = answer('3w', '59');
+  const rule = { ...latest, minDays: 14 };
+  for (const items of [
+    [a, { ...b, entityKey: 'outcome:o1|arm:B|time:3w' }],
+    [a, b, answer('1w', '61')],
+    [b, answer('', '37'), answer('', '61')],
+  ]) {
+    assert.deepEqual(selectCandidates(items, rule), { status: 'other_axis', items });
+    assert.equal(selectCandidates(items, { ...rule, pick: 'none' }).status, 'no_rule');
+  }
+  const items = [a, b, answer('1w', '37.0'), answer('7d', '61'), answer('', null, { entityKey: 'outcome:o1|arm:B' })];
+  assert.deepEqual(selectCandidates(items, rule), { status: 'selected', items: [b] });
+});
+
+test('日数で選ぶときは介入終了からの期間を他の時点と比べない', () => {
+  const follow = [answer('follow_up_4w', '37'), answer('6_months_post intervention', '59'),
+    answer('3 months after the end of treatment', '61')];
+  for (const pick of ['closest', 'latest', 'earliest'] as const) {
+    const rule = { ...latest, pick, targetDays: 28, minDays: 14 };
+    for (const label of ['12w', 'end_of_intervention_12w', 'baseline']) for (const item of follow) {
+      const items = [answer(label, '63'), item];
+      assert.deepEqual(selectCandidates(items, rule), { status: 'unparsed_time', items });
+    }
+    assert.deepEqual(selectCandidates(follow, rule), { status: 'selected', items: [follow[pick === 'latest' ? 1 : 0]] });
+  }
+});
+
+test('規則の欠落はレビュー別に異なるキーだけを数え、保存済みの none は認める', () => {
+  const other = { ...task, outcome: 'Moonlight' };
+  const studies = [study, { ...study, items: [task, other] }, { ...study, reviewId: 'S' }];
+  assert.throws(() => checkPolicyKeys('R', studies, {}), { message: 'R の規則が 2 件欠落しています' });
+  const rules = { [policyKey(task)]: { ...latest, pick: 'none' as const, basis: null } };
+  assert.throws(() => checkPolicyKeys('R', studies, rules), { message: 'R の規則が 1 件欠落しています' });
+  checkPolicyKeys('S', studies, rules);
+});
+
 test('選んだ時点で使える同値の候補はすべて残し、窓の両端を 5% 広げる', () => {
   const a = answer('19d', '37'), b = answer('21d', '59'), c = answer('3w', '59.0');
   const items = [a, b, c, answer('', null), answer('', ' ', { notReported: true })];
@@ -245,4 +283,17 @@ test('欄外と単一値は変えず、選択前の一致と選択後の採点�
   const wrong = evaluate({ [policyKey(task)]: { ...latest, pick: 'earliest' } });
   assert.equal(wrong.metrics.anyCandidateMatch, 1);
   assert.equal(wrong.metrics.multipleSelectedWrong, 1);
+});
+
+test('失敗した研究に正解を含む候補が残っても reported の件数だけに含める', () => {
+  const run = { ...first, outcome: 'request_failed' as const, items: [answer('1w', '37'), answer('3w', '59')] };
+  const before = new Map([[run.studyKey, run]]);
+  const rows = scoreValues([{ studyKey: study.studyKey, reviewId: 'R', tier: 'cc-by', itemIndex: 1, rowId: 'r',
+    field: 'control_mean', gold: '59', label: 'reported', group: 'control', valueKind: 'mean', dataType: 'continuous',
+    provenance: '', figureOnly: false }], before);
+  assert.equal(rows[0]!.answer.state, 'run_failed');
+  const { all, reported, ...counts } = selectionMetrics(rows, before, ['selected']);
+  assert.equal(all.selected, 1);
+  assert.equal(reported.selected, 1);
+  assert.deepEqual(Object.values(counts), [0, 0, 0, 0, 0]);
 });
