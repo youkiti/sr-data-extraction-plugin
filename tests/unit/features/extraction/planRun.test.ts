@@ -973,6 +973,15 @@ describe('アウトカムを小分けで聞く', () => {
     expect(planRun({ ...study, outcomeChunking })).toEqual(planRun(study));
   });
 
+  test('自動では結果項目だけで分割を決め、警告にも実際の件数を使う', () => {
+    const auto = { ...outcomeChunking, outcomesPerRequest: 'auto' as const };
+    expect(planRun({ ...base, outcomeChunking: auto })).toEqual(planRun(base));
+    const outcomeIds = [...auto.outcomeIds, 'f'];
+    const plan = planRun({ ...base, outcomeChunking: { ...auto, outcomeIds } });
+    expect(plan.batches.map((batch) => batch.outcomeIds)).toEqual([undefined, ['a', 'b', 'c'], ['d', 'e', 'f']]);
+    expect(plan.warnings).toContain('アウトカムを 3 件ずつ小分けで聞く設定のため、依頼を 2 件足しています（費用はそのぶん増えます）');
+  });
+
   test('通常項目の後に全結果項目を繰り返し、費用とトークンを加算する', () => {
     const original = planRun(base);
     const plan = planRun({ ...base, outcomeChunking });

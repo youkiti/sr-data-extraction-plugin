@@ -461,7 +461,13 @@ describe('版ごとのアウトカムの小分け設定', () => {
     expect(updateRow).not.toHaveBeenCalled();
   });
 
-  test.each([['2', 2], ['1', 1], ['', null], ['2x', null], ['1.5', null], ['-1', null]] as const)(
+  test('自動の設定は文字列で追記する', async () => {
+    jest.mocked(getBatchValues).mockResolvedValue([[[...VERSIONS_HEADER]]]);
+    await appendSchemaVersion('s', { ...version, outcomesPerRequest: 'auto' }, deps);
+    expect(appendRow).toHaveBeenCalledWith('s', 'SchemaVersions', [...cells, 'auto'], deps);
+  });
+
+  test.each([['auto', 'auto'], ['AUTO', null], ['0', null], ['2', 2], ['1', 1], ['', null], ['2x', null], ['1.5', null], ['-1', null]] as const)(
     '設定セル %s の読み込み', async (cell, size) => {
       getSheetValuesMock.mockResolvedValue([VERSIONS_HEADER, versionRow({ outcomes_per_request: cell })]);
       expect((await listSchemaVersions('s', deps))[0]?.outcomesPerRequest).toBe(size);

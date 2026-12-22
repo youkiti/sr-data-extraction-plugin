@@ -74,6 +74,32 @@ jest.mock('../../../../src/features/extraction/planRun', () => {
 
 const planRunMock = planRun as jest.MockedFunction<typeof planRun>;
 
+test('選択した結果項目で自動分割でき、設定がオフのときだけ概算で勧める', () => {
+  const fields = ['a', 'b'].map((fieldId) => makeField({ fieldId, entityLevel: 'outcome_result' }));
+  const state = makeState({ fields: [...fields, makeField({ fieldId: 's', entityLevel: 'study' })] });
+  const version = {
+    schemaVersion: 1, parentVersion: null, protocolVersion: 1, createdByType: 'user_edit' as const,
+    createdAt: '', createdBy: '', note: null,
+  };
+  state.schema.versions = [version];
+  const suggestion = () => render(state).root.querySelector('#extract-estimate p#extract-outcome-chunking-suggestion.extract__estimate-note');
+  expect(suggestion()).toBeNull();
+  state.schema.currentOutcomes = Array.from({ length: 6 }, (_, i) => ({
+    schemaVersion: 1, outcomeId: String(i), aliases: [], outcomeIndex: i + 1, outcomeLabel: String(i),
+    description: null, typicalTimepoints: null, addedVia: 'schema_editor' as const, note: null,
+  }));
+  expect(suggestion()?.textContent).toContain('約 24 欄');
+  state.extract.selectedFieldIds = ['a', 's'];
+  expect(suggestion()).toBeNull();
+  state.extract.selectedFieldIds = null;
+  state.schema.versions = [{ ...version, outcomesPerRequest: 0 }];
+  expect(suggestion()?.textContent).toContain('約 24 欄');
+  for (const outcomesPerRequest of ['auto', 2] as const) {
+    state.schema.versions = [{ ...version, outcomesPerRequest }];
+    expect(suggestion()).toBeNull();
+  }
+});
+
 test('対象版で小分けがオンなら概算のバッチ数と追加件数に反映する', () => {
   const state = makeState({ fields: [makeField({ entityLevel: 'outcome_result' })] });
   state.schema.currentOutcomes = ['a', 'b', 'c'].map((outcomeId, i) => ({

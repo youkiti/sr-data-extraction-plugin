@@ -1,4 +1,5 @@
 import {
+  expectedOutcomeCells, resolveOutcomesPerRequest, suggestOutcomeChunkingCells,
   resolveOutcomeChunking, resolveOutcomeChunkingFromSchemaState, toEditorOutcomesPerRequest,
 } from '../../../../src/features/extraction/outcomeChunking';
 import type { SchemaVersion } from '../../../../src/domain/schemaVersion';
@@ -24,6 +25,19 @@ test('版、対象項目、一覧がない場合はオフ', () => {
   expect(resolveOutcomeChunkingFromSchemaState(schema, [])).toBeNull();
 });
 
-test.each([null, undefined, 1, 2, 5])('編集用の設定では %p をオフか 2 件にそろえる', (size) => {
-  expect(toEditorOutcomesPerRequest(size)).toBe(size == null ? null : 2);
+test.each([null, undefined, 1, 2, 5, 'auto'] as const)('編集用の設定では %p をオフか自動にそろえる', (size) => {
+  expect(toEditorOutcomesPerRequest(size)).toBe(size == null ? null : 'auto');
+});
+
+test.each([
+  [1, 11, 22, null], [1, 12, 24, 6], [2, 6, 24, 3], [4, 3, 24, 1],
+  [8, 2, 32, 1], [12, 1, 24, null], [2, 5, 20, null], [0, 12, 0, null],
+] as const)('結果項目 %i、一覧 %i 件で %i 欄なら自動設定は %p', (fields, count, cells, size) => {
+  const outcomeIds = Array.from({ length: count }, (_, i) => String(i));
+  expect(expectedOutcomeCells(fields, count)).toBe(cells);
+  expect(resolveOutcomesPerRequest({ outcomesPerRequest: 'auto', outcomeIds }, fields)).toBe(size);
+});
+
+test('対象の版を特定できない場合は勧めない', () => {
+  expect(suggestOutcomeChunkingCells({ versions: null, currentOutcomes: null }, null)).toBeNull();
 });

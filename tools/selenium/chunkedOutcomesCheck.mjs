@@ -252,13 +252,13 @@ async function sceneSchema(driver) {
   }
   ok(`確定: ${await textOf(driver, '#schema-current-meta')}`);
   const status = await textOf(driver, '#schema-outcomes-chunked-status');
-  (status.includes('2') ? ok : ng)(`確定済みの設定の表示: ${status}`);
+  (status.includes('自動') ? ok : ng)(`確定済みの設定の表示: ${status}`);
   await saveShot(driver, 'schema-confirmed-chunked');
   const versions = await readTab(driver, 'SchemaVersions');
   const header = versions[0];
   (header[header.length - 1] === 'outcomes_per_request' ? ok : ng)(`SchemaVersions のヘッダ末尾: ${header.slice(-2).join(' / ')}（${header.length} 列）`);
   const last = records(versions).at(-1);
-  (last.outcomes_per_request === '2' ? ok : ng)(`最新の版 v${last.schema_version} の outcomes_per_request = "${last.outcomes_per_request}"`);
+  (last.outcomes_per_request === 'auto' ? ok : ng)(`最新の版 v${last.schema_version} の outcomes_per_request = "${last.outcomes_per_request}"`);
   const outcomes = records(await readTab(driver, 'SchemaOutcomes')).filter((row) => row.schema_version === last.schema_version);
   (outcomes.length >= 3 ? ok : ng)(`最新の版の一覧: ${outcomes.map((row) => row.outcome_id).join(', ')}`);
 }

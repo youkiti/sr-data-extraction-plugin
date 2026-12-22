@@ -13,7 +13,10 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ## 未リリース / Unreleased
 
-（まだありません / Nothing yet）
+### AI の結果に影響する変更 / Changes that affect AI output
+
+- 「アウトカムを小分けで聞く」のオンを、2 件ずつの固定から、欄の数に応じて自動で分ける設定に替えました。アウトカムの項目数 × 2 群 × 一覧の件数が 24 欄以上の表のとき、1 回の依頼が約 12 欄に収まるように分け、24 欄未満なら分けません。既定はオフのままで、オフの版と、2 件ずつで確定済みの版の抽出は変わりません。2 件ずつの版を編集して確定し直すと自動になります。オフの版で欄が多いときは、費用の概算の欄に、オンにすることを勧める文が出ます。プロンプトの版数は 19 のままです（2026-12-22、PR #PRNUM）。  
+  Turning on “Ask about outcomes in batches” now splits requests automatically by table size instead of always sending 2 outcomes at a time. When outcome fields × 2 groups × listed outcomes comes to 24 cells or more, each request covers about 12 cells. Smaller tables are not split. The setting is still off by default, and extraction is unchanged for versions with it off and for versions already confirmed with 2 at a time. Editing and confirming such a version again switches it to the automatic split. When the setting is off and the table is large, the cost estimate shows a note that suggests turning it on. The prompt version stays at 19 (2026-12-22, PR #PRNUM).
 
 ## v0.40.0（2026-12-21）
 

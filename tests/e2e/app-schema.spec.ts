@@ -1146,7 +1146,7 @@ test('アウトカムの小分けは既定でオフ、一覧に追加するま�
     ...EMPTY_SCHEMA_STATE,
     editorRows: [makeEditorRow({ entityLevel: 'outcome_result' })],
   });
-  const checkbox = page.getByRole('checkbox', { name: 'アウトカムを小分けで聞く（2 件ずつ）' });
+  const checkbox = page.getByRole('checkbox', { name: 'アウトカムを小分けで聞く（欄の数に応じて自動）' });
   await expect(checkbox).toBeVisible();
   await expect(checkbox).not.toBeChecked();
   await expect(checkbox).toBeDisabled();

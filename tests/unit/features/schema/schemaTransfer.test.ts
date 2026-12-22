@@ -228,7 +228,12 @@ test('JSON の小分け設定はオンだけ出力し、旧形式はオフとし
   expect(parseSchemaExport(off).outcomesPerRequest).toBeNull();
 });
 
-test.each([null, '2', 0, -1, 1.5])('JSON の小分け設定 %p は不正', (outcomesPerRequest) => {
+test('自動設定は JSON で往復する', () => {
+  const text = serializeSchemaExport([makeField()], SOURCE, [], 'auto');
+  expect(parseSchemaExport(text).outcomesPerRequest).toBe('auto');
+});
+
+test.each([null, 'AUTO', '2', 0, -1, 1.5])('JSON の小分け設定 %p は不正', (outcomesPerRequest) => {
   expect(() => parseSchemaExport(fileWith([VALID_RAW], { outcomesPerRequest }))).toThrow(SchemaImportError);
 });
 

@@ -19,7 +19,7 @@ import {
   resolveFieldIdsForRun,
 } from '../../features/extraction/fieldSelection';
 import type { ExtractStudyRow, ExtractStudyStatus } from '../../features/extraction/studyProgress';
-import { resolveOutcomeChunkingFromSchemaState } from '../../features/extraction/outcomeChunking';
+import { resolveOutcomeChunkingFromSchemaState, suggestOutcomeChunkingCells } from '../../features/extraction/outcomeChunking';
 import { planRun } from '../../features/extraction/planRun';
 import { budgetStatus } from '../../features/usage/aggregateUsage';
 import { t, type MessageKey } from '../../lib/i18n';
@@ -273,6 +273,14 @@ function renderEstimate(state: AppState, budgetWarningId = 'extract-budget-warni
           }),
         );
       }
+    }
+    const cells = suggestOutcomeChunkingCells(state.schema, estimateFields);
+    if (cells !== null) {
+      lines.push(el('p', {
+        id: 'extract-outcome-chunking-suggestion',
+        className: 'extract__estimate-note',
+        text: t('extraction.outcomeChunkingSuggestion', { n: cells }),
+      }));
     }
     const previewWarnings = (state.extract.previewWarnings ?? []).map((filename) => t('extraction.previewWarning', { filename }));
     for (const warning of [...plan.warnings, ...previewWarnings]) {

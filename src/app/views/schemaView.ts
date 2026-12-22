@@ -2210,7 +2210,7 @@ function renderOutcomeEditor(schema: SchemaState, ctx: ViewContext): HTMLElement
     if (focused instanceof HTMLInputElement && focused.type === 'text' && section.contains(focused)) {
       focused.blur();
     }
-    ctx.schema.onSetOutcomesPerRequest(next ? 2 : null);
+    ctx.schema.onSetOutcomesPerRequest(next ? 'auto' : null);
   });
   children.push(
     chunked,
@@ -2240,7 +2240,9 @@ function renderOutcomeSummary(schema: SchemaState, version: number): HTMLElement
     const size = schema.versions?.[0]?.outcomesPerRequest;
     children.push(el('p', {
       id: 'schema-outcomes-chunked-status',
-      text: size == null ? t('schema.outcomeChunkedStatusOff') : t('schema.outcomeChunkedStatusOn', { n: size }),
+      text: size === 'auto'
+        ? t('schema.outcomeChunkedStatusAuto')
+        : size == null ? t('schema.outcomeChunkedStatusOff') : t('schema.outcomeChunkedStatusOn', { n: size }),
     }));
     if (schema.currentOutcomesSourceVersion !== version) {
       children.push(el('p', {
