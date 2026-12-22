@@ -28,7 +28,7 @@ export function buildChunkRequest(input: ReturnType<typeof schemaInput>, docs: U
   return { ...buildRequest(input, docs), chunk, outcomeIds: input.outcomeList.map((entry) => entry.outcomeId) };
 }
 
-export function buildStudyRequests(study: Study, docs: UsableDocument[], k: number | null, n: number | null = null) {
+export function buildStudyRequests(study: Study, docs: UsableDocument[], k: number | null, n: number | null = null, candidates = false) {
   if (k === null && n === null) return [{ ...buildStudyRequest(study, docs), chunk: 0,
     outcomeIds: study.items.map((_, i) => `o${i + 1}`) }];
   if (k !== null && (!Number.isSafeInteger(k) || k < 1)) throw new Error('outcome の分割数は正の整数で指定してください');
@@ -36,15 +36,15 @@ export function buildStudyRequests(study: Study, docs: UsableDocument[], k: numb
     Array.from({ length: Math.ceil(study.items.length / k!) }, (_, i) => study.items.slice(i * k!, (i + 1) * k!));
   let offset = 0;
   return groups.map((group, chunk) => {
-    const input = chunkSchemaInput(study, group, offset);
+    const input = chunkSchemaInput(study, group, offset, candidates);
     offset += group.length;
     return buildChunkRequest(input, docs, chunk);
   });
 }
 
-export function buildReaskRequest(study: Study, docs: UsableDocument[], first: ChunkRecord, count: number) {
+export function buildReaskRequest(study: Study, docs: UsableDocument[], first: ChunkRecord, count: number, candidates = false) {
   const targets = reaskTargets(study, first);
   if (!targets.length) return null;
-  return { ...buildChunkRequest(reaskInput(study, targets), docs, count + first.chunk),
+  return { ...buildChunkRequest(reaskInput(study, targets, candidates), docs, count + first.chunk),
     reaskTargets: targets.map(({ outcomeId, fieldId }) => ({ outcomeId, fieldId })) };
 }

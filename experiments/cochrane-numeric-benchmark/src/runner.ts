@@ -93,7 +93,7 @@ export async function main(): Promise<void> {
     const dry = process.env.BENCH_DRY_RUN === '1';
     if (!dry) dotenv.config({ path: [path.join(benchRoot, '.env'), path.join(repoRoot, '.env')], quiet: true });
     const models = selectedModels();
-    const { k, n, split, reask } = requestSettings();
+    const { k, n, split, reask, candidates } = requestSettings();
     const usesCodex = models.some((model) => !('keyEnv' in model));
     const effort = usesCodex ? codexEffort() : null;
     const concurrency = usesCodex ? codexConcurrency() : 1;
@@ -118,7 +118,7 @@ export async function main(): Promise<void> {
       const file = path.join(dir, `${runId}.json`);
       const action = resumeDecision(await readRunState(file), !split ? ledger.filter((line) => line.runId === runId) : [], EXTRACT_DATA_PROMPT_VERSION);
       const docs = set.documents.get(study.studyKey)!;
-      plans.push({ model, study, docs, runId, file, action, requests: buildStudyRequests(study, docs, k, n) });
+      plans.push({ model, study, docs, runId, file, action, requests: buildStudyRequests(study, docs, k, n, candidates) });
     }
     await inputManifest(set, dry, root);
     skipped = plans.filter((plan) => plan.action.kind === 'skip').length;
@@ -150,7 +150,7 @@ export async function main(): Promise<void> {
       // 初回が未完なら最大件数だけ見積もり、保存済みの聞き直しはまだ読まない。
       maxExtra += remaining;
       for (const record of first) {
-        const extra = buildReaskRequest(plan.study, plan.docs, record, count);
+        const extra = buildReaskRequest(plan.study, plan.docs, record, count, candidates);
         if (!extra) continue;
         if (remaining) { maxExtra++; continue; }
         const { saved, execute } = await pending(extra.chunk);
@@ -195,7 +195,7 @@ export async function main(): Promise<void> {
           yield* plan.requests;
           if (!reask || !canReask(records)) return;
           for (const first of records.slice(0, count)) {
-            const extra = buildReaskRequest(plan.study, plan.docs, first, count);
+            const extra = buildReaskRequest(plan.study, plan.docs, first, count, candidates);
             if (extra) yield extra;
           }
         }

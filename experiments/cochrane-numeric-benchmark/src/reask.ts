@@ -63,8 +63,8 @@ export function reaskTargets(study: Study, first: ChunkRecord): Target[] {
   return targets;
 }
 
-export function reaskInput(study: Study, targets: Target[]) {
-  const input = schemaInput(study);
+export function reaskInput(study: Study, targets: Target[], candidates = false) {
+  const input = schemaInput(study, candidates);
   const ids = new Set(targets.map((target) => target.outcomeId));
   const fields = new Set(targets.map((target) => target.fieldId));
   return { ...input, fields: input.fields.filter((field) => fields.has(field.fieldId)),

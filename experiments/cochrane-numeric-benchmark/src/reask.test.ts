@@ -37,7 +37,7 @@ test('欄数と項目数は排他で、聞き直しはどちらかの指定時�
   for (const value of ['0', '-1', '1.5', 'abc', 'Infinity']) {
     assert.throws(() => fieldsPerRequest({ BENCH_FIELDS_PER_REQUEST: value }), /正の整数/);
   }
-  assert.deepEqual(requestSettings({}), { k: null, n: null, split: false, reask: false });
+  assert.deepEqual(requestSettings({}), { k: null, n: null, split: false, reask: false, candidates: false });
   assert.throws(() => requestSettings({ BENCH_FIELDS_PER_REQUEST: '2', BENCH_OUTCOMES_PER_REQUEST: '1' }), /併用/);
   assert.throws(() => requestSettings({ BENCH_REASK: '1' }), /分割/);
   for (const name of ['BENCH_OUTCOMES_PER_REQUEST', 'BENCH_FIELDS_PER_REQUEST']) {

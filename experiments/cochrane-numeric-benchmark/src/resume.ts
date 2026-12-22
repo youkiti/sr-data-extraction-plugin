@@ -65,17 +65,18 @@ export async function plannedHashes(set: EvaluationSet, root: string): Promise<R
 }
 export function requestHashes(set: EvaluationSet): Record<string, string> {
   const hashes: Record<string, string> = {};
-  const { k, n, split, reask } = requestSettings();
+  const { k, n, split, reask, candidates } = requestSettings();
   for (const model of selectedModels()) for (const study of set.studies) {
     if (split) {
       // 項目の allowDerivation は #600 で足したキーで、送る本文は messages・chatOptions に現れる。
       // それより前の分割 run（評価計画 §15）の manifest と照合できるよう、ハッシュからはこのキーだけ除く。
-      const chunks = buildStudyRequests(study, set.documents.get(study.studyKey)!, k, n).map((chunk) => ({ ...chunk,
+      const chunks = buildStudyRequests(study, set.documents.get(study.studyKey)!, k, n, candidates).map((chunk) => ({ ...chunk,
         fields: chunk.fields.map(({ allowDerivation: _omit, ...field }) => field) }));
-      if (n !== null || reask) {
+      if (n !== null || reask || candidates) {
         hashes[`request/${runIdFor(model.id, study.studyKey)}`] = sha256(JSON.stringify({
           ...(n !== null ? { fieldsPerRequest: n } : { outcomesPerRequest: k }), chunks,
           ...(reask ? { reask: { version: 1 } } : {}),
+          ...(candidates ? { candidates: { version: 1 } } : {}),
           ...('keyEnv' in model ? {} : { codex: { reasoningEffort: codexEffort() } }) }));
         continue;
       }
