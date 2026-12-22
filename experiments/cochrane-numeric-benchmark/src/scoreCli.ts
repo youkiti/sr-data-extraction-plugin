@@ -7,12 +7,13 @@ import { assertLabels, verifyGoldLock, type GoldLock } from './goldLock';
 import { readLedger, assertRunFilesLedger } from './ledger';
 import { loadRecheck } from './recheck';
 import { harnessCommit, inputManifest, runIdFor } from './resume';
-import { scoreValues, metrics, type ScoredValue } from './score';
+import { scoreStage, scoringInputs, scoreValues, metrics, type ScoredValue } from './score';
 import { bootstrap } from './bootstrap';
 import { safeError } from './cost';
 import type { RunRecord } from './runner';
 
 try {
+  const stage = scoreStage();
   const commit = await harnessCommit();
   console.log(`harness commit: ${commit}, prompt version: ${EXTRACT_DATA_PROMPT_VERSION}`);
   const root = await inputRoot();
@@ -37,7 +38,8 @@ try {
     set.values = set.values.filter((value) => keys.has(value.studyKey));
     console.log(`subset ${subsetName}: studies ${set.studies.length}, values ${set.values.length}`);
   }
-  const outDir = subsetFile ? `${scoresDir()}-sub-${subsetName}` : scoresDir();
+  const baseDir = subsetFile ? `${scoresDir()}-sub-${subsetName}` : scoresDir();
+  const outDir = stage ? `${baseDir}-${stage}` : baseDir;
   const models = selectedModels();
   const ledger = await readLedger(path.join(runsDir(), '_ledger.jsonl'), true);
   await assertRunFilesLedger(runsDir(), ledger);
@@ -59,10 +61,10 @@ try {
   const summaries: Record<string, unknown> = {};
   const output = [];
   for (const model of models) {
-    const runs = allRuns.get(model.id)!;
+    const { runs, ledger: attempts } = scoringInputs(allRuns.get(model.id)!, ledger, stage);
     const rows = scoreValues(set.values, new Map(runs.map((run) => [run.studyKey, run])));
     rowsByModel.set(model.id, rows);
-    summaries[model.id] = metrics(rows, runs, ledger);
+    summaries[model.id] = metrics(rows, runs, attempts);
     output.push(...rows.map((row) => ({ model: model.id, studyKey: row.studyKey, rowId: row.rowId, field: row.field,
       label: row.label, upstreamLabel: row.upstreamLabel, needsRecheck: row.needsRecheck, relabelled: row.relabelled,
       state: row.answer.state, errorCategory: row.errorCategory })));
@@ -71,6 +73,7 @@ try {
   const excluded = Object.fromEntries(['no_pdf', 'no_text_layer', 'no_gold'].map((reason) =>
     [reason, set.excluded.filter((study) => study.reason === reason).length]));
   await writeJson(path.join(outDir, 'summary.json'), { inputs: {
+    ...(stage ? { stage } : {}),
     scoredAt: new Date().toISOString(), harnessCommit: commit, promptVersion: EXTRACT_DATA_PROMPT_VERSION,
     runLabel: path.basename(runsDir()).slice('runs-'.length), models: models.map((model) => model.id),
     tiers: selectedTiers(), subset: subsetFile ? subsetName : null, goldLock: lock, counts: evaluationCounts(set), excluded, emptyGold: set.emptyGold,
