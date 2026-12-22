@@ -112,7 +112,7 @@ Qwen の要求は組み込みの fetch ではなく `node:http` で送り、ヘ�
 
 初回の依頼ごとに最大 1 件、対象の outcome と対象フィールドの和集合を通常の文面で送る。前の答えや正解は渡さない。dry run は追加件数の上限も表示する。初回の依頼数を M とすると、元の chunk 番号に M を足した番号で保存・再開する。台帳の chunkCount は番号の枠数（2M）で、実際の総依頼数は研究の run の requests に残す。
 
-対象欄に値または明示の報告なしが返れば、その欄の初回の全候補を差し替える。対象外の回答は捨て、使える回答がない欄は初回を保つ。聞き直しの失敗は試行・費用・chunks に残し、研究の成否は初回だけで決める。run の `items` は最終結果で、聞き直し有効時だけ `itemsBeforeReask`（初回結果）、`reask`（初回件数 firstRequests、追加件数 requests、追加の失敗件数 failedRequests、理由別の対象欄数 targetCells、差し替え欄数 replacedCells）、各 chunk 要約の thoughtsTokens を保存する。
+対象欄に値または明示の報告なしが返れば、その欄の初回の全候補を差し替える。対象外の回答は捨て、使える回答がない欄は初回を保つ。値と「報告なし」を同時に返した矛盾した回答は使わない。初回の依頼が 1 つでも失敗した研究は聞き直さない。再開時に保存済みの聞き直しの対象欄が現在と違えば、エラーで止める。聞き直しの失敗は試行・費用・chunks に残し、研究の成否は初回だけで決める。run の `items` は最終結果で、聞き直し有効時だけ `itemsBeforeReask`（初回結果）、`reask`（初回件数 firstRequests、追加件数 requests、追加の失敗件数 failedRequests、理由別の対象欄数 targetCells、差し替え欄数 replacedCells）、各 chunk 要約の thoughtsTokens を保存する。
 
 上限や聞き直しの有無を変えるときは新しい `BENCH_RUN_LABEL` を使う。入力ハッシュには上限と初回の依頼内容を含め、聞き直し有効時は応答で変わる追加依頼の代わりに `reask: { version: 1 }` を加える。
 

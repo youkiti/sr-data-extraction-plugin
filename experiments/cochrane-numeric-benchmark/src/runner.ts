@@ -12,7 +12,7 @@ import { anchorQuoteSegments } from '../../../src/features/anchoring/anchorQuote
 import { benchRoot, repoRoot, runsDir, selectedModels, codexEffort, codexConcurrency, apiConcurrency, codexTimeoutMs, requestSettings, MODELS } from './config';
 import { codexPreflight, createCodexProvider, type CodexResponse } from './codexProvider';
 import { inputRoot, loadEvaluation, printCounts, writeJson } from './io';
-import { mergeReasks, type ReaskSummary } from './reask';
+import { assertReaskTargets, canReask, mergeReasks, type ReaskSummary } from './reask';
 import { buildReaskRequest, buildStudyRequests, promptCharacters } from './prompt';
 import { classifyFailure, errorInfo, failureClass, retryDecision, RETRY_MAX_ATTEMPTS } from './retry';
 import { costLimits, failureUsage, guardCostUsd, listCostUsd, reportCostUsd, safeError, otherSpend, type CostBasis } from './cost';
@@ -136,15 +136,26 @@ export async function main(): Promise<void> {
         if (execute) needsRequest.add(plan.model.id);
         return { saved, execute };
       };
+      const first: ChunkRecord[] = [];
+      let remaining = 0;
       for (const request of plan.requests) {
         const { saved, execute } = await pending(request.chunk);
-        if (execute) requests++;
-        if (!reask) continue;
-        // 初回が保存済みでも、聞き直しだけが未実行の場合がある。
-        const count = plan.requests.length;
-        if (execute || (saved && buildReaskRequest(plan.study, plan.docs, saved, count))) {
-          if ((await pending(count + request.chunk)).execute) maxExtra++;
-        }
+        if (execute) remaining++;
+        if (saved) first.push(saved);
+      }
+      requests += remaining;
+      const count = plan.requests.length;
+      // 保存も実行もされない初回は、中断による失敗で確定する。
+      if (!reask || first.length + remaining !== count || !canReask(first)) continue;
+      // 初回が未完なら最大件数だけ見積もり、保存済みの聞き直しはまだ読まない。
+      maxExtra += remaining;
+      for (const record of first) {
+        const extra = buildReaskRequest(plan.study, plan.docs, record, count);
+        if (!extra) continue;
+        if (remaining) { maxExtra++; continue; }
+        const { saved, execute } = await pending(extra.chunk);
+        if (saved) assertReaskTargets(saved, extra.reaskTargets);
+        if (execute) maxExtra++;
       }
     }
     if (dry) {
@@ -180,9 +191,9 @@ export async function main(): Promise<void> {
         if (plan.action.kind === 'backup_execute') await rename(plan.file, path.join(dir, `_corrupt-${Date.now()}__${plan.runId}.json.bak`));
         const records: ChunkRecord[] = [];
         const count = plan.requests.length;
-        function* requestsForRun() {
+        function* requestsForRun(): Generator<ReturnType<typeof buildStudyRequests>[number] & Pick<ChunkRecord, 'reaskTargets'>> {
           yield* plan.requests;
-          if (!reask) return;
+          if (!reask || !canReask(records)) return;
           for (const first of records.slice(0, count)) {
             const extra = buildReaskRequest(plan.study, plan.docs, first, count);
             if (extra) yield extra;
@@ -192,10 +203,14 @@ export async function main(): Promise<void> {
           const chunkFile = path.join(dir, '_chunks', `${plan.runId}.c${request.chunk}.json`);
           const saved = !split ? null : await readChunk(chunkFile);
           const action = !split ? plan.action : chunkResumeDecision(plan.runId, request.chunk, ledger, saved !== null);
-          if (action.kind === 'reuse') { records.push(saved!); continue; }
+          if (action.kind === 'reuse') {
+            if (request.reaskTargets) assertReaskTargets(saved!, request.reaskTargets);
+            records.push(saved!); continue;
+          }
+          const chunkInfo = { chunk: request.chunk, outcomeIds: request.outcomeIds, reaskTargets: request.reaskTargets };
           if (action.kind === 'finalise') {
-            const record: ChunkRecord = { ...interruptedRecord(plan.study, action.last), chunk: request.chunk,
-              outcomeIds: request.outcomeIds, finishReason: action.last.finishReason ?? action.last.failureClass ?? 'other' };
+            const record: ChunkRecord = { ...interruptedRecord(plan.study, action.last), ...chunkInfo,
+              finishReason: action.last.finishReason ?? action.last.failureClass ?? 'other' };
             await writeJsonAtomic(chunkFile, record); records.push(record); continue;
           }
           const provider = 'keyEnv' in plan.model
@@ -260,7 +275,7 @@ export async function main(): Promise<void> {
               await writeJson(plan.file, record);
               executed++; if (outcome !== 'ok') failed++;
             } else {
-              const chunkRecord: ChunkRecord = { ...record, chunk: request.chunk, outcomeIds: request.outcomeIds, finishReason };
+              const chunkRecord: ChunkRecord = { ...record, ...chunkInfo, finishReason };
               await writeJsonAtomic(chunkFile, chunkRecord); records.push(chunkRecord);
             }
             break;

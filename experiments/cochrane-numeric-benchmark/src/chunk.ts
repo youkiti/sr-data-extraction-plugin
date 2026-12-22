@@ -10,7 +10,10 @@ export interface ChunkSummary {
   tokensIn: number; tokensOut: number; thoughtsTokens?: number | null; elapsedMs: number; finishReason: string | null;
   rejectedCount: number; outOfChunkItems: number; costBasis: RunRecord['costBasis'];
 }
-export interface ChunkRecord extends RunRecord { chunk: number; outcomeIds: string[]; finishReason: string | null }
+export interface ChunkRecord extends RunRecord {
+  chunk: number; outcomeIds: string[]; finishReason: string | null;
+  reaskTargets?: { outcomeId: string; fieldId: string }[];
+}
 export async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
   const temporary = `${file}.tmp-${process.pid}-${Date.now()}`;

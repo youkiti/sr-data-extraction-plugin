@@ -44,5 +44,7 @@ export function buildStudyRequests(study: Study, docs: UsableDocument[], k: numb
 
 export function buildReaskRequest(study: Study, docs: UsableDocument[], first: ChunkRecord, count: number) {
   const targets = reaskTargets(study, first);
-  return targets.length ? buildChunkRequest(reaskInput(study, targets), docs, count + first.chunk) : null;
+  if (!targets.length) return null;
+  return { ...buildChunkRequest(reaskInput(study, targets), docs, count + first.chunk),
+    reaskTargets: targets.map(({ outcomeId, fieldId }) => ({ outcomeId, fieldId })) };
 }

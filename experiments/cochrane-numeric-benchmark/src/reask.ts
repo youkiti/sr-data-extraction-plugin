@@ -34,6 +34,19 @@ function cellKey(item: ScoringItem): string {
 }
 const usable = (item: ScoringItem) => item.notReported || !!item.value?.trim();
 
+export function canReask(first: ChunkRecord[]): boolean {
+  return first.every((record) => record.outcome === 'ok');
+}
+
+export function assertReaskTargets(saved: ChunkRecord, current: NonNullable<ChunkRecord['reaskTargets']>): void {
+  const targets = saved.reaskTargets;
+  if (!Array.isArray(targets) || targets.length !== current.length ||
+    !current.every(({ outcomeId, fieldId }) => targets.some((target) =>
+      target?.outcomeId === outcomeId && target.fieldId === fieldId))) {
+    throw new Error('保存済みの聞き直しの対象欄が未記録か、現在の対象欄と異なります。新しい BENCH_RUN_LABEL を使ってください。');
+  }
+}
+
 export function reaskTargets(study: Study, first: ChunkRecord): Target[] {
   if (first.outcome !== 'ok') return [];
   const targets: Target[] = [];
@@ -71,7 +84,7 @@ export function mergeReasks(study: Study, first: ChunkRecord[], extra: ChunkReco
     for (const target of targets) targetCells[target.reason]++;
     if (record.outcome !== 'ok') continue;
     // 採否は欄ごとに決め、採用した欄の候補はまとめて差し替える。
-    const candidates = record.items.filter((item) => keys.has(cellKey(item)));
+    const candidates = record.items.filter((item) => keys.has(cellKey(item)) && !(item.notReported && item.value?.trim()));
     for (const item of candidates) if (usable(item)) replaced.add(cellKey(item));
     additions.push(...candidates.filter((item) => replaced.has(cellKey(item))));
   }

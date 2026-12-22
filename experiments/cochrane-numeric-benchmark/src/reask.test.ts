@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fieldsPerRequest, requestSettings } from './config';
 import { buildReaskRequest, buildStudyRequests } from './prompt';
 import { chunkResumeDecision, readChunk, writeJsonAtomic, type ChunkRecord } from './chunk';
-import { mergeReasks, reaskTargets } from './reask';
+import { assertReaskTargets, canReask, mergeReasks, reaskTargets } from './reask';
 import { metrics, scoreStage, scoringInputs } from './score';
 import type { Study, UsableDocument } from './evaluationSet';
 import type { ScoringItem } from './runner';
@@ -88,6 +88,39 @@ test('対象の全候補を差し替え、使える要素がない欄は残し�
   assert.deepEqual(run.items, [keep, absent, value, other]);
   assert.deepEqual(run.reask, { firstRequests: 1, requests: 1, failedRequests: 0,
     targetCells: { missing: 1, unsupported: 2 }, replacedCells: 2 });
+});
+
+test('値と報告なしが矛盾する要素は初回判定を変えず、聞き直しでは採用しない', () => {
+  const conflict = answer(1, '0', { notReported: true });
+  assert.deepEqual(reaskTargets(study, fake(0, [conflict])), []);
+  const first = fake(0, [answer(1, '5', { anchorStatus: 'failed' })]);
+  const merge = (...answers: ScoringItem[]) => mergeReasks(study, [first], [fake(1, answers)]);
+  assert.deepEqual(merge(conflict).items, first.items);
+  assert.equal(merge(conflict).reask?.replacedCells, 0);
+  for (const valid of [answer(1, '0'), answer(1, null, { notReported: true })]) {
+    assert.deepEqual(merge(conflict, valid).items, [valid]);
+  }
+});
+
+test('初回の一部が失敗した研究は、ほかの依頼に欠落があっても聞き直さない', () => {
+  const missing = fake(0, []);
+  assert.equal(canReask([missing, fake(1, [])]), true);
+  for (const outcome of ['format_error', 'request_failed'] as const) {
+    assert.equal(canReask([missing, fake(1, [], { outcome })]), false);
+  }
+});
+
+test('保存済みの聞き直しは順序を問わず対象欄の組が一致するときだけ再利用する', () => {
+  const first = fake(0, [], { outcomeIds: ['o1', 'o2'] });
+  const current = buildReaskRequest(study, docs, first, 1)!.reaskTargets;
+  const a = { outcomeId: 'o1', fieldId: 'control_n' };
+  const b = { outcomeId: 'o2', fieldId: 'experimental_mean' };
+  assert.deepEqual(current, [a, b]);
+  assert.doesNotThrow(() => assertReaskTargets(fake(1, [], { reaskTargets: [b, a] }), current));
+  for (const reaskTargets of [undefined, [a], [a, a], [a, b, b],
+    [{ ...a, fieldId: b.fieldId }, { ...b, fieldId: a.fieldId }], [a, { ...b, outcomeId: 'o3' }]]) {
+    assert.throws(() => assertReaskTargets(fake(1, [], { reaskTargets }), current), /新しい BENCH_RUN_LABEL/);
+  }
 });
 
 test('聞き直しの失敗は費用と試行に含め、研究の成否と初回の答えを保つ', () => {
