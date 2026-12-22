@@ -74,17 +74,23 @@ test('選択した結果項目で自動分割でき、設定がオフのとき�
   state.schema.versions = [version];
   const suggestion = () => render(state).root.querySelector('#pilot-estimate p#pilot-outcome-chunking-suggestion.pilot__estimate-note');
   expect(suggestion()).toBeNull();
-  state.schema.currentOutcomes = Array.from({ length: 6 }, (_, i) => ({
+  const outcomes = Array.from({ length: 22 }, (_, i) => ({
     schemaVersion: 1, outcomeId: String(i), aliases: [], outcomeIndex: i + 1, outcomeLabel: String(i),
     description: null, typicalTimepoints: null, addedVia: 'schema_editor' as const, note: null,
   }));
-  expect(suggestion()?.textContent).toContain('約 24 欄');
+  state.schema.currentOutcomes = outcomes.slice(0, 11);
+  expect(suggestion()?.textContent).toContain('約 44 欄');
   expect(suggestion()?.textContent).toContain('依頼の数に応じて費用が増え');
   state.pilot.selectedFieldIds = ['a', 's'];
   expect(suggestion()).toBeNull();
+  state.schema.currentOutcomes = outcomes.slice(0, 21);
+  expect(suggestion()).toBeNull();
+  state.schema.currentOutcomes = outcomes;
+  expect(suggestion()?.textContent).toContain('約 44 欄');
+  state.schema.currentOutcomes = outcomes.slice(0, 11);
   state.pilot.selectedFieldIds = null;
   state.schema.versions = [{ ...version, outcomesPerRequest: 0 }];
-  expect(suggestion()?.textContent).toContain('約 24 欄');
+  expect(suggestion()?.textContent).toContain('約 44 欄');
   for (const outcomesPerRequest of ['auto', 2] as const) {
     state.schema.versions = [{ ...version, outcomesPerRequest }];
     expect(suggestion()).toBeNull();

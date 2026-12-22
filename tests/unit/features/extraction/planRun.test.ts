@@ -974,16 +974,18 @@ describe('アウトカムを小分けで聞く', () => {
   });
 
   test('自動では結果項目だけで分割を決め、警告にも実際の件数を使う', () => {
-    const auto = { ...outcomeChunking, outcomesPerRequest: 'auto' as const };
+    const auto = { outcomesPerRequest: 'auto' as const, outcomeIds: Array.from('abcdefghij') };
     expect(planRun({ ...base, outcomeChunking: auto })).toEqual(planRun(base));
-    const outcomeIds = [...auto.outcomeIds, 'f'];
+    const outcomeIds = [...auto.outcomeIds, 'k'];
     const plan = planRun({ ...base, outcomeChunking: { ...auto, outcomeIds } });
-    expect(plan.batches.map((batch) => batch.outcomeIds)).toEqual([undefined, ['a', 'b', 'c'], ['d', 'e', 'f']]);
-    expect(plan.warnings).toContain('アウトカムを 3 件ずつ小分けで聞く設定のため、依頼を 2 件足しています（費用はそのぶん増えます）');
+    expect(plan.batches.map((batch) => batch.outcomeIds)).toEqual([
+      undefined, ['a', 'b', 'c'], ['d', 'e', 'f'], ['g', 'h', 'i'], ['j', 'k'],
+    ]);
+    expect(plan.warnings).toContain('アウトカムを 3 件ずつ小分けで聞く設定のため、依頼を 4 件足しています（費用はそのぶん増えます）');
   });
 
   test.each([false, true])('自動分割の出力は末尾も割り当て件数と 2 群で見積もる（計算可 %s）', (allowDerivation) => {
-    const outcomeIds = Array.from({ length: 15 }, (_, i) => String(i));
+    const outcomeIds = Array.from({ length: 27 }, (_, i) => String(i));
     const input = {
       ...base,
       fields: [makeField({ fieldId: 'n', fieldName: 'n', entityLevel: 'outcome_result', dataType: 'integer', allowDerivation })],
@@ -991,12 +993,12 @@ describe('アウトカムを小分けで聞く', () => {
     const plan = planRun({ ...input, outcomeChunking: { outcomesPerRequest: 'auto', outcomeIds } });
     const chars = OUTPUT_CHARS_PER_ITEM + (allowDerivation ? DERIVATION_OUTPUT_CHARS_PER_ITEM : 0);
     const outputs = plan.batches.map((batch) => batch.tokensOutEstimate);
-    expect(outputs).toEqual([6, 6, 3].map((count) => Math.ceil(count * 2 * chars / APPROX_CHARS_PER_TOKEN)));
-    expect(outputs[0]).toBeGreaterThan(outputs[2]!);
+    expect(outputs).toEqual([6, 6, 6, 6, 3].map((count) => Math.ceil(count * 2 * chars / APPROX_CHARS_PER_TOKEN)));
+    expect(outputs[0]).toBeGreaterThan(outputs[4]!);
 
     const fixed = planRun({ ...input, outcomeChunking: { outcomesPerRequest: 3, outcomeIds } });
     const unsplit = planRun(input);
-    expect(fixed.batches.map((batch) => batch.tokensOutEstimate)).toEqual(Array(5).fill(unsplit.tokensOutEstimate));
+    expect(fixed.batches.map((batch) => batch.tokensOutEstimate)).toEqual(Array(9).fill(unsplit.tokensOutEstimate));
     expect(outputs[0]).toBeGreaterThan(fixed.batches[0]!.tokensOutEstimate);
   });
 
