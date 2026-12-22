@@ -185,3 +185,14 @@ npm run analyses -- --source scores
 ```bash
 npm run compare-versions -- --v17 old1@outputs --v17 old2@outputs --v17 old3@outputs --v18 new1@outputs --v18 new2@outputs --v18 new3@outputs --model gemini-3.8-flash --out outputs/comparison
 ```
+
+### 本番の計画と実行を使う評価
+
+ハーネスのディレクトリで以下の環境変数を設定する。実行前に `BENCH_DRY_RUN=1 npm run prod-run` で件数を確かめる。本実行は既存の費用上限と Gemini のキーを設定して `npm run prod-run`。研究の並列数は `BENCH_API_CONCURRENCY`、試走の上限は `BENCH_PROD_LIMIT_STUDIES`。同じラベルで再開し、API 失敗のある研究も再実行するときは `BENCH_RETRY_FAILED=1` を付ける。応答を含む outputs は非公開とする。
+
+2026-12-22 の結果は [REPORT.md](REPORT.md) の末尾の節にある。
+
+この測定は、自動で分け始める区切りが 24 欄のときのもの（#638 の `ae06d638`、ハーネス `ef94adcb`）。同じ条件での流し直しと、保存した出力の採点のし直しには `ef94adcb` を使う。結果を受けて、本人が 2026-12-22 に #638 の区切りを 44 欄に上げたので、現在のコードでは 24〜43 欄の研究が分かれない。44 は結果を見た後に選んだ値である。
+
+- 評価 A は `BENCH_PROD_DATASET=evalA`、`BENCH_PROD_FIELDS=product`、`BENCH_PROD_CHUNKING=auto` と専用の `BENCH_RUN_LABEL` を指定。必要に応じて `BENCH_REVIEWS` にレビュー ID をカンマ区切りで指定し、同じ設定で `npm run prod-score`。出現判定の照合だけなら `BENCH_PROD_PROXY_CHECK=1 npm run prod-score`。
+- MedSR は `MEDSR_ROOT` に絶対パスを指定して `npm run medsr-text`。続いて `BENCH_PROD_DATASET=medsr`、`BENCH_PROD_FIELDS=grouped` で、`BENCH_PROD_CHUNKING=whole` の全件と `BENCH_PROD_CHUNKING=auto BENCH_PROD_MIN_CELLS=24` を別々のラベルで実行。自動側の設定に `BENCH_PROD_COMPARE_LABEL` で一括側のラベルを加え、研究数の試走上限を外して `npm run prod-score`。集計は scores- ラベル別の prod-summary.json、レビュー別件数は prod-reviews.json に保存する。
