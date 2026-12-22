@@ -28,7 +28,7 @@ export function resolveOutcomeChunking(
 }
 
 // 介入群と対照群の 2 群を比べると仮定して、論文を読む前に欄の数を見積もる。
-const ASSUMED_GROUPS = 2;
+export const ASSUMED_GROUPS = 2;
 const SPLIT_THRESHOLD_CELLS = 24;
 const TARGET_CELLS_PER_REQUEST = 12;
 

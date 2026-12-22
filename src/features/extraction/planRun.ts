@@ -14,7 +14,7 @@
 //   入力形式を出し分ける）。トークン概算はテキスト文書ぶん（文字数 ÷ 4）と画像文書ぶん
 //   （ページ数 × 画像トークン単価）を別建てで計算してから合算する
 // - 実行（API 呼び出し・進捗・partial_failure）は executeRun の責務。ここは純粋関数のみ
-import { resolveOutcomesPerRequest, type OutcomeChunking } from './outcomeChunking';
+import { ASSUMED_GROUPS, resolveOutcomesPerRequest, type OutcomeChunking } from './outcomeChunking';
 import { isMultiSelectField, multiSelectConfigOf, splitPipeList } from '../../domain/multiSelect';
 import { derivationAllowed } from '../../domain/derivation';
 import { DOCUMENT_ROLE_ORDER, type DocumentRecord } from '../../domain/document';
@@ -244,6 +244,7 @@ function estimateBatch(
   fields: readonly SchemaField[],
   protocolChars: number,
   pageImages: boolean,
+  instances = ENTITY_INSTANCE_ESTIMATE,
 ): BatchEstimate {
   const textDocs = docs.filter((doc) => !isImageDocument(doc));
   const imageDocs = docs.filter(isImageDocument);
@@ -272,13 +273,13 @@ function estimateBatch(
     outcomeSourceChars;
   const items = fields.reduce((sum, field) => {
     const config = multiSelectConfigOf(field);
-    return sum + ENTITY_INSTANCE_ESTIMATE[field.entityLevel] * (config !== null && isMultiSelectField(field)
+    return sum + instances[field.entityLevel] * (config !== null && isMultiSelectField(field)
     ? Math.max(1, splitPipeList(field.allowedValues).filter((option) => !config.exclusiveValues.includes(option)).length)
     : (field.maxQuotes ?? 1));
   }, 0);
   const imageTokens = imageDocs.reduce((sum, doc) => sum + imageDocumentTokens(doc), 0);
   const derivationChars = fields.filter(derivationAllowed).reduce(
-    (sum, field) => sum + ENTITY_INSTANCE_ESTIMATE[field.entityLevel] * DERIVATION_OUTPUT_CHARS_PER_ITEM, 0,
+    (sum, field) => sum + instances[field.entityLevel] * DERIVATION_OUTPUT_CHARS_PER_ITEM, 0,
   );
   const extraImageTokens = pageImages
     ? textDocs.reduce((sum, doc) => sum + imageDocumentTokens(doc), 0)
@@ -429,10 +430,14 @@ export function planRun(input: PlanRunInput): RunPlan {
       }
     }
     if (split) {
-      const { outcomeIds } = chunking!;
-      const estimate = estimateBatch(docs, outcomeFields, protocolChars, pageImages);
+      const { outcomeIds, outcomesPerRequest } = chunking!;
       for (let i = 0; i < outcomeIds.length; i += size) {
-        appendBatch(outcomeFields, outcomeFields[0]!.section, estimate, outcomeIds.slice(i, i + size));
+        const ids = outcomeIds.slice(i, i + size);
+        const instances = outcomesPerRequest === 'auto'
+          ? { ...ENTITY_INSTANCE_ESTIMATE, outcome_result: ids.length * ASSUMED_GROUPS }
+          : ENTITY_INSTANCE_ESTIMATE;
+        const estimate = estimateBatch(docs, outcomeFields, protocolChars, pageImages, instances);
+        appendBatch(outcomeFields, outcomeFields[0]!.section, estimate, ids);
       }
       const unsplitEstimate = estimateBatch(docs, sortedFields, protocolChars, pageImages);
       const unsplitCount = withinBudget(unsplitEstimate, budget) ? 1 : groupBySection(sortedFields).size;

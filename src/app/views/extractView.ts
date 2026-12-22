@@ -194,7 +194,7 @@ function renderStudySelector(state: AppState, ctx: ViewContext): HTMLElement {
   return el('div', { className: 'extract__study-selector' }, [toolbar, list]);
 }
 
-function renderEstimate(state: AppState, budgetWarningId = 'extract-budget-warning'): HTMLElement {
+function renderEstimate(state: AppState, budgetWarningId = 'extract-budget-warning', showSuggestion = true): HTMLElement {
   const fields = state.schema.currentFields;
   const selected = selectedDocuments(state);
   if (fields === null || fields.length === 0 || selected.length === 0) {
@@ -274,7 +274,7 @@ function renderEstimate(state: AppState, budgetWarningId = 'extract-budget-warni
         );
       }
     }
-    const cells = suggestOutcomeChunkingCells(state.schema, estimateFields);
+    const cells = showSuggestion ? suggestOutcomeChunkingCells(state.schema, estimateFields) : null;
     if (cells !== null) {
       lines.push(el('p', {
         id: 'extract-outcome-chunking-suggestion',
@@ -450,7 +450,7 @@ function renderConfirm(state: AppState, ctx: ViewContext): HTMLElement {
           ),
         }),
       }),
-      renderEstimate(state, 'extract-confirm-budget-warning'),
+      renderEstimate(state, 'extract-confirm-budget-warning', false),
       el('div', { className: 'extract__confirm-actions' }, [confirmButton, cancelButton]),
     ],
   );

@@ -2614,6 +2614,7 @@ test('小分けは一覧が空の間と確定中に無効で、操作で auto �
   const rows = { ...editor, editorOutcomes: [viewOutcomeRow] };
   const root = renderSchemaView(makeState(rows), ctx);
   expect(root.querySelector('#schema-outcomes-chunked-disabled')).toBeNull();
+  expect(root.querySelector('#schema-outcomes-chunked-hint')?.textContent).toContain('アウトカムが多いとさらに増えます');
   expect(root.querySelector('#schema-outcomes-chunked-hint')?.textContent).toContain('約 3〜6 倍');
   const checkbox = root.querySelector<HTMLInputElement>(selector)!;
   expect(checkbox.checked).toBe(false);

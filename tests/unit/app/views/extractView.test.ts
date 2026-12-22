@@ -89,6 +89,13 @@ test('選択した結果項目で自動分割でき、設定がオフのとき�
     description: null, typicalTimepoints: null, addedVia: 'schema_editor' as const, note: null,
   }));
   expect(suggestion()?.textContent).toContain('約 24 欄');
+  state.extract.confirming = true;
+  const { root } = render(state);
+  const card = root.querySelector('#extract-confirm');
+  expect(card).not.toBeNull();
+  expect(root.querySelectorAll('#extract-outcome-chunking-suggestion')).toHaveLength(1);
+  expect(card!.textContent).not.toContain('約 24 欄');
+  state.extract.confirming = false;
   state.extract.selectedFieldIds = ['a', 's'];
   expect(suggestion()).toBeNull();
   state.extract.selectedFieldIds = null;

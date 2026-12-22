@@ -79,6 +79,7 @@ test('選択した結果項目で自動分割でき、設定がオフのとき�
     description: null, typicalTimepoints: null, addedVia: 'schema_editor' as const, note: null,
   }));
   expect(suggestion()?.textContent).toContain('約 24 欄');
+  expect(suggestion()?.textContent).toContain('依頼の数に応じて費用が増え');
   state.pilot.selectedFieldIds = ['a', 's'];
   expect(suggestion()).toBeNull();
   state.pilot.selectedFieldIds = null;
