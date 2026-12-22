@@ -407,13 +407,13 @@ test.each(['json', 'csv'] as const)('一覧の無い %s は現行の一覧を引
   expect(store.getState().schema.editorOutcomes[0]).toMatchObject({ outcomeId: 'mortality', addedVia: 'migration', idLocked: true });
 });
 
-test.each([[false, 2], [true, 2], [false, 5], [true, 5]] as const)('小分け設定を編集用にそろえる（既存版あり=%s、ファイルは %i 件）', async (hasVersion, size) => {
+test.each([[false, 2], [true, 2], [false, 5], [true, 5], [true, 'auto'], [false, 'auto']] as const)('小分け設定を編集用にそろえる（既存版あり=%s、ファイルは %s）', async (hasVersion, size) => {
   const store = hasVersion ? storeOf() : storeOf([], []);
   await importSchemaFile(store, fileOf(serializeSchemaExport([makeField()], OTHER_SOURCE, [transferOutcome], size)));
   if (hasVersion) {
     applyRedraft(store);
   }
-  expect(store.getState().schema.editorOutcomesPerRequest).toBe(2);
+  expect(store.getState().schema.editorOutcomesPerRequest).toBe('auto');
 });
 
 test('指定版の小分け設定を書き出す', async () => {

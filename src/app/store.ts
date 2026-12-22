@@ -34,7 +34,7 @@ import type { BuiltRSet, RSetMaterials } from '../features/export/rset/buildRSet
 import type { ProjectRef } from '../domain/project';
 import type { Protocol } from '../domain/protocol';
 import type { SchemaField } from '../domain/schemaField';
-import type { SchemaVersion } from '../domain/schemaVersion';
+import type { OutcomesPerRequest, SchemaVersion } from '../domain/schemaVersion';
 import type { BatchFailure, RunProgress } from '../features/extraction/executeRun';
 import type { FieldSelection, FieldSubsetBadge } from '../features/extraction/fieldSelection';
 import type { ExtractStudyRow } from '../features/extraction/studyProgress';
@@ -280,7 +280,7 @@ export interface RedraftReviewState {
   revert?: RevertSource;
   /** ファイルから読み込む差分（issue #316 / CSV は #469）のときの読み込み元。未設定 = 読み込みではない */
   imported?: SchemaImportSource;
-  importedOutcomesPerRequest?: number | null;
+  importedOutcomesPerRequest?: OutcomesPerRequest | null;
   importedOutcomes?: SchemaOutcomeEditorRow[] | null;
 }
 
@@ -358,7 +358,7 @@ export interface SchemaState {
    * 「前の版に戻す」（issue #318）でエディタへ入ったときだけ戻し元の版が入る
    */
   editorParentVersion: number | null;
-  editorOutcomesPerRequest: number | null;
+  editorOutcomesPerRequest: OutcomesPerRequest | null;
   /**
    * エディタの改訂理由（#schema-note）の初期値。null = 空。
    * 「前の版に戻す」（issue #318）・ファイルからの読み込み（issue #316）でエディタへ入ったときに入る

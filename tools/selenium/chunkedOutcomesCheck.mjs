@@ -252,13 +252,13 @@ async function sceneSchema(driver) {
   }
   ok(`確定: ${await textOf(driver, '#schema-current-meta')}`);
   const status = await textOf(driver, '#schema-outcomes-chunked-status');
-  (status.includes('2') ? ok : ng)(`確定済みの設定の表示: ${status}`);
+  (status.includes('自動') ? ok : ng)(`確定済みの設定の表示: ${status}`);
   await saveShot(driver, 'schema-confirmed-chunked');
   const versions = await readTab(driver, 'SchemaVersions');
   const header = versions[0];
   (header[header.length - 1] === 'outcomes_per_request' ? ok : ng)(`SchemaVersions のヘッダ末尾: ${header.slice(-2).join(' / ')}（${header.length} 列）`);
   const last = records(versions).at(-1);
-  (last.outcomes_per_request === '2' ? ok : ng)(`最新の版 v${last.schema_version} の outcomes_per_request = "${last.outcomes_per_request}"`);
+  (last.outcomes_per_request === 'auto' ? ok : ng)(`最新の版 v${last.schema_version} の outcomes_per_request = "${last.outcomes_per_request}"`);
   const outcomes = records(await readTab(driver, 'SchemaOutcomes')).filter((row) => row.schema_version === last.schema_version);
   (outcomes.length >= 3 ? ok : ng)(`最新の版の一覧: ${outcomes.map((row) => row.outcome_id).join(', ')}`);
 }
@@ -297,7 +297,9 @@ async function sceneExtract(driver) {
   await driver.wait(async () => /バッチ|概算不可|計算できません/.test(await textOf(driver, '#extract-estimate')), 60000, 'コスト概算が出ません');
   const estimate = (await textOf(driver, '#extract-estimate')).replace(/\s+/g, ' ');
   log(`  コスト概算: ${estimate}`);
-  (/小分け/.test(estimate) ? ok : ng)('概算に小分けによる依頼の増分が出ている');
+  const batches = estimate.match(/(\d+) バッチ/)?.[1];
+  const splitWarning = /アウトカムを \d+ 件ずつ小分けで聞く設定のため、依頼を \d+ 件足しています/;
+  (splitWarning.test(estimate) ? ok : ng)('概算に小分けによる依頼の増分が出ている');
   await saveShot(driver, 'extract-estimate');
   await (await findVisible(driver, '#extract-run')).click();
   await waitVisible(driver, '#extract-confirm', 10000, '実行確認カードが出ません');
@@ -317,6 +319,9 @@ async function sceneExtract(driver) {
   const apiLog = records(await readTab(driver, 'LLMApiLog')).slice(Math.max(0, logBefore - 1));
   const calls = apiLog.filter((row) => row.purpose === 'extract_study');
   log(`  今回の LLM 呼び出し（extract_study）: ${calls.length} 件`);
+  (batches !== undefined && calls.length === Number(batches) ? ok : ng)(
+    `概算のバッチ数（${batches ?? '読み取り不可'}）と extract_study の呼び出し数（${calls.length}）が一致する`,
+  );
   if (calls.length > 0) log(`  LLMApiLog の列: ${Object.keys(calls[0]).join(', ')}`);
   for (const call of calls) {
     const picked = Object.entries(call).filter(([key]) => /token|cost|usd|latency|ms$|status|batch|model/i.test(key));

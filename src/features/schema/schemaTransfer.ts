@@ -2,6 +2,7 @@
 // 別のプロジェクトで読み戻せるようにする純関数群。DOM・store・ネットワークには依存しない。
 // field_id・schema_version・ai_generated は書き出さない（読み込み先で振り直す。
 // 既存項目との突き合わせは field_name で行う — redraftDiff.ts の buildImportDiff）
+import { isOutcomesPerRequest, type OutcomesPerRequest } from '../../domain/schemaVersion';
 import { formatConsistencyRole, parseConsistencyRole } from '../../domain/consistencyRole';
 import { multiSelectConfigOf } from '../../domain/multiSelect';
 import type { EntityLevel, FieldDataType, SchemaField } from '../../domain/schemaField';
@@ -60,7 +61,7 @@ export interface SchemaExportField {
 }
 
 export interface SchemaExportFile {
-  outcomesPerRequest?: number;
+  outcomesPerRequest?: OutcomesPerRequest;
   format: typeof SCHEMA_EXPORT_FORMAT;
   formatVersion: number;
   source: SchemaExportSource;
@@ -69,7 +70,7 @@ export interface SchemaExportFile {
 }
 
 export interface ParsedSchemaImport {
-  outcomesPerRequest: number | null;
+  outcomesPerRequest: OutcomesPerRequest | null;
   source: SchemaExportSource;
   rows: SchemaEditorRow[];
   outcomes: SchemaOutcomeEditorRow[] | null;
@@ -91,7 +92,7 @@ export function serializeSchemaExport(
   fields: readonly SchemaField[],
   source: SchemaExportSource,
   outcomes: readonly SchemaOutcome[] = [],
-  outcomesPerRequest: number | null = null,
+  outcomesPerRequest: OutcomesPerRequest | null = null,
 ): string {
   const file: SchemaExportFile = {
     format: SCHEMA_EXPORT_FORMAT,
@@ -288,7 +289,7 @@ export function parseSchemaExport(text: string): ParsedSchemaImport {
     }
   }
   const size = data.outcomesPerRequest;
-  if (size !== undefined && (typeof size !== 'number' || !Number.isInteger(size) || size < 1)) {
+  if (size !== undefined && !isOutcomesPerRequest(size)) {
     throw new SchemaImportError('schema.outcomeImportInvalid', { reason: 'outcomesPerRequest' });
   }
   return { source, rows, outcomes, outcomesPerRequest: size ?? null };

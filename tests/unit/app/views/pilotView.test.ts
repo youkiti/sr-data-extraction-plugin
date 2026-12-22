@@ -64,6 +64,39 @@ const renderPanelMock = renderCachedVerificationPanel as jest.MockedFunction<
 >;
 const planRunMock = planRun as jest.MockedFunction<typeof planRun>;
 
+test('選択した結果項目で自動分割でき、設定がオフのときだけ概算で勧める', () => {
+  const fields = ['a', 'b'].map((fieldId) => makeField({ fieldId, entityLevel: 'outcome_result' }));
+  const state = makeState({ fields: [...fields, makeField({ fieldId: 's', entityLevel: 'study' })] });
+  const version = {
+    schemaVersion: 1, parentVersion: null, protocolVersion: 1, createdByType: 'user_edit' as const,
+    createdAt: '', createdBy: '', note: null,
+  };
+  state.schema.versions = [version];
+  const suggestion = () => render(state).root.querySelector('#pilot-estimate p#pilot-outcome-chunking-suggestion.pilot__estimate-note');
+  expect(suggestion()).toBeNull();
+  const outcomes = Array.from({ length: 22 }, (_, i) => ({
+    schemaVersion: 1, outcomeId: String(i), aliases: [], outcomeIndex: i + 1, outcomeLabel: String(i),
+    description: null, typicalTimepoints: null, addedVia: 'schema_editor' as const, note: null,
+  }));
+  state.schema.currentOutcomes = outcomes.slice(0, 11);
+  expect(suggestion()?.textContent).toContain('約 44 欄');
+  expect(suggestion()?.textContent).toContain('依頼の数に応じて費用が増え');
+  state.pilot.selectedFieldIds = ['a', 's'];
+  expect(suggestion()).toBeNull();
+  state.schema.currentOutcomes = outcomes.slice(0, 21);
+  expect(suggestion()).toBeNull();
+  state.schema.currentOutcomes = outcomes;
+  expect(suggestion()?.textContent).toContain('約 44 欄');
+  state.schema.currentOutcomes = outcomes.slice(0, 11);
+  state.pilot.selectedFieldIds = null;
+  state.schema.versions = [{ ...version, outcomesPerRequest: 0 }];
+  expect(suggestion()?.textContent).toContain('約 44 欄');
+  for (const outcomesPerRequest of ['auto', 2] as const) {
+    state.schema.versions = [{ ...version, outcomesPerRequest }];
+    expect(suggestion()).toBeNull();
+  }
+});
+
 test('対象版で小分けがオンなら概算のバッチ数と追加件数に反映する', () => {
   const state = makeState({ fields: [makeField({ entityLevel: 'outcome_result' })] });
   state.schema.currentOutcomes = ['a', 'b', 'c'].map((outcomeId, i) => ({

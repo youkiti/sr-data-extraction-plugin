@@ -40,9 +40,10 @@ export const enApp: Record<keyof typeof jaApp, string> = {
   'schema.outcomeDescription': 'Description',
   'schema.outcomeTimepoints': 'Typical timepoints',
   'schema.outcomeTimepointsHint': 'Reference values separated by |. Timepoints do not create separate list rows.',
-  'schema.outcomeChunked': 'Ask about outcomes in batches (2 at a time)',
-  'schema.outcomeChunkedHint': 'AI extraction sends a separate request for each pair of outcomes on the list. Accuracy improves, but costs rise with the number of outcomes in a paper (about 5–6 times as much in testing). The AI also reports more values that are absent from the paper. Turn this off before running extraction to see suggestions for outcomes outside the list.',
+  'schema.outcomeChunked': 'Ask about outcomes in batches (automatic, based on table size)',
+  'schema.outcomeChunkedHint': 'When outcome fields × 2 groups × listed outcomes comes to 44 cells or more, AI extraction splits its requests by outcome so that each covers about 12 cells. Smaller tables are not split. The split depends on the table and applies to every paper in the same way. Splitting improves accuracy, but costs rise with the number of requests (about 3–6 times in the developer’s evaluation, and more for tables with many outcomes), and the AI also reports more values that are absent from the paper. Split requests do not suggest outcomes outside the list. To see suggestions, turn this off before running extraction.',
   'schema.outcomeChunkedDisabled': 'Add an outcome list before you can split it into batches.',
+  'schema.outcomeChunkedStatusAuto': 'Ask about outcomes in batches: On (automatic, based on table size)',
   'schema.outcomeChunkedStatusOn': 'Ask about outcomes in batches: On ({n} at a time)',
   'schema.outcomeChunkedStatusOff': 'Ask about outcomes in batches: Off',
   'schema.outcomeAdd': 'Add outcome',
@@ -911,6 +912,7 @@ export const enApp: Record<keyof typeof jaApp, string> = {
   'extraction.estimateUnavailable': 'not available (model not in the price table)',
   'extraction.estimateLine':
     'Cost estimate: {cost} (input ~{tokensIn} / output ~{tokensOut} tokens, {batches} batches)',
+  'extraction.outcomeChunkingSuggestion': 'This table has about {n} outcome cells per paper, which is a lot for one request. Confirming a version with “Ask about outcomes in batches” turned on in the table design may improve accuracy. Costs rise with the number of requests (about 3–6 times in the developer’s evaluation, and more for tables with many outcomes), and the AI also reports more values that are absent from the paper.',
   'extraction.estimateNote':
     'The protocol text is not included in the estimate (it is added at run time).',
   'extraction.estimateWarning': 'Note: {warning}',

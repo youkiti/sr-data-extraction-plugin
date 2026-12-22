@@ -2590,7 +2590,7 @@ test('小分けを切り替える前にアウトカムの入力を確定する',
     target.dispatchEvent(down);
     expect(down.defaultPrevented).toBe(true);
     target.click();
-    expect(callbacks.onSetOutcomesPerRequest).toHaveBeenLastCalledWith(2);
+    expect(callbacks.onSetOutcomesPerRequest).toHaveBeenLastCalledWith('auto');
   }
   expect(order).toEqual(['blur', 'change', 'blur', 'change']);
   const outside = document.createElement('input');
@@ -2603,7 +2603,7 @@ test('小分けを切り替える前にアウトカムの入力を確定する',
   expect(document.activeElement).toBe(checkbox);
 });
 
-test('小分けは一覧が空の間と確定中に無効で、操作で 2 と null を渡す', () => {
+test('小分けは一覧が空の間と確定中に無効で、操作で auto と null を渡す', () => {
   setUiLanguage('ja');
   const { ctx, callbacks } = makeCtx();
   const editor = { versions: [], editorRows: [makeEditorRow({ entityLevel: 'outcome_result' })] };
@@ -2614,13 +2614,14 @@ test('小分けは一覧が空の間と確定中に無効で、操作で 2 と n
   const rows = { ...editor, editorOutcomes: [viewOutcomeRow] };
   const root = renderSchemaView(makeState(rows), ctx);
   expect(root.querySelector('#schema-outcomes-chunked-disabled')).toBeNull();
-  expect(root.querySelector('#schema-outcomes-chunked-hint')?.textContent).toContain('約 5〜6 倍');
+  expect(root.querySelector('#schema-outcomes-chunked-hint')?.textContent).toContain('アウトカムが多いとさらに増えます');
+  expect(root.querySelector('#schema-outcomes-chunked-hint')?.textContent).toContain('約 3〜6 倍');
   const checkbox = root.querySelector<HTMLInputElement>(selector)!;
   expect(checkbox.checked).toBe(false);
   expect(checkbox.disabled).toBe(false);
   document.body.replaceChildren(root);
   checkbox.click();
-  expect(callbacks.onSetOutcomesPerRequest).toHaveBeenCalledWith(2);
+  expect(callbacks.onSetOutcomesPerRequest).toHaveBeenCalledWith('auto');
   checkbox.click();
   expect(callbacks.onSetOutcomesPerRequest).toHaveBeenLastCalledWith(null);
   const busy = renderSchemaView(makeState({ ...rows, editorOutcomesPerRequest: 2, confirming: true }), ctx);
@@ -2639,6 +2640,9 @@ test('確定済みの一覧があるときだけ現行版の小分け設定を�
   const versions = [{ ...makeVersion(2), outcomesPerRequest: 2 }, makeVersion(1)];
   expect(renderSchemaView(makeState({ ...listed, versions }), ctx).querySelector(selector)?.textContent)
     .toBe('アウトカムを小分けで聞く: オン（2 件ずつ）');
+  const auto = [{ ...makeVersion(2), outcomesPerRequest: 'auto' as const }];
+  expect(renderSchemaView(makeState({ ...listed, versions: auto }), ctx).querySelector(selector)?.textContent)
+    .toBe('アウトカムを小分けで聞く: オン（欄の数に応じて自動）');
 });
 
 test('役割は数値型だけに表示し、未設定なら項目名由来の役割を示す', () => {
