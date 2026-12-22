@@ -123,9 +123,11 @@ Qwen の要求は組み込みの fetch ではなく `node:http` で送り、ヘ�
 
 ### 時点ごとの候補と規則による選択（評価計画 §17、計画外の探索）
 
+介入終了時は `time:end_of_intervention` とし、開始からの期間が分かれば `time:end_of_intervention_12w` のように追記する。終了後の追跡は終了からの期間で `time:follow_up_6mo` と書く。`end_of_intervention` 規則は日数を問わず終了時の候補だけを選び、該当なしや値の食い違いがあれば元の候補を残す。日数で選ぶ規則では、期間のない終了時を 0 日とみなさず、時点を日数に直せなければ元の候補を残す。
+
 `BENCH_POLICY_LABEL=timing BENCH_DRY_RUN=1 npm run policy` で対象件数を確認する。レビューを絞る場合は `BENCH_POLICY_REVIEWS` に reviewId をコンマ区切りで指定する。実行時は dry run を外し、費用の上限と停止線を設定する。レビューごとに時点の規則・転帰の定義・項目名だけを送り、結果と費用台帳を `outputs/policy-timing/` に保存する。停止線はこの台帳の累計に適用する。抽出と予算を共有する場合は、規則作成の費用を抽出時の `BENCH_OTHER_SPEND_USD` に含める。
 
-まず保存済みの抽出と同じ設定で `BENCH_SCORE_POLICY=timing npm run score` を実行する。候補も取り直す場合は新しい run 名を使い、分割設定に `BENCH_CANDIDATES=1` を加えて抽出と採点を行う。食い違う値がある欄だけを選択対象とし、時点や規則が不明なら候補を残す。部分集合・聞き直し前の指定も併用できる。出力先の末尾は `-policy-timing` になり、`selection` に欄ごとの結果と集計を記録する。
+まず保存済みの抽出と同じ設定で `BENCH_SCORE_POLICY=timing npm run score` を実行する。候補も取り直す場合は新しい run 名を使い、分割設定に `BENCH_CANDIDATES=1` を加えて抽出と採点を行う。食い違う値がある欄だけを選択対象とし、規則が不明なら候補を残す。部分集合・聞き直し前の指定も併用できる。出力先の末尾は `-policy-timing` になり、`selection` に欄ごとの結果と集計を記録する。
 
 ## 保存と公開
 

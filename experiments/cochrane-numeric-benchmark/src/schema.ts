@@ -5,7 +5,7 @@ import type { ReviewContext, Study, TaskItem } from './evaluationSet';
 export const FIELD_ORDER = ['experimental_cases', 'experimental_n', 'experimental_mean', 'experimental_sd',
   'control_cases', 'control_n', 'control_mean', 'control_sd'] as const;
 
-export const CANDIDATE_INSTRUCTION = 'If the article reports this value at more than one time point, return one item for every reported time point, each with its own quote, and do not choose among them. Write the time segment of entity_key as a number and a unit (min, h, d, w, mo or y), for example time:24h, time:12w or time:6mo.';
+export const CANDIDATE_INSTRUCTION = 'If the article reports this value at more than one time point, return one item for every reported time point, each with its own quote, and do not choose among them. Write the time segment of entity_key as a number and a unit (min, h, d, w, mo or y), for example time:24h, time:12w or time:6mo. For a value measured at the end of the intervention, write end_of_intervention, followed by the time since the start if stated, for example time:end_of_intervention_12w. For a value measured after the intervention ended, write the time since the end, for example time:follow_up_6mo.';
 
 export function buildFields(items: TaskItem[], candidates = false): SchemaField[] {
   const needed = new Set(items.flatMap((item) => item.fields));

@@ -4,7 +4,7 @@ import { MODELS, requestSettings } from './config';
 import type { EvalValue, Study, UsableDocument } from './evaluationSet';
 import type { ChunkRecord } from './chunk';
 import { sha256, type EvaluationSet } from './io';
-import { applyPolicy, parseTimeDays, policyKey, policyRequest, selectCandidates, selectionMetrics, validateRules, type Rule } from './policy';
+import { applyPolicy, isEndOfIntervention, parseTimeDays, policyKey, policyRequest, policySchema, selectCandidates, selectionMetrics, validateRules, type Rule } from './policy';
 import { buildReaskRequest, buildStudyRequests } from './prompt';
 import { requestHashes, runIdFor } from './resume';
 import type { ScoringItem } from './runner';
@@ -28,6 +28,8 @@ const answer = (time: string, value: string | null, overrides: Partial<ScoringIt
 const latest: Rule = { minDays: null, maxDays: null, targetDays: null, pick: 'latest', basis: 'Use the latest visit.' };
 
 test('候補の指定は分割時の 1 だけを許し、初回と聞き直しの全欄に同じ指示を追加する', () => {
+  assert.match(CANDIDATE_INSTRUCTION, /time:end_of_intervention_12w/);
+  assert.match(CANDIDATE_INSTRUCTION, /time:follow_up_6mo/);
   assert.throws(() => requestSettings({ BENCH_CANDIDATES: '1' }), /分割/);
   for (const name of ['BENCH_FIELDS_PER_REQUEST', 'BENCH_OUTCOMES_PER_REQUEST']) {
     for (const value of ['', '0', 'true', '2']) assert.throws(() => requestSettings({ [name]: '2', BENCH_CANDIDATES: value }));
@@ -86,13 +88,61 @@ test('時点の単位、順序、範囲の上端を読み、異なる時点が�
     assert.equal(parseTimeDays(`${unit.toUpperCase()}_1`), days);
   }
   for (const [label, days] of [
+    ['six_month_follow_up', 6 * 30.4375], ['week two', 14], ['day_of_surgery', 0],
+    ['immediately after treatment', 0], ['end_of_intervention_12w', 84], ['6_months_post intervention', 6 * 30.4375],
     ['24h', 1], ['76 weeks', 532], ['18-month', 18 * 30.4375], ['1.5y', 1.5 * 365.25],
     ['week 116', 812], ['day_7', 7], ['at week 12 follow-up', 84], ['0-24h', 1],
     ['12 to 24 weeks', 168], ['weeks 2-4', 28], ['1d (24h)', 1], ['baseline visit', 0], ['Immediately_after', 0],
   ] as const) assert.equal(parseTimeDays(label), days, label);
-  for (const label of [null, '', 'follow-up', 'day', 'visit 3', 'baseline 2', '3 weeks and 1 year', '2 months / 4d']) {
+  for (const label of [null, '', 'follow-up', 'day', 'day of visit two', 'visit 3', 'baseline 2', '3 weeks and 1 year', '2 months / 4d']) {
     assert.equal(parseTimeDays(label), null);
   }
+});
+
+test('英語の数詞を日数に直す', () => {
+  'one two three four five six seven eight nine ten eleven twelve'.split(' ').forEach((word, i) => {
+    assert.equal(parseTimeDays(word + '-day'), i + 1);
+  });
+});
+
+test('介入の終了時点と終了を基準にした別の時点を区別する', () => {
+  for (const noun of ['treatment', 'intervention', 'therapy', 'training', 'program', 'programme']) {
+    for (const prefix of ['end of', 'completion of']) {
+      assert.ok(isEndOfIntervention(prefix + ' ' + noun));
+      assert.ok(isEndOfIntervention(prefix + ' the ' + noun + ' 12w'));
+    }
+  }
+  for (const label of ['end_of_intervention_12w', 'end of treatment', 'EOT', 'eot_12w', 'post_intervention',
+    'immediately after treatment', 'Immediate-Post-Test']) assert.ok(isEndOfIntervention(label), label);
+  for (const label of ['post treatment', 'post intervention', 'post therapy', 'post training', 'post test',
+    'posttreatment', 'postintervention', 'posttest', 'after treatment', 'after the intervention',
+    'after therapy', 'after the training']) {
+    for (const prefix of ['', 'immediate ', 'immediately ']) assert.ok(isEndOfIntervention(prefix + label), prefix + label);
+  }
+  for (const label of [null, '', '6_months_post intervention', 'six months post treatment', 'follow_up_6mo',
+    'before the end of treatment', 'follow up after end of treatment', '3 months after the end of treatment',
+    'since completion of therapy', 'from the end of training', 'follow-up end of intervention', 'posttest_2w']) {
+    assert.equal(isEndOfIntervention(label), false, String(label));
+  }
+});
+
+test('介入終了時だけを残し、該当なしや終了時の値が食い違うときは選ばない', () => {
+  const rule: Rule = { ...latest, pick: 'end_of_intervention' };
+  const a = answer('post_intervention', '37'), b = answer('end_of_intervention_12w', '37.0');
+  const other = [answer('unknown', '59'), answer('6_months_post intervention', '61'), answer('eot', null)];
+  assert.deepEqual(selectCandidates(other, rule), { status: 'empty_window', items: other });
+  assert.deepEqual(selectCandidates([...other, a, b], rule), { status: 'selected', items: [a, b] });
+  const conflict = [a, ...other, answer('immediately after treatment', '63')];
+  assert.deepEqual(selectCandidates(conflict, rule), { status: 'other_axis', items: conflict });
+});
+
+test('日数で選ぶときは期間のない介入終了直後を 0 日とみなさない', () => {
+  const a = answer('1w', '37'), b = answer('end_of_intervention_12w', '59');
+  const items = [a, answer('immediately after treatment', '59')];
+  for (const pick of ['closest', 'latest', 'earliest'] as const) {
+    assert.deepEqual(selectCandidates(items, { ...latest, pick, targetDays: 0 }), { status: 'unparsed_time', items });
+  }
+  assert.deepEqual(selectCandidates([a, b], latest), { status: 'selected', items: [b] });
 });
 
 test('食い違いのない値と選べない欄はそのまま残す', () => {
@@ -132,6 +182,17 @@ test('規則作成には項目名とレビューの文だけを渡し、項目�
   for (const part of ['Orbit score', 'Starlight', 'Use the latest visit.', 'Orbit score at week 3.']) assert.ok(text.includes(part));
 });
 
+test('介入終了時の規則では日数を保存せず、根拠は 1,000 字まで受け付ける', () => {
+  assert.ok(policySchema.items.properties.pick.enum.includes('end_of_intervention'));
+  const basis = 'x'.repeat(1000);
+  const rule: Rule = { ...latest, pick: 'end_of_intervention', basis };
+  const check = (days: object) => validateRules([{ ...rule, id: 'p1', ...days }], [{ id: 'p1', key: 'orbit' }], basis);
+  for (const days of [{}, { minDays: 42, maxDays: 14, targetDays: -1 }]) {
+    assert.deepEqual(check(days).rules.orbit, rule);
+  }
+  assert.equal(check({ minDays: '3' }).invalid.invalid_shape, 1);
+});
+
 test('欠落、重複、不正な日数や根拠を区別し、要求外の id は捨てる', () => {
   const { requested, sourceText } = policyRequest([study]);
   const entry = { ...latest, id: 'p1' };
@@ -140,7 +201,7 @@ test('欠落、重複、不正な日数や根拠を区別し、要求外の id �
   assert.deepEqual(check({ ...entry, id: 'p9' }).invalid, { missing: 1, invalid_shape: 0, basis_not_found: 0 });
   assert.equal(check(entry, entry).invalid.invalid_shape, 1);
   for (const change of [{ pick: 'closest' }, { pick: 'guess' }, { minDays: 4, maxDays: 3 }, { minDays: -1 },
-    { targetDays: Infinity }, { targetDays: -1 }, { maxDays: '2' }, { basis: 'z'.repeat(301) }]) {
+    { targetDays: Infinity }, { targetDays: -1 }, { maxDays: '2' }, { basis: 'z'.repeat(1001) }]) {
     const result = check({ ...entry, ...change });
     assert.equal(result.invalid.invalid_shape, 1);
     assert.equal(result.rules[policyKey(task)]!.pick, 'none');

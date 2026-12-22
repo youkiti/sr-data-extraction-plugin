@@ -5,9 +5,10 @@ import type { RunRecord, ScoringItem } from './runner';
 import { candidateValues, candidatesFor, matchesGold, type ScoredValue } from './score';
 import { resolveContext } from './schema';
 
+const picks = ['closest', 'latest', 'earliest', 'end_of_intervention', 'none'] as const;
 export interface Rule {
   minDays: number | null; maxDays: number | null; targetDays: number | null;
-  pick: 'closest' | 'latest' | 'earliest' | 'none'; basis: string | null;
+  pick: typeof picks[number]; basis: string | null;
 }
 export function policyKey(item: TaskItem): string {
   return JSON.stringify([item.analysis_name ?? '', item.outcome ?? '']);
@@ -27,10 +28,26 @@ const range = String.raw`\s*(?:[-–—]|to)\s*`;
 // 範囲の左端を読み飛ばし、単位が前にある場合も右端を読む。
 const timePattern = new RegExp(String.raw`\b(?:${number}(?:\s*(?:${unit}))?${range})?(${number})${separator}(${unit})\b|\b(${unit})${separator}(?:${number}${range})?(${number})\b`, 'g');
 
+const numberWords = 'one two three four five six seven eight nine ten eleven twelve'.split(' ');
+const wordPattern = new RegExp('\\b(' + numberWords.join('|') + ')\\b', 'g');
+function normalizeTime(label: string): string {
+  return label.toLowerCase().replace(/_/g, ' ').trim()
+    .replace(wordPattern, (word) => String(numberWords.indexOf(word) + 1));
+}
+
+export function isEndOfIntervention(label: string | null): boolean {
+  if (!label) return false;
+  const text = normalizeTime(label).replace(/[-\s]+/g, ' ').trim();
+  if (/\b(?:before|after|since|from|follow)\b.*\b(?:end|completion) of\b/.test(text)) return false;
+  if (/\b(?:eot|(?:end|completion) of (?:the )?(?:treatment|intervention|therapy|training|program(?:me)?))\b/.test(text)) return true;
+  return !/\d/.test(text) &&
+    /^(?:immediate(?:ly)? )?(?:post (?:treatment|intervention|therapy|training|test)|post(?:treatment|intervention|test)|after (?:the )?(?:treatment|intervention|therapy|training))$/.test(text);
+}
+
 export function parseTimeDays(label: string | null): number | null {
   if (!label) return null;
-  const text = label.toLowerCase().replace(/_/g, ' ').trim();
-  if (!/\d/.test(text) && /^(baseline|immediately)/.test(text)) return 0;
+  const text = normalizeTime(label);
+  if (!/\d/.test(text) && /^(baseline|immediately|day of )/.test(text)) return 0;
   let days: number | null = null;
   for (const match of text.matchAll(timePattern)) {
     const value = Number(match[1] ?? match[4]) * units[(match[2] ?? match[3])!]!;
@@ -41,14 +58,28 @@ export function parseTimeDays(label: string | null): number | null {
 }
 
 export type SelectionStatus = 'single' | 'no_rule' | 'unparsed_time' | 'empty_window' | 'tie' | 'other_axis' | 'selected';
+function candidateTime(item: ScoringItem): string | null {
+  const entity = parseEntityKey(item.entityKey);
+  return entity?.level === 'outcome_result' ? entity.time : null;
+}
+
 export function selectCandidates(items: ScoringItem[], rule: Rule | null): { status: SelectionStatus; items: ScoringItem[] } {
   const { usable, distinct } = candidateValues(items);
   if (distinct.length < 2) return { status: 'single', items };
   if (!rule || rule.pick === 'none') return { status: 'no_rule', items };
+  function choose(chosen: ScoringItem[]) {
+    if (!chosen.length) return { status: 'empty_window' as const, items };
+    if (candidateValues(chosen).distinct.length > 1) return { status: 'other_axis' as const, items };
+    return { status: 'selected' as const, items: chosen };
+  }
+  if (rule.pick === 'end_of_intervention') {
+    return choose(usable.filter((item) => isEndOfIntervention(candidateTime(item))));
+  }
   const groups = new Map<number, ScoringItem[]>();
   for (const item of usable) {
-    const entity = parseEntityKey(item.entityKey);
-    const days = parseTimeDays(entity?.level === 'outcome_result' ? entity.time : null);
+    const label = candidateTime(item);
+    // 介入終了直後でも、開始からの日数が 0 とは限らない。
+    const days = label && !/\d/.test(normalizeTime(label)) && isEndOfIntervention(label) ? null : parseTimeDays(label);
     if (days === null) return { status: 'unparsed_time', items };
     if ((rule.minDays !== null && days < rule.minDays * 0.95) ||
         (rule.maxDays !== null && days > rule.maxDays * 1.05)) continue;
@@ -64,9 +95,7 @@ export function selectCandidates(items: ScoringItem[], rule: Rule | null): { sta
     const tolerance = Number.EPSILON * Math.max(a, b, rule.targetDays!) * 2;
     if (Math.abs(rank(a) - rank(b)) <= tolerance) return { status: 'tie', items };
   }
-  const chosen = groups.get(times[0]!)!;
-  if (candidateValues(chosen).distinct.length > 1) return { status: 'other_axis', items };
-  return { status: 'selected', items: chosen };
+  return choose(groups.get(times[0]!)!);
 }
 
 export function applyPolicy(run: RunRecord, study: Study, rules: Record<string, Rule>) {
@@ -104,7 +133,6 @@ export function selectionMetrics(rows: ScoredValue[], before: Map<string, RunRec
   return summary;
 }
 
-const picks = ['closest', 'latest', 'earliest', 'none'] as const;
 const nullableDays = { type: ['number', 'null'] };
 export const policySchema = {
   type: 'array', items: {
@@ -118,9 +146,10 @@ const system = [
   'Using only the supplied systematic review text, decide which time point to use for each item when a paper reports several.',
   'Prioritize timing in the item name, then the outcome definition, then the overall timing rules.',
   'Return a JSON array with one rule per id. Set inclusive minDays and maxDays for the permitted window and targetDays for the target. Use null for unspecified bounds or targets.',
-  'Use days (7 per week, 30.4375 per month, 365.25 per year). Pick closest to targetDays, latest or earliest as specified.',
+  'Use days (7 per week, 30.4375 per month, 365.25 per year). Pick latest or earliest as specified. Use closest only when the target can be expressed in days.',
+  'If the review defines timing relative to the end of the intervention (at the end, immediately afterwards, or the closest time point after the intervention), set pick to end_of_intervention and minDays, maxDays and targetDays to null.',
   'If timing cannot be determined, do not guess. Set pick to none and basis to null.',
-  'Otherwise copy the decisive sentence or item name verbatim from the supplied text into basis (at most 300 characters).',
+  'Otherwise copy the decisive sentence or item name verbatim from the supplied text into basis (at most 1,000 characters).',
 ].join(' ');
 
 export function policyRequest(studies: Study[]) {
@@ -139,9 +168,9 @@ function isRule(value: unknown): value is Rule {
   if (!value || typeof value !== 'object') return false;
   const rule = value as Rule;
   return Object.keys(value).every((key) => policySchema.items.required.includes(key)) &&
-    picks.includes(rule.pick) && (rule.basis === null || typeof rule.basis === 'string' && rule.basis.length <= 300) &&
-    [rule.minDays, rule.maxDays, rule.targetDays].every((n) => n === null || Number.isFinite(n) && n >= 0) &&
-    (rule.minDays === null || rule.maxDays === null || rule.minDays <= rule.maxDays) &&
+    picks.includes(rule.pick) && (rule.basis === null || typeof rule.basis === 'string' && rule.basis.length <= 1000) &&
+    [rule.minDays, rule.maxDays, rule.targetDays].every((n) => n === null || Number.isFinite(n) && (rule.pick === 'end_of_intervention' || n >= 0)) &&
+    (rule.pick === 'end_of_intervention' || rule.minDays === null || rule.maxDays === null || rule.minDays <= rule.maxDays) &&
     (rule.pick !== 'closest' || rule.targetDays !== null);
 }
 
@@ -162,7 +191,8 @@ export function validateRules(raw: unknown, requested: { id: string; key: string
     const basis = normalizeText(entry.basis ?? '').trim();
     if (!basis || !source.includes(basis)) { invalid.basis_not_found++; continue; }
     const { minDays, maxDays, targetDays, pick } = entry;
-    rules[key] = { minDays, maxDays, targetDays, pick, basis: entry.basis };
+    rules[key] = pick === 'end_of_intervention' ? { ...none, pick, basis: entry.basis } :
+      { minDays, maxDays, targetDays, pick, basis: entry.basis };
   }
   return { rules, invalid };
 }

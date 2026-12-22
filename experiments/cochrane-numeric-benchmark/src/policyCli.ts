@@ -29,7 +29,7 @@ async function main() {
   let total = (await readLedger(ledger)).reduce((sum, entry) => sum + entry.guardCostUsd, 0);
   const append = ledgerWriter(ledger);
   let items = 0, failed = 0, skipped = 0;
-  const picks = { closest: 0, latest: 0, earliest: 0, none: 0 };
+  const picks = { closest: 0, latest: 0, earliest: 0, end_of_intervention: 0, none: 0 };
   const invalid = { missing: 0, invalid_shape: 0, basis_not_found: 0 };
   function count(result: Validated) {
     for (const rule of Object.values(result.rules)) picks[rule.pick]++;
