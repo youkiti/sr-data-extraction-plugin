@@ -16,6 +16,7 @@
     "lock-gold": "tsx src/lockGold.ts",
     "recheck-list": "tsx src/recheckList.ts",
     "recheck-readers": "tsx src/recheckReadersCli.ts",
+    "policy": "tsx src/policyCli.ts",
     "score": "tsx src/scoreCli.ts",
     "compare-versions": "tsx src/compareVersions.ts",
     "analyses": "tsx src/analysesCli.ts"

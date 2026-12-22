@@ -106,9 +106,40 @@ export function codexTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
 export const selectedTiers = () => readSubset('BENCH_TIERS', TIERS);
 
 export function outcomesPerRequest(env: NodeJS.ProcessEnv = process.env): number | null {
-  const raw = env.BENCH_OUTCOMES_PER_REQUEST?.trim();
+  return requestLimit(env, 'BENCH_OUTCOMES_PER_REQUEST');
+}
+export function fieldsPerRequest(env: NodeJS.ProcessEnv = process.env): number | null {
+  return requestLimit(env, 'BENCH_FIELDS_PER_REQUEST');
+}
+function requestLimit(env: NodeJS.ProcessEnv, name: string): number | null {
+  if (env.BENCH_OUTCOMES_PER_REQUEST?.trim() && env.BENCH_FIELDS_PER_REQUEST?.trim()) {
+    throw new Error('BENCH_OUTCOMES_PER_REQUEST と BENCH_FIELDS_PER_REQUEST は併用できません');
+  }
+  const raw = env[name]?.trim();
   if (!raw) return null;
   const value = Number(raw);
-  if (!Number.isSafeInteger(value) || value < 1) throw new Error('BENCH_OUTCOMES_PER_REQUEST は正の整数で指定してください');
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error(`${name} は正の整数で指定してください`);
   return value;
+}
+
+export function requestSettings(env: NodeJS.ProcessEnv = process.env) {
+  const k = outcomesPerRequest(env), n = fieldsPerRequest(env);
+  const split = k !== null || n !== null;
+  if (env.BENCH_REASK !== undefined && (env.BENCH_REASK !== '1' || !split)) {
+    throw new Error('BENCH_REASK は分割時だけ 1 を指定できます');
+  }
+  if (env.BENCH_CANDIDATES !== undefined && (env.BENCH_CANDIDATES !== '1' || !split)) {
+    throw new Error('BENCH_CANDIDATES は分割時だけ 1 を指定できます');
+  }
+  return { k, n, split, reask: env.BENCH_REASK === '1', candidates: env.BENCH_CANDIDATES === '1' };
+}
+
+export function policyLabel(name: 'BENCH_POLICY_LABEL' | 'BENCH_SCORE_POLICY'): string {
+  const label = process.env[name]?.trim();
+  if (!label || !/^[A-Za-z0-9_-]+$/.test(label)) throw new Error(`${name} は英数字・_・- で指定してください`);
+  return label;
+}
+
+export function policyDir(label: string): string {
+  return path.join(benchRoot, 'outputs', `policy-${label}`);
 }

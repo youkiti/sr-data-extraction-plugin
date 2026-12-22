@@ -32,7 +32,13 @@ task gold が trim 後に空の値は参照行の検索・整合性検査・採�
 | `BENCH_TIERS` | cc-by / cc-by-nc の部分集合。既定は両方 |
 | `BENCH_STUDIES` | `cc-by/REV1/S1` 形式の研究キーの部分集合 |
 | `BENCH_RUN_LABEL` | 出力の版。既定 a-v1。英数字・_・- のみ |
-| `BENCH_OUTCOMES_PER_REQUEST` | 正の整数 K で outcome を最大 K 件ずつ送る。未指定・空は従来の 1 研究 1 依頼 |
+| `BENCH_OUTCOMES_PER_REQUEST` | 正の整数 K で outcome を最大 K 件ずつ送る。両方の上限が未指定・空なら従来の 1 研究 1 依頼 |
+| `BENCH_FIELDS_PER_REQUEST` | 正の整数 N で依頼の欄数に上限を設ける。項目数の上限と併用不可 |
+| `BENCH_REASK` | 分割時に `1` で不備のある欄を 1 回だけ聞き直す。既定は無効 |
+| `BENCH_CANDIDATES` | 分割時に `1` で時点ごとの候補と引用を求める。既定は無効 |
+| `BENCH_POLICY_LABEL` | 規則作成時に必須の保存名。英数字・_・- のみ |
+| `BENCH_SCORE_POLICY` | 採点に使う規則の保存名。未指定なら選択しない |
+| `BENCH_SCORE_STAGE` | `before-reask` で聞き直し前を採点する。未指定なら最終結果を採点 |
 | `BENCH_DRY_RUN` | 1 なら API 呼び出し・ファイル書き込みなし |
 | `BENCH_COST_LIMIT_USD` | 実行時に必須の正数。既定値なし |
 | `BENCH_COST_PAUSE_USD` | 正かつ上限以下。既定は上限 × 0.875 |
@@ -77,7 +83,7 @@ task gold が trim 後に空の値は参照行の検索・整合性検査・採�
 各 chunk の確定結果を `outputs/runs-<label>/_chunks/<runId>.c<chunk>.json` に保存する。chunk は 0 始まりで、再開時は保存済みを再利用し、残りだけ送る。試行番号と最大 4 回の上限は chunk ごとに数える。研究の run JSON があれば従来どおりスキップする。
 chunk ファイルは同じディレクトリの一時ファイルから原子的に保存し、読み取り時に JSON または必須の形式が不正なら `_corrupt-*.bak` に退避して台帳から再開する。
 
-全 chunk の確定後、成功 chunk の項目と全 chunk の rejected を研究単位に連結し、試行数・時間・トークン数・費用を合算する。cachedTokensIn と thoughtsTokens は一つでも null なら集約値も null とする。どれか一つの chunk が失敗したら研究全体を run 失敗として採点する。研究の run に `requests` と chunk ごとの要約 `chunks` を残し、rawText は null とする。`outOfChunkItems` は、返された outcome_result のうち、その chunk に依頼した outcome ID の外にある項目数である。これらの項目は除かず保持する。台帳と chunk の `finishReason` は、応答取得時に completed、失敗時にプロバイダの failureKind または既存の失敗分類を記録する。
+全 chunk の確定後、成功 chunk の項目と全 chunk の rejected を研究単位に連結し、試行数・時間・トークン数・費用を合算する。cachedTokensIn と thoughtsTokens は一つでも null なら集約値も null とする。初回の chunk が一つでも失敗したら研究全体を run 失敗として採点する。研究の run に `requests` と chunk ごとの要約 `chunks` を残し、rawText は null とする。`outOfChunkItems` は、返された outcome_result のうち、その chunk に依頼した outcome ID の外にある項目数である。これらの項目は除かず保持する。台帳と chunk の `finishReason` は、応答取得時に completed、失敗時にプロバイダの failureKind または既存の失敗分類を記録する。
 
 2026-12-09 の探索（評価計画 §15）では、K=2、版数 18、`gemini-3.8-flash` と `gemini-4-hydrogen` で、主評価の値が 44 以上の 30 研究に絞って流す。`gemini-4-hydrogen` は `BENCH_MODELS` で明示したときだけ選ばれ、既定の選択は変わらない。単価（入力 1.50・出力 7.50 USD/100 万トークン）は本番の単価表に無いので、監視と報告ともハーネスの値を使う。
 
@@ -91,6 +97,37 @@ Qwen の要求は組み込みの fetch ではなく `node:http` で送り、ヘ�
 窓口はほかの処理も使うので、既定では依頼は鍵ごとに 1 本ずつ順に流れる（同時数 1）。`BENCH_API_CONCURRENCY` を 2 以上にすると Qwen にも同時に送る。
 
 `mistral5-nano`（Mistral 5 Nano）も `BENCH_MODELS` で明示して選ぶ。`qwen4-35b-a3b` と窓口は同じで、送らない設定、費用（0）、時間切れ（60 分）も同じ。窓口に載っているモデルは片方だけで、同じコマンドで両方を選ぶと鍵の環境変数が別なので同時の依頼数の上限が `BENCH_API_CONCURRENCY` の 2 倍になる。実行時は載っているモデルを 1 つずつ選ぶ。
+
+### 欄数による分割と聞き直し（評価計画 §16）
+
+`BENCH_FIELDS_PER_REQUEST=12` のように指定すると、項目順に、フィールドの和集合の大きさ × 項目数が上限以下の間は同じ依頼にまとめる。次の項目で超える場合は新しい依頼に移り、単独で超える項目はそのまま 1 件で送る。研究内の outcome ID は変えない。
+
+どちらの分割でも `BENCH_REASK=1` を追加できる。欄は outcome と fieldId の組で、各項目自身の fields だけを判定する。
+
+| 初回の状態 | 扱い |
+|---|---|
+| 未返却、または検証ですべて破棄 | 聞き直す（missing） |
+| すべて空で、明示の報告なしもない | 聞き直す（missing） |
+| 値のある要素の一つ以上で forcedLowReasons が空でない、または anchorStatus が failed | 聞き直す（unsupported） |
+| 値があり、上の不備がない（複数値を含む） | 保持 |
+| 明示の報告なしだけ | 保持 |
+| 初回の依頼が format_error または request_failed | 聞き直さず研究は失敗 |
+
+初回の依頼ごとに最大 1 件、対象の outcome と対象フィールドの和集合を通常の文面で送る。前の答えや正解は渡さない。dry run は追加件数の上限も表示する。初回の依頼数を M とすると、元の chunk 番号に M を足した番号で保存・再開する。台帳の chunkCount は番号の枠数（2M）で、実際の総依頼数は研究の run の requests に残す。
+
+対象欄に値または明示の報告なしが返れば、その欄の初回の全候補を差し替える。対象外の回答は捨て、使える回答がない欄は初回を保つ。値と「報告なし」を同時に返した矛盾した回答は使わない。初回の依頼が 1 つでも失敗した研究は聞き直さない。再開時に保存済みの聞き直しの対象欄が現在と違えば、エラーで止める。聞き直しの失敗は試行・費用・chunks に残し、研究の成否は初回だけで決める。run の `items` は最終結果で、聞き直し有効時だけ `itemsBeforeReask`（初回結果）、`reask`（初回件数 firstRequests、追加件数 requests、追加の失敗件数 failedRequests、理由別の対象欄数 targetCells、差し替え欄数 replacedCells）、各 chunk 要約の thoughtsTokens を保存する。
+
+上限や聞き直しの有無を変えるときは新しい `BENCH_RUN_LABEL` を使う。入力ハッシュには上限と初回の依頼内容を含め、聞き直し有効時は応答で変わる追加依頼の代わりに `reask: { version: 1 }` を加える。
+
+実行時と同じ分割・聞き直し設定で `npm run score` を実行する。`BENCH_SCORE_STAGE=before-reask npm run score` では初回結果と初回分だけの費用・トークン・時間を集計する。初回結果がない run はエラーになる。出力先の末尾に `-before-reask` を付け、summary の inputs.stage に `before-reask` を記録する。`BENCH_SCORE_SUBSET` 併用時は `scores-<label>-sub-<名前>-before-reask/` に保存する。
+
+### 時点ごとの候補と規則による選択（評価計画 §17、計画外の探索）
+
+介入終了時は `time:end_of_intervention` とし、開始からの期間が分かれば `time:end_of_intervention_12w` のように追記する。終了後の追跡は終了からの期間で `time:follow_up_6mo` と書く。`end_of_intervention` 規則は日数を問わず終了時の候補だけを選び、該当なしや値の食い違いがあれば元の候補を残す。日数で選ぶ規則では、期間のない終了時を 0 日とみなさず、時点を日数に直せなければ元の候補を残す。
+
+`BENCH_POLICY_LABEL=timing BENCH_DRY_RUN=1 npm run policy` で対象件数を確認する。レビューを絞る場合は `BENCH_POLICY_REVIEWS` に reviewId をコンマ区切りで指定する。実行時は dry run を外し、費用の上限と停止線を設定する。レビューごとに時点の規則・転帰の定義・項目名だけを送り、結果と費用台帳を `outputs/policy-timing/` に保存する。停止線はこの台帳の累計に適用する。抽出と予算を共有する場合は、規則作成の費用を抽出時の `BENCH_OTHER_SPEND_USD` に含める。
+
+まず保存済みの抽出と同じ設定で `BENCH_SCORE_POLICY=timing npm run score` を実行する。候補も取り直す場合は新しい run 名を使い、分割設定に `BENCH_CANDIDATES=1` を加えて抽出と採点を行う。食い違う値がある欄だけを選択対象とし、規則が none、群が複数、または範囲外も含めて同じ時点表記の値が食い違う場合は候補を残す。日数で選ぶときは、介入終了からの期間とそれ以外の時点が混ざる場合も残す。部分集合・聞き直し前の指定も併用できる。出力先の末尾は `-policy-timing` になり、`selection` に欄ごとの結果と集計を記録する。
 
 ## 保存と公開
 
