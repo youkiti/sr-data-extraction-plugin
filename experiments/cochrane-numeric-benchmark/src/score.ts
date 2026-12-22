@@ -53,19 +53,24 @@ export function matchesGold(ai: string, gold: string): boolean {
 export type AnswerState = 'run_missing' | 'run_failed' | 'not_returned' | 'not_reported' | 'multiple_values' | 'match' | 'wrong_value';
 export interface Answer { state: AnswerState; value: string | null; candidates: ScoringItem[] }
 export type ScoreRun = Pick<RunRecord, 'outcome' | 'items'>;
-export function candidatesFor(value: EvalValue, items: ScoringItem[]): ScoringItem[] {
+export function candidatesFor(value: Pick<EvalValue, 'field' | 'itemIndex'>, items: ScoringItem[]): ScoringItem[] {
   return items.filter((item) => {
     const parsed = parseEntityKey(item.entityKey);
     return item.fieldId === value.field && parsed?.level === 'outcome_result' && parsed.outcome === `o${value.itemIndex}`;
   });
+}
+export function candidateValues(candidates: ScoringItem[]) {
+  const usable = candidates.filter((item) => !item.notReported && item.value !== null && item.value.trim() !== '');
+  const values = usable.map((item) => item.value!);
+  const distinct = values.filter((text, i) => !values.slice(0, i).some((previous) => matchesGold(text, previous)));
+  return { usable, distinct };
 }
 export function answerState(value: EvalValue, run: ScoreRun | null): Answer {
   const candidates = run ? candidatesFor(value, run.items) : [];
   const answer = (state: AnswerState, text: string | null = null): Answer => ({ state, value: text, candidates });
   if (!run) return answer('run_missing');
   if (run.outcome !== 'ok') return answer('run_failed');
-  const values = candidates.filter((item) => !item.notReported && item.value !== null && item.value.trim() !== '').map((item) => item.value!);
-  const distinct = values.filter((text, i) => !values.slice(0, i).some((previous) => matchesGold(text, previous)));
+  const { distinct } = candidateValues(candidates);
   if (!distinct.length) return answer(candidates.some((item) => item.notReported) ? 'not_reported' : 'not_returned');
   if (distinct.length > 1) return answer('multiple_values');
   return answer(matchesGold(distinct[0]!, value.gold) ? 'match' : 'wrong_value', distinct[0]!);

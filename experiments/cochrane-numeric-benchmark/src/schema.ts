@@ -5,7 +5,9 @@ import type { ReviewContext, Study, TaskItem } from './evaluationSet';
 export const FIELD_ORDER = ['experimental_cases', 'experimental_n', 'experimental_mean', 'experimental_sd',
   'control_cases', 'control_n', 'control_mean', 'control_sd'] as const;
 
-export function buildFields(items: TaskItem[]): SchemaField[] {
+export const CANDIDATE_INSTRUCTION = 'If the article reports this value at more than one time point, return one item for every reported time point, each with its own quote, and do not choose among them. Write the time segment of entity_key as a number and a unit (min, h, d, w, mo or y), for example time:24h, time:12w or time:6mo.';
+
+export function buildFields(items: TaskItem[], candidates = false): SchemaField[] {
   const needed = new Set(items.flatMap((item) => item.fields));
   return FIELD_ORDER.flatMap((field, index) => {
     if (!needed.has(field)) return [];
@@ -16,7 +18,7 @@ export function buildFields(items: TaskItem[]): SchemaField[] {
     return [{ schemaVersion: 1, fieldId: field, fieldName: field, fieldIndex: index, section: 'outcomes',
       fieldLabel: `${noun} in the ${group} group`, entityLevel: 'outcome_result', dataType: 'float',
       unit: null, allowedValues: null, required: true,
-      extractionInstruction: `${noun} in the ${group} group, for the outcome named in entity_key. Report the number exactly as written in the article, without converting units or rounding. If it is not stated, it may be calculated only under the "Derived values" rules.`,
+      extractionInstruction: `${noun} in the ${group} group, for the outcome named in entity_key. Report the number exactly as written in the article, without converting units or rounding. If it is not stated, it may be calculated only under the "Derived values" rules.` + (candidates ? ` ${CANDIDATE_INSTRUCTION}` : ''),
       example: null, aiGenerated: false, note: null, maxQuotes: null, multiSelect: null,
       // 版数 18 の評価（docs/evaluation-plan.md §14）は計算を許す条件で流した。issue #600 で本番の既定が
       // OFF になったため、当時のリクエストを再現するよう明示する
@@ -55,10 +57,10 @@ export function protocolContext(context: ReviewContext | null): string | null {
     context?.outcome_definitions?.trim() ? `Outcome definitions from the review:\n${context.outcome_definitions}` : ''];
   return parts.filter(Boolean).join('\n') || null;
 }
-export function schemaInput(study: Study) {
-  return { fields: buildFields(study.items), outcomeList: buildOutcomeList(study.items), protocolContext: protocolContext(study.context) };
+export function schemaInput(study: Study, candidates = false) {
+  return { fields: buildFields(study.items, candidates), outcomeList: buildOutcomeList(study.items), protocolContext: protocolContext(study.context) };
 }
 
-export function chunkSchemaInput(study: Study, slice: TaskItem[], offset: number) {
-  return { fields: buildFields(slice), outcomeList: buildOutcomeList(slice, offset), protocolContext: protocolContext(study.context) };
+export function chunkSchemaInput(study: Study, slice: TaskItem[], offset: number, candidates = false) {
+  return { fields: buildFields(slice, candidates), outcomeList: buildOutcomeList(slice, offset), protocolContext: protocolContext(study.context) };
 }

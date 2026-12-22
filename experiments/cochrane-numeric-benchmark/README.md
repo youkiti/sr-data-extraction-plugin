@@ -35,6 +35,9 @@ task gold が trim 後に空の値は参照行の検索・整合性検査・採�
 | `BENCH_OUTCOMES_PER_REQUEST` | 正の整数 K で outcome を最大 K 件ずつ送る。両方の上限が未指定・空なら従来の 1 研究 1 依頼 |
 | `BENCH_FIELDS_PER_REQUEST` | 正の整数 N で依頼の欄数に上限を設ける。項目数の上限と併用不可 |
 | `BENCH_REASK` | 分割時に `1` で不備のある欄を 1 回だけ聞き直す。既定は無効 |
+| `BENCH_CANDIDATES` | 分割時に `1` で時点ごとの候補と引用を求める。既定は無効 |
+| `BENCH_POLICY_LABEL` | 規則作成時に必須の保存名。英数字・_・- のみ |
+| `BENCH_SCORE_POLICY` | 採点に使う規則の保存名。未指定なら選択しない |
 | `BENCH_SCORE_STAGE` | `before-reask` で聞き直し前を採点する。未指定なら最終結果を採点 |
 | `BENCH_DRY_RUN` | 1 なら API 呼び出し・ファイル書き込みなし |
 | `BENCH_COST_LIMIT_USD` | 実行時に必須の正数。既定値なし |
@@ -117,6 +120,12 @@ Qwen の要求は組み込みの fetch ではなく `node:http` で送り、ヘ�
 上限や聞き直しの有無を変えるときは新しい `BENCH_RUN_LABEL` を使う。入力ハッシュには上限と初回の依頼内容を含め、聞き直し有効時は応答で変わる追加依頼の代わりに `reask: { version: 1 }` を加える。
 
 実行時と同じ分割・聞き直し設定で `npm run score` を実行する。`BENCH_SCORE_STAGE=before-reask npm run score` では初回結果と初回分だけの費用・トークン・時間を集計する。初回結果がない run はエラーになる。出力先の末尾に `-before-reask` を付け、summary の inputs.stage に `before-reask` を記録する。`BENCH_SCORE_SUBSET` 併用時は `scores-<label>-sub-<名前>-before-reask/` に保存する。
+
+### 時点ごとの候補と規則による選択（評価計画 §17、計画外の探索）
+
+`BENCH_POLICY_LABEL=timing BENCH_DRY_RUN=1 npm run policy` で対象件数を確認する。レビューを絞る場合は `BENCH_POLICY_REVIEWS` に reviewId をコンマ区切りで指定する。実行時は dry run を外し、費用の上限と停止線を設定する。レビューごとに時点の規則・転帰の定義・項目名だけを送り、結果と費用台帳を `outputs/policy-timing/` に保存する。停止線はこの台帳の累計に適用する。抽出と予算を共有する場合は、規則作成の費用を抽出時の `BENCH_OTHER_SPEND_USD` に含める。
+
+まず保存済みの抽出と同じ設定で `BENCH_SCORE_POLICY=timing npm run score` を実行する。候補も取り直す場合は新しい run 名を使い、分割設定に `BENCH_CANDIDATES=1` を加えて抽出と採点を行う。食い違う値がある欄だけを選択対象とし、時点や規則が不明なら候補を残す。部分集合・聞き直し前の指定も併用できる。出力先の末尾は `-policy-timing` になり、`selection` に欄ごとの結果と集計を記録する。
 
 ## 保存と公開
 
