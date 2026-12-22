@@ -192,5 +192,7 @@ npm run compare-versions -- --v17 old1@outputs --v17 old2@outputs --v17 old3@out
 
 2026-12-22 の結果は [REPORT.md](REPORT.md) の末尾の節にある。
 
+この測定は、自動で分け始める区切りが 24 欄のときのもの（#638 の `ae06d638`、ハーネス `ef94adcb`）。同じ条件での流し直しと、保存した出力の採点のし直しには `ef94adcb` を使う。結果を受けて、本人が 2026-12-22 に #638 の区切りを 44 欄に上げたので、現在のコードでは 24〜43 欄の研究が分かれない。44 は結果を見た後に選んだ値である。
+
 - 評価 A は `BENCH_PROD_DATASET=evalA`、`BENCH_PROD_FIELDS=product`、`BENCH_PROD_CHUNKING=auto` と専用の `BENCH_RUN_LABEL` を指定。必要に応じて `BENCH_REVIEWS` にレビュー ID をカンマ区切りで指定し、同じ設定で `npm run prod-score`。出現判定の照合だけなら `BENCH_PROD_PROXY_CHECK=1 npm run prod-score`。
 - MedSR は `MEDSR_ROOT` に絶対パスを指定して `npm run medsr-text`。続いて `BENCH_PROD_DATASET=medsr`、`BENCH_PROD_FIELDS=grouped` で、`BENCH_PROD_CHUNKING=whole` の全件と `BENCH_PROD_CHUNKING=auto BENCH_PROD_MIN_CELLS=24` を別々のラベルで実行。自動側の設定に `BENCH_PROD_COMPARE_LABEL` で一括側のラベルを加え、研究数の試走上限を外して `npm run prod-score`。集計は scores- ラベル別の prod-summary.json、レビュー別件数は prod-reviews.json に保存する。

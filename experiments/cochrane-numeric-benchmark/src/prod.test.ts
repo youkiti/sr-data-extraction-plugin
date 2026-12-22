@@ -29,15 +29,26 @@ function fixture(n = 6) {
 const studyOf = (n = 6) => convertStudy(fixture(n), 'hidden', 'sample', doc('12 9 30 32'), 'cc-by', {});
 
 test('群を項目に含めたときも本番の自動分割と同じ件数になる', () => {
+  const grouped: Settings = { ...config, fieldStyle: 'grouped' };
   for (const f of [2, 3, 4]) for (let n = 1; n <= 12; n++) {
     const study = studyOf(n);
     for (const item of study.items) item.fields = ['experimental', 'control'].flatMap(arm =>
       ['cases', 'n', 'mean', 'sd'].slice(0, f).map(kind => `${arm}_${kind}`));
     const a = materials(study, config);
-    const b = materials(study, { ...config, fieldStyle: 'grouped' });
+    const b = materials(study, grouped);
     assert.equal(a.cells, 2 * f * n);
     assert.equal(a.cells, b.cells);
-    assert.equal(resolveOutcomesPerRequest(a.outcomeChunking, f), resolveOutcomesPerRequest(b.outcomeChunking, 2 * f));
+    const productSize = resolveOutcomesPerRequest(a.outcomeChunking, f);
+    const groupedSize = resolveOutcomesPerRequest(b.outcomeChunking, 2 * f);
+    assert.equal(productSize, groupedSize);
+    if (f === 2 && (n === 10 || n === 11)) {
+      const size = n === 10 ? null : 3;
+      const batches = n === 10 ? 1 : 4;
+      assert.equal(productSize, size);
+      assert.equal(groupedSize, size);
+      assert.equal(prepare(study, config).plan.batches.length, batches);
+      assert.equal(prepare(study, grouped).plan.batches.length, batches);
+    }
   }
 });
 
@@ -79,8 +90,8 @@ function reply() {
 test('担当の重なる依頼へ鍵を渡し、停止後は台帳も呼び出しも重複させない', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'prod-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const job = prepare(studyOf(), config);
-  assert.equal(job.plan.batches.length, 2);
+  const job = prepare(studyOf(11), config);
+  assert.deepEqual(job.plan.batches.map(batch => batch.outcomeIds?.length), [3, 3, 3, 2]);
   // 本番は次の担当分だけに鍵を絞るので、引き継ぎを観測するために担当を一つ重ねる。
   job.plan.batches[1]!.outcomeIds = ['o1', 'o4', 'o5', 'o6'];
   const prompts: string[] = [];
@@ -94,11 +105,11 @@ test('担当の重なる依頼へ鍵を渡し、停止後は台帳も呼び出�
   assert.equal(await readOptional(path.join(dir, `${job.input.runId}.json`)), null);
   assert.equal(prompts.length, 1);
   const result = await runStudy(job, guard(dir, first.total, 1), { lastFinished: 0 }, inner);
-  assert.equal(result?.tokensIn, 60);
-  assert.equal(prompts.length, 2);
+  assert.equal(result?.tokensIn, 120);
+  assert.equal(prompts.length, 4);
   assert.ok(prompts[1]?.includes(key));
   const ledger = await readLedger(path.join(dir, '_ledger.jsonl'));
-  assert.deepEqual(ledger.map(line => line.chunk), [0, 1]);
+  assert.deepEqual(ledger.map(line => line.chunk), [0, 1, 2, 3]);
 });
 
 test('認証失敗は全体を止め、通常の失敗なら部分成功を残す', async t => {
@@ -116,7 +127,7 @@ test('認証失敗は全体を止め、通常の失敗なら部分成功を残�
       }
       return reply();
     });
-    const result = await runStudy(prepare(studyOf(), config), state, { lastFinished: 0 }, inner);
+    const result = await runStudy(prepare(studyOf(11), config), state, { lastFinished: 0 }, inner);
     if (status === 401) {
       assert.equal(state.stop, 2);
       assert.equal(calls, 1);
@@ -125,6 +136,8 @@ test('認証失敗は全体を止め、通常の失敗なら部分成功を残�
       assert.ok(second && !second.includes(key));
       assert.ok(result);
       assert.equal(result.outcome, 'ok');
+      assert.equal(calls, 4);
+      assert.equal(result.batchFailures.length, 1);
       assert.equal(result.batchFailures[0]?.reason, 'api_error');
       assert.deepEqual(result.batchFailures[0]?.outcomeIds, ['o4', 'o5', 'o6']);
     }

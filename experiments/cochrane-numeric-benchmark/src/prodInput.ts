@@ -1,4 +1,6 @@
-import type { OutcomeChunking } from '../../../src/features/extraction/outcomeChunking';
+import {
+  ASSUMED_GROUPS, expectedOutcomeCells, resolveOutcomesPerRequest, type OutcomeChunking,
+} from '../../../src/features/extraction/outcomeChunking';
 import type { EvalValue, ReviewContext, TaskItem, UsableDocument } from './evaluationSet';
 import { assertLabels } from './goldLock';
 import { inputRoot, loadEvaluation } from './io';
@@ -51,8 +53,8 @@ export async function loadInputs(dataset: Settings['dataset'], scoring: boolean)
   return { studies, excluded };
 }
 
+// threshold と band は 2026-12-22 の測定対象と集計区分を保つための値で、自動分割には使わない。
 export const threshold = 24;
-const target = 12;
 export const band = (cells: number) => cells < threshold ? '<24' : cells < 44 ? '24-43' : '44+';
 
 export function materials(study: ProdStudy, { fieldStyle, chunking }: Settings) {
@@ -66,12 +68,15 @@ export function materials(study: ProdStudy, { fieldStyle, chunking }: Settings) 
       extractionInstruction: `${noun}, for the outcome and the study arm named in entity_key. Report the number exactly as written in the article, without converting units or rounding. If it is not stated, it may be calculated only under the "Derived values" rules.` }];
   });
   const outcomeList = buildOutcomeList(study.items);
-  const cells = fields.length * (product ? 2 : 1) * outcomeList.length;
-  const outcomeChunking: OutcomeChunking | null = chunking === 'whole' || (!product && cells < threshold)
-    ? null : {
-      outcomesPerRequest: product ? 'auto' : Math.max(1, Math.floor(target / fields.length)),
-      outcomeIds: outcomeList.map(row => row.outcomeId),
-    };
+  // grouped は項目名に群を含むので、本番で群数を掛け戻す前に端数を残して割る。
+  const fieldCount = product ? fields.length : fields.length / ASSUMED_GROUPS;
+  const cells = expectedOutcomeCells(fieldCount, outcomeList.length);
+  let outcomeChunking: OutcomeChunking | null = null;
+  if (chunking === 'auto') {
+    const outcomeIds = outcomeList.map(row => row.outcomeId);
+    const outcomesPerRequest = product ? 'auto' : resolveOutcomesPerRequest({ outcomesPerRequest: 'auto', outcomeIds }, fieldCount);
+    if (outcomesPerRequest !== null) outcomeChunking = { outcomesPerRequest, outcomeIds };
+  }
   return { fields, outcomeList, cells, outcomeChunking, protocolContext: study.protocolText };
 }
 
