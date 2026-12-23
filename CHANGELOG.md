@@ -15,8 +15,8 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ### その他の変更 / Other changes
 
-- フロー図のプレビューで、枠が薄い青になり、線が直角に曲がるようになりました。図の中の外部画像は読み込まず、外部サイトへのリンクも張らないようにしました（2026-12-23、PR #TBD）。  
-  Flowchart previews now have light blue borders and lines that bend at right angles. They no longer load external images or link to external sites (2026-12-23, PR #TBD).
+- フロー図のプレビューで、枠が薄い青になり、線が直角に曲がるようになりました。図の中の外部画像は読み込まず、外部サイトへのリンクも張らないようにしました（2026-12-23、PR #648）。  
+  Flowchart previews now have light blue borders and lines that bend at right angles. They no longer load external images or link to external sites (2026-12-23, PR #648).
 
 ## v0.41.0（2026-12-23）
 
