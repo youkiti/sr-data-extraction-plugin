@@ -35,6 +35,7 @@
 | KI-016 | 版を確定した直後のエクスポートが確定前の表のデザインで作られる | v0.1.0（推定）〜v0.36.0 | v0.36.1 |
 | KI-017 | R セットの tab1.csv の見出しに同じ列名が 2 回出る | v0.2.0（推定）〜v0.36.1 | v0.36.2 |
 | KI-018 | study_wide.csv の見出しに study_label が 2 回出る | v0.1.0（推定）〜v0.36.1 | v0.36.2 |
+| KI-019 | Word のプロトコルの段落内の改行が消えて前後の語がつながる | v0.1.0（推定）〜v0.40.0 | v0.41.0 |
 
 ## 項目ごとの確認と対処
 
@@ -183,6 +184,14 @@
 - 確かめ方: `SchemaFields` で `entity_level=study` かつ `field_name` が `study_label` の行があるかを見ます。書き出した study_wide.csv の 1 行目に `study_label` が 2 回出ていないかも確かめます。その study_wide.csv を読み込んだ解析や Table 1 は、研究名の列を正しく読んでいたかを確認してください。
 - 直し方・回避策: v0.36.2 以降で study_wide.csv を出し直します。その項目の列名は `study_label_field`（さらに重なれば連番）になるので、解析コードの列名を読み替えます。複数選択の 1/0 列、AI 下書きの `__source` 列、`consult_fields` の値は元の項目名のままです。
 - 関連: [issue #561](https://github.com/youkiti/sr-data-extraction-plugin/issues/561)、KI-017。
+
+### KI-019 Word のプロトコルの段落内の改行が消える
+
+- 症状: Word（.docx）のプロトコルを取り込むと、段落や表のセルの中の改行（Shift+Enter）と改ページが消え、前後の語がつながっていました（例: `mortality` と `length of stay` が `mortalitylength of stay` になる）。つながった本文が、表のデザインの AI ドラフトと AI 抽出にプロトコルとして渡ります。段落の区切りは残っていました。値への影響の大きさは測っていません。
+- 影響する版: v0.1.0（推定、Word の取り込みの導入 `ee5b1954`）〜v0.40.0。修正版 v0.41.0。Word で取り込み、段落やセルの中に改行があるプロトコルだけが対象です。貼り付けや Markdown の取り込みは対象外です。
+- 確かめ方: `Protocol.source_type` が `docx` の行について、`raw_text_preview`・`raw_text_inline`（長い本文は `raw_text_ref` が指すファイル）を元の Word と見比べ、改行の前後の語がつながっていないかを確かめます。
+- 直し方・回避策: 更新しても保存済みのプロトコルは変わりません。v0.41.0 以降で Word を取り込み直します。つながった語がアウトカムや適格基準にあれば、表のデザインを見直し、必要なら抽出をやり直して原文と照合してください。
+- 関連: [PR #643](https://github.com/youkiti/sr-data-extraction-plugin/pull/643)。
 
 ## 版の根拠
 

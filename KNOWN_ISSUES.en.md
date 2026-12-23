@@ -35,6 +35,7 @@ This list covers bugs affecting extracted values, decisions, persistence, agreem
 | KI-016 | An export right after confirming a version uses the previous table design | v0.1.0 (estimated) to v0.36.0 | v0.36.1 |
 | KI-017 | The same column name appears twice in the R set tab1.csv header | v0.2.0 (estimated) to v0.36.1 | v0.36.2 |
 | KI-018 | study_label appears twice in the study_wide.csv header | v0.1.0 (estimated) to v0.36.1 | v0.36.2 |
+| KI-019 | Line breaks inside paragraphs are lost in Word protocols, joining adjacent words | v0.1.0 (estimated) to v0.40.0 | v0.41.0 |
 
 ## Checks and remedies
 
@@ -183,6 +184,14 @@ This list covers bugs affecting extracted values, decisions, persistence, agreem
 - Check: in `SchemaFields`, look for rows with `entity_level=study` and `field_name` `study_label`. Also check that `study_label` does not appear twice in the first row of exported study_wide.csv files. For any analysis or Table 1 built from such a file, confirm that the study label column was read correctly.
 - Remedy: export study_wide.csv again on v0.36.2 or later. That field's column is named `study_label_field` (with numbered suffixes for further collisions), so update column names in analysis code. Multi-select 1/0 columns, the `__source` columns of AI drafts and the values in `consult_fields` keep the original field name.
 - Related: [issue #561](https://github.com/youkiti/sr-data-extraction-plugin/issues/561), KI-017.
+
+### KI-019 Line breaks inside paragraphs are lost in Word protocols
+
+- Symptom: importing a Word (.docx) protocol dropped line breaks (Shift+Enter) and page breaks inside paragraphs and table cells, joining the words on either side (for example, `mortality` and `length of stay` became `mortalitylength of stay`). The joined text was passed to the AI as the protocol for the table design draft and for extraction. Paragraph breaks were kept. The size of the effect on values has not been measured.
+- Affected versions: v0.1.0 (estimated, Word import introduced in `ee5b1954`) to v0.40.0. Fixed in v0.41.0. Only protocols imported from Word that contain line breaks inside a paragraph or cell are affected. Pasted text and Markdown imports are not affected.
+- Check: for rows with `Protocol.source_type` = `docx`, compare `raw_text_preview` and `raw_text_inline` (or the file that `raw_text_ref` points to, for long text) with the original Word file, and look for joined words where a line break was.
+- Remedy: updating does not change saved protocols. Import the Word file again on v0.41.0 or later. If joined words appear in outcomes or eligibility criteria, review the table design, extract again if needed, and check the values against the source.
+- Related: [PR #643](https://github.com/youkiti/sr-data-extraction-plugin/pull/643).
 
 ## Version evidence
 
