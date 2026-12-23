@@ -13,6 +13,10 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ## 未リリース / Unreleased
 
+（まだありません / Nothing yet）
+
+## v0.41.0（2026-12-23）
+
 ### AI の結果に影響する変更 / Changes that affect AI output
 
 - Word のプロトコルで、段落や表のセルの中の改行が消えて前後の語がつながる問題を修正しました。これから取り込む Word では改行が残り、AI に渡るプロトコルの本文が変わります。保存済みのプロトコルは変わりません。修正を反映するには取り込み直してください。プロンプトの版数は 19 のままです（2026-12-23、PR #643）。  
