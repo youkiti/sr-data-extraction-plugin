@@ -4,12 +4,12 @@
 
 .DESCRIPTION
   `npm run build` 済みの dist/ を入力として、以下を一括で行う:
-    1. 事前検証（本番ビルドか・version・oauth2 セクション不在・client_id 注入済み）
+    1. 事前検証（本番ビルドか・version・oauth2 セクション不在・client_id 注入済み・JS 構文検査）
     2. release/ 内の過去 zip をすべて削除（提出用・dev zip とも。手元に残す意味がないため）
     3. dist/ をステージングし、manifest から `key` フィールドを除去
        （Store は key を持つ manifest を拒否する。2026-07-10 の初回提出で実証）
     4. release/sr-data-extraction-plugin-<version>.zip を作成
-    5. 作成した zip を展開し直して検証（NG なら非 0 終了。壊れた提出物を作らせない）
+    5. 作成した zip を展開し直して検証（JS 構文検査を含む。NG なら非 0 終了。壊れた提出物を作らせない）
 
   `src/manifest.json` の `key` は dev（未パック読込）で拡張 ID を固定するために必須なので削除しない。
   除去はこのステージングの中だけで行う。
@@ -33,6 +33,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+# node の非 0 終了を例外にせず、$LASTEXITCODE を確認して Stop-WithError で停止する
+$PSNativeCommandUseErrorActionPreference = $false
 
 # 検証 NG は「壊れた提出物を作らない」ための停止なので、必ず非 0 で終える
 function Stop-WithError([string]$message) {
@@ -41,6 +43,18 @@ function Stop-WithError([string]$message) {
 }
 function Write-Ok([string]$message) {
   Write-Host "OK  $message" -ForegroundColor Green
+}
+
+function Test-BundleSyntax([string]$directory, [string]$label) {
+  if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    Stop-WithError '構文検査に必要な node が PATH にありません'
+  }
+  $checker = Join-Path $PSScriptRoot 'checkBundleSyntax.mjs'
+  & node $checker $directory
+  if ($LASTEXITCODE -ne 0) {
+    Stop-WithError "$label の JS 構文検査に失敗しました"
+  }
+  Write-Ok "$label の JS 構文検査"
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -111,6 +125,7 @@ if (-not (Select-String -Path $swPath -Pattern 'apps.googleusercontent.com' -Sim
   Stop-WithError "$serviceWorkerRelPath に OAuth client_id が注入されていません（.env の WEBAUTH_CLIENT_ID を確認）"
 }
 Write-Ok 'client_id 注入済み（プレースホルダ残存なし）'
+Test-BundleSyntax $distDir 'dist/'
 
 # ---------------------------------------------------------------------------
 # 2. 過去ビルドの削除
@@ -240,6 +255,7 @@ try {
     Stop-WithError "zip の $serviceWorkerRelPath に OAuth client_id が入っていません"
   }
   Write-Ok 'zip 内も client_id 注入済み（プレースホルダ残存なし）'
+  Test-BundleSyntax $verifyDir '展開した zip'
 } finally {
   if (Test-Path $verifyDir) { Remove-Item $verifyDir -Recurse -Force }
 }

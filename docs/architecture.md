@@ -280,7 +280,7 @@ anchorQuote() ──文字範囲──▶ highlightMap() ──span 座標──
 
 ### 3.2 npm スクリプト
 
-`dev` / `watch` / `build` / `bundle:report` / `bundle:check` / `build:demo` / `pack:release` / `lint` / `lint:css` / `typecheck` / `test` / `test:watch` / `test:coverage` / `test:e2e` / `test:e2e:ui` / `manual:check` / `video:setup` / `video:record` / `video:tts` / `video:assemble`。
+`dev` / `watch` / `build` / `bundle:report` / `bundle:check` / `syntax:check` / `build:demo` / `pack:release` / `lint` / `lint:css` / `typecheck` / `test` / `test:watch` / `test:coverage` / `test:e2e` / `test:e2e:ui` / `manual:check` / `video:setup` / `video:record` / `video:tts` / `video:assemble`。
 
 `bundle:report` は `npm run bundle:report -- /tmp/stats.json` で webpack stats のエントリ資産・チャンク別に npm パッケージと `src/` の寄与を表示する。stats は本番ビルドに `--profile --json=/tmp/stats.json` を追加して生成する（本番用の `WEBAUTH_CLIENT_ID` が必要）。資産サイズは圧縮後、モジュールの寄与は圧縮前の KB（1024 bytes）で、合計値は一致しない。
 
@@ -289,8 +289,8 @@ anchorQuote() ──文字範囲──▶ highlightMap() ──span 座標──
 （共有チャンクを含み、source map と CSS は除外）、`chunks/pdfjs.js`、`pdf.worker.min.mjs`。
 サイズは minify 後、gzip 前の bytes で、上限と同値は成功、超過・対象の欠落・不正なサイズは非 0 終了となる。
 初期予算は実測値に約 12% の余裕を加えて読みやすい整数に切り上げている。
-CI の check ジョブは dev ビルドを維持し、その後に本番ビルドと予算検査を実行する。
-計測専用ビルドでは `WEBAUTH_CLIENT_ID=bundle-budget-check.apps.googleusercontent.com` というダミー値を使う。
+CI の check ジョブは dev ビルドを維持し、その後に本番ビルドを 1 回行い、構文と予算を検査する。
+この検査用ビルドでは `WEBAUTH_CLIENT_ID=bundle-budget-check.apps.googleusercontent.com` というダミー値を使う。
 この成果物は配布せず、実 API への接続にも使わない。
 
 上限を引き上げる場合は、本番ビルドと `bundle:report` で増加した資産・依存関係を確認し、
@@ -300,7 +300,11 @@ CI の check ジョブは dev ビルドを維持し、その後に本番ビル�
 `npm run test:tools` にも含まれる。実機・実 API での確認は不要。
 リリース zip は PowerShell による `pack:release` が必要なため予算に含めず、通常の本番ビルドが生成する資産のみ検査する。
 
-`pack:release`（= `tools/release/pack.ps1`）は Chrome ウェブストア提出用 zip を作る。`npm run build` 済みの `dist/` を入力に、事前検証 → `release/*.zip` の全削除（過去ビルドは残さない）→ manifest からの `key` 除去 → zip 化 → 展開し直しての検証、までを行い、検証 NG なら非 0 終了する。運用手順は `.claude/skills/release-build/SKILL.md` が正典。
+`npm run syntax:check -- dist` は指定フォルダを再帰的に調べ、全 .js を classic script（`vm.Script`）、全 .mjs を ES module（`node --check`）として実行せずに解析する。
+成功時は終了コード 0、構文エラー・検査不能（読み取り失敗やシンボリックリンクなど）・対象なし・引数不正は 1。CI と `pack.ps1` で実行する。
+検出できる破損は構文エラーに限る。構文が正しいまま動作だけ変わる破損の検出には製品版ビルドでの E2E が必要で、現在は行っていない。
+
+`pack:release`（= `tools/release/pack.ps1`）は Chrome ウェブストア提出用 zip を作る。`npm run build` 済みの `dist/` を入力に、事前検証（構文検査を含む）→ `release/*.zip` の全削除（過去ビルドは残さない）→ manifest からの `key` 除去 → zip 化 → 展開し直しての検証（構文も再検査）、までを行い、検証 NG なら非 0 終了する。運用手順は `.claude/skills/release-build/SKILL.md` が正典。
 
 `release`（`tools/release/release.ps1`）は版のバンプ時に `CITATION.cff` の版と公開日も更新し、ビルドと zip 検証後に `vX.Y.Z` タグを作る。ブランチとタグを同時に push した後、`gh release create` で `CHANGELOG.md` の該当版の本文を公開する。`-NoPush` はローカルタグまでを作り、push と GitHub Release 作成を省略する。gh が使えない場合や Release 作成が失敗した場合は警告を表示し、手動作成を案内する。Zenodo の GitHub 連携はオーナーが初回に有効化する必要がある。`tools/release/releaseMetadata.mjs` は引用情報の改行を保って更新し、Release の本文を抽出する補助スクリプトで、`npm run test:tools` で検証する。
 
