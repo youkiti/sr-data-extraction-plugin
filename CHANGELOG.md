@@ -15,8 +15,8 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ### AI の結果に影響する変更 / Changes that affect AI output
 
-- Word のプロトコルで、段落や表のセルの中の改行が消えて前後の語がつながる問題を修正しました。これから取り込む Word では改行が残り、AI に渡るプロトコルの本文が変わります。保存済みのプロトコルは変わりません。修正を反映するには取り込み直してください。プロンプトの版数は 19 のままです（2026-12-23）。  
-  Word protocol imports now preserve line breaks within paragraphs and table cells. Previously, removing these breaks joined adjacent words. This changes the protocol text sent to the AI for new Word imports only. Saved protocols remain unchanged. Reimport the Word file to apply the fix. The prompt version stays at 19 (2026-12-23).
+- Word のプロトコルで、段落や表のセルの中の改行が消えて前後の語がつながる問題を修正しました。これから取り込む Word では改行が残り、AI に渡るプロトコルの本文が変わります。保存済みのプロトコルは変わりません。修正を反映するには取り込み直してください。プロンプトの版数は 19 のままです（2026-12-23、PR #643）。  
+  Word protocol imports now preserve line breaks within paragraphs and table cells. Previously, removing these breaks joined adjacent words. This changes the protocol text sent to the AI for new Word imports only. Saved protocols remain unchanged. Reimport the Word file to apply the fix. The prompt version stays at 19 (2026-12-23, PR #643).
 - 「アウトカムを小分けで聞く」のオンを、2 件ずつの固定から、欄の数に応じて自動で分ける設定に替えました。アウトカムの項目数 × 2 群 × 一覧の件数が 44 欄以上の表のとき、1 回の依頼が約 12 欄に収まるように分け、44 欄未満なら分けません。既定はオフのままで、オフの版と、2 件ずつで確定済みの版の抽出は変わりません。2 件ずつの版を編集して確定し直すと自動になります。オフの版で欄が多いときは、費用の概算の欄に、オンにすることを勧める文が出ます。プロンプトの版数は 19 のままです（2026-12-22、PR #638）。  
   Turning on “Ask about outcomes in batches” now splits requests automatically by table size instead of always sending 2 outcomes at a time. When outcome fields × 2 groups × listed outcomes comes to 44 cells or more, each request covers about 12 cells. Smaller tables are not split. The setting is still off by default, and extraction is unchanged for versions with it off and for versions already confirmed with 2 at a time. Editing and confirming such a version again switches it to the automatic split. When the setting is off and the table is large, the cost estimate shows a note that suggests turning it on. The prompt version stays at 19 (2026-12-22, PR #638).
 
