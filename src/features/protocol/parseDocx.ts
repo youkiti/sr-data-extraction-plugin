@@ -3,7 +3,7 @@ import { buildPreview, type ParsedProtocolFile } from './types';
 
 /**
  * `.docx` ファイルからプレーンテキストに変換する関数の型。
- * 実装は lib/docx/extractDocxText.ts（mammoth.extractRawText のラッパ）を注入する
+ * 実装は lib/docx/extractDocxText.ts（mammoth の文書から段落内の改行を残して本文を抽出）を注入する
  * （requirements.md §2.2: docx パースは mammoth.js）。
  */
 export type DocxExtractor = (buffer: ArrayBuffer) => Promise<string>;

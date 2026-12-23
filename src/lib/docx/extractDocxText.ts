@@ -18,8 +18,30 @@ function loadMammoth(): Promise<MammothApi> {
   return mammothLoad;
 }
 
+interface MammothElement {
+  type: string;
+  value?: string;
+  children?: MammothElement[];
+}
+
+// extractRawText は段落内の改行を消して前後の語をつなぐため、break だけ改行として扱う。
+function elementText(element: MammothElement): string {
+  if (element.type === 'text') return element.value!;
+  if (element.type === 'tab') return '\t';
+  if (element.type === 'break') return '\n';
+  const tail = element.type === 'paragraph' ? '\n\n' : '';
+  return (element.children ?? []).map(elementText).join('') + tail;
+}
+
 export async function extractDocxText(buffer: ArrayBuffer): Promise<string> {
   const mammoth = await loadMammoth();
-  const result = await mammoth.extractRawText({ arrayBuffer: buffer });
-  return result.value;
+  let text = '';
+  await mammoth.convertToHtml({ arrayBuffer: buffer }, {
+    transformDocument(document: MammothElement) {
+      text = elementText(document);
+      // 画像の base64 化など、本文の HTML 変換を省く。
+      return { ...document, children: [] };
+    },
+  });
+  return text;
 }
