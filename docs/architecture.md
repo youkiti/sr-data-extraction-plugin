@@ -157,7 +157,7 @@ src/
 │   │   ├── loadPdf.ts             # pdfjs-dist 初期化（worker は同梱、CSP 準拠。バージョンは 6.5.438 固定。古い Chrome でも動くよう legacy 版を使う。§3.1）
 │   │   └── textLayer.ts           # ページ別テキスト + span 座標の取得（anchor-spike の抽出ロジックを正式化）
 │   ├── docx/
-│   │   └── extractDocxText.ts     # mammoth.extractRawText のラッパ（features/protocol の DocxExtractor 実装）
+│   │   └── extractDocxText.ts     # mammoth の文書から段落内の改行を残して本文を抽出（features/protocol の DocxExtractor 実装）
 │   ├── llm/
 │   │   ├── LLMProvider.ts         # interface（テキスト入力 + PDF 直接入力の両対応 ※Q3）
 │   │   ├── GeminiProvider.ts      # MVP 実装
