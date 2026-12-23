@@ -76,7 +76,7 @@
   },
   "dependencies": {
     "mammoth": "^1.13.1",
-    "mermaid": "^12.4.1",
+    "mermaid": "^13.0.0",
     "pdfjs-dist": "6.5.438",
     "zod": "^4.6.6"
   }
