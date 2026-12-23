@@ -2464,6 +2464,121 @@ test('flow 図（mermaid）プレビュー: 他の図種は未対応の理由を
   await expect(page.locator('.verify__mermaid-preview svg')).toHaveCount(0);
 });
 
+async function openFlowPreview(page: Page, source: string): Promise<void> {
+  const evidence = [...FLOW_EVIDENCE_ROW];
+  evidence[6] = source;
+  await setupRoutes(page, { schemaRows: [FLOW_FIELD_ROW], evidenceRows: [evidence] });
+  await initApp(page, '#/verify?study=study-1');
+  await expect(page.locator('.verify__panes')).toBeVisible({ timeout: 15_000 });
+  await page.locator('#verify-focus-detail .verify__mermaid-toggle summary').click();
+}
+
+const imageNode = 'flowchart TD\n  A@{ img: "https://leak.example/image.png", label: "x" }';
+const markdownImage = 'flowchart TD\n  A["`![x](https://leak.example/markdown.png)`"]';
+const htmlImage = "<img src='https://leak.example/label.png'>";
+const background = '*{background:url(https://leak.example/bg.png)}';
+const injectedFont = `x;}${background}`;
+const importCss = '@import url(https://leak.example/style.css);';
+const fontFace = '@font-face{font-family:x;src:url(https://leak.example/font.woff2)}';
+
+function withMermaidInit(config: object, source = MERMAID_SOURCE): string {
+  return `%%{init: ${JSON.stringify(config)}}%%\n${source}`;
+}
+
+const flowPreviewCases = [
+  ['ラベルの画像', `flowchart TD\n  A["${htmlImage}"]`, 'svg'],
+  ['ラベルのスキーム省略画像', `flowchart TD\n  A["<img src='//leak.example/x.png'>"]`, 'svg'],
+  ['画像の onerror', `flowchart TD\n  A["<img src='https://leak.example/x.png' onerror='window.__mermaidPwned=true'>"]`, 'svg'],
+  ['ラベルの script', 'flowchart TD\n  A["<script>window.__mermaidPwned=true</script>"]', 'svg'],
+  ['画像ノード', imageNode, 'svg'],
+  ['スキーム省略画像ノード', imageNode.replace('https:', ''), 'svg'],
+  ['init で制限解除', withMermaidInit({ securityLevel: 'loose', imageLabels: true }, imageNode), 'svg'],
+  ['frontmatter で制限解除', `---
+config:
+  securityLevel: loose
+  imageLabels: true
+---
+${imageNode}`, 'svg'],
+  ['アイコン', 'flowchart TD\n  A@{ icon: "fa:user", form: "square", label: "x" }', 'svg'],
+  ['init の @import', withMermaidInit({ themeCSS: importCss }), 'svg'],
+  ['init の @font-face', withMermaidInit({ themeCSS: fontFace }), 'svg'],
+  ['init の背景画像', withMermaidInit({ themeCSS: background }), 'svg'],
+  ['init の themeVariables', withMermaidInit({ themeVariables: { fontFamily: injectedFont } }), 'svg'],
+  ['init の fontFamily', withMermaidInit({ fontFamily: injectedFont }), 'svg'],
+  ['frontmatter のテーマとフォント', `---
+config:
+  themeCSS: "${importCss}${fontFace}${background}"
+  themeVariables:
+    fontFamily: "${injectedFont}"
+  fontFamily: "${injectedFont}"
+---
+${MERMAID_SOURCE}`, 'svg'],
+  ['Markdown 画像', markdownImage, 'svg'],
+  ['imageLabels 付き Markdown 画像', withMermaidInit({ imageLabels: true }, markdownImage), 'svg'],
+  ['外部リンク', 'flowchart TD\n  A --> B\n  click A "https://leak.example/"', 'svg'],
+  ['javascript リンク', 'flowchart TD\n  A --> B\n  click A "javascript:window.__mermaidPwned=true"', 'svg'],
+  ['subgraph の題', `flowchart TD\n  subgraph S["${htmlImage}"]\n    A --> B\n  end`, 'svg'],
+  ['矢印のラベル', `flowchart TD\n  A -->|"${htmlImage}"| B`, 'svg'],
+  ['frontmatter の題', `---\ntitle: "${htmlImage}"\n---\n${MERMAID_SOURCE}`, 'svg'],
+  ['style の fill', `${MERMAID_SOURCE}\n  style A fill:url(https://leak.example/fill)`, 'error'],
+  ['classDef の filter', `${MERMAID_SOURCE}\n  classDef c filter:url(//leak.example/filter)\n  class A c`, 'error'],
+  ['linkStyle の stroke', `${MERMAID_SOURCE}\n  linkStyle 0 stroke:url(https://leak.example/stroke)`, 'error'],
+  ['style の background', `${MERMAID_SOURCE}\n  style A background:url(https://leak.example/bg)`, 'error'],
+  ['classDef の mask', `${MERMAID_SOURCE}\n  classDef c mask:url(https://leak.example/mask)\n  class A c`, 'error'],
+] as const;
+
+for (const [label, source, result] of flowPreviewCases) {
+  test(`flow 図（mermaid）プレビュー: ${label} から外部通信やスクリプト実行が起きない`, async ({ page }) => {
+    const requests: string[] = [];
+    const isExample = (url: URL) => url.hostname.endsWith('.example');
+    page.on('request', (request) => {
+      if (isExample(new URL(request.url()))) requests.push(request.url());
+    });
+    await page.route(isExample, (route) => route.abort());
+
+    await openFlowPreview(page, source);
+    const preview = page.locator('.verify__mermaid-preview');
+    await expect(preview.locator(result === 'svg' ? 'svg' : '.verify__mermaid-error'))
+      .toBeVisible({ timeout: 15_000 });
+
+    // 監視が無効なまま通信ゼロで通らないよう、既知の画像要求を発生させる。
+    const sentinel = 'https://sentinel.example/ping.png';
+    await page.evaluate((url) => {
+      const img = document.createElement('img');
+      img.src = url;
+      document.body.append(img);
+    }, sentinel);
+    await expect.poll(() => requests).toContain(sentinel);
+    expect(requests).toEqual([sentinel]);
+    await expect(preview.locator('script, foreignObject, style, iframe')).toHaveCount(0);
+    const unsafe = await preview.evaluate((root) =>
+      [root, ...root.querySelectorAll('*')].flatMap((element) =>
+        [...element.attributes].filter((attr) =>
+          /^on/i.test(attr.localName) ||
+          (attr.localName === 'href' && /javascript:|^(?:https?:)?\/\//i.test(attr.value)),
+        ).map((attr) => attr.name),
+      ),
+    );
+    expect(unsafe).toEqual([]);
+    expect(await page.evaluate(() => '__mermaidPwned' in window)).toBe(false);
+  });
+}
+
+test('flow 図（mermaid）プレビュー: 日本語のラベルとグループ名を改行・クラス指定付きで描画する', async ({ page }) => {
+  await openFlowPreview(page, `flowchart TD
+  subgraph S["参加者の選定"]
+    A["登録者<br/>100人"] --> B["解析対象者"]
+  end
+  classDef selected fill:#def,stroke:#369
+  class B selected`);
+  const svg = page.locator('.verify__mermaid-preview svg');
+  await expect(svg).toBeVisible({ timeout: 15_000 });
+  await expect(svg).toContainText('登録者');
+  await expect(svg).toContainText('解析対象者');
+  await expect(svg).toContainText('参加者の選定');
+  await expect(page.locator('.verify__mermaid-error')).toHaveCount(0);
+});
+
 test('flow 図（mermaid）プレビュー: 編集入力は複数行 textarea で改行が保持され、Ctrl+Enter 確定後も描画できる（issue #170）', async ({
   page,
 }) => {

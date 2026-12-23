@@ -1,16 +1,25 @@
 // flow 図（mermaid）プレビューのラッパー（issue #109 PR5）のユニットテスト。
-// mermaid パッケージは ESM 専用配布のため jest（CommonJS 実行）では実体をロードせず、
-// jest.mock で API 面（initialize / parse / render）だけを差し替えてラッパーの分岐を検証する。
+// mermaid 本体とフロー図プラグインは ESM 専用配布のため jest（CommonJS 実行）では実体をロードせず、
+// jest.mock で API 面（initialize / registerPlugins / parse / render）だけを差し替えてラッパーの分岐を検証する。
 // ラッパーはロード結果をモジュール内にキャッシュするため、テストごとに jest.resetModules で
 // 独立させる（キャッシュ再利用の分岐は同一テスト内の 2 回呼び出しで踏む）
 const mockInitialize = jest.fn();
 const mockParse = jest.fn();
 const mockRender = jest.fn();
 
-jest.mock('mermaid', () => ({
+const mockRegisterPlugins = jest.fn();
+const mockFlowchart = { id: 'flowchart' };
+
+jest.mock('@mermaid-js/diagram-flowchart', () => ({
+  __esModule: true,
+  flowchart: mockFlowchart,
+}));
+
+jest.mock('@mermaid-js/mermaid-base', () => ({
   __esModule: true,
   default: {
     initialize: mockInitialize,
+    registerPlugins: mockRegisterPlugins,
     parse: mockParse,
     render: mockRender,
   },
@@ -34,7 +43,7 @@ describe('mermaidPreview: 予約 field_name 規約', () => {
 });
 
 describe('parseMermaid', () => {
-  test('構文 OK: valid を返し、初期化は strict + startOnLoad なしで 1 回だけ走る', async () => {
+  test('構文 OK: valid を返し、stricter + startOnLoad なしの初期化と登録が 1 回だけ走る', async () => {
     const wrapper = await loadWrapper();
     mockParse.mockResolvedValue({ diagramType: 'flowchart-v2' });
     await expect(wrapper.parseMermaid('flowchart TD\n  A --> B')).resolves.toEqual({ valid: true });
@@ -42,9 +51,14 @@ describe('parseMermaid', () => {
     expect(mockInitialize).toHaveBeenCalledTimes(1);
     expect(mockInitialize).toHaveBeenCalledWith({
       startOnLoad: false,
-      securityLevel: 'strict',
+      securityLevel: 'stricter',
       layout: 'dagre',
     });
+    expect(mockRegisterPlugins).toHaveBeenCalledTimes(1);
+    expect(mockRegisterPlugins).toHaveBeenCalledWith([mockFlowchart]);
+    expect(mockRegisterPlugins.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mockInitialize.mock.invocationCallOrder[0]!,
+    );
     expect(mockParse).toHaveBeenCalledWith('flowchart TD\n  A --> B');
   });
 
@@ -64,6 +78,20 @@ describe('parseMermaid', () => {
       valid: false,
       error: 'mermaid version mismatch',
     });
+  });
+
+  test('登録に失敗したら次の呼び出しで初期化と登録をやり直す', async () => {
+    const wrapper = await loadWrapper();
+    mockRegisterPlugins.mockRejectedValueOnce(new Error('registration failed'));
+    mockParse.mockResolvedValue({});
+    await expect(wrapper.parseMermaid('flowchart TD')).resolves.toEqual({
+      valid: false,
+      error: 'registration failed',
+    });
+    expect(mockParse).not.toHaveBeenCalled();
+    await expect(wrapper.parseMermaid('flowchart TD')).resolves.toEqual({ valid: true });
+    expect(mockInitialize).toHaveBeenCalledTimes(2);
+    expect(mockRegisterPlugins).toHaveBeenCalledTimes(2);
   });
 
   test('ロード失敗（初期化の throw）は負のキャッシュにせず、次の呼び出しで再試行できる', async () => {
@@ -135,26 +163,25 @@ describe('renderMermaid', () => {
   });
 });
 
+const unsupportedType = 'Diagram type "pie" is not supported by this version of mermaid.';
+const unknownSource = 'No diagram type detected matching given configuration for text: not a mermaid diagram';
+const unsupportedCode = { code: 'UNSUPPORTED_DIAGRAM' };
+
 test.each([
-  ['モジュール不足の code と message', Object.assign(
-    new Error("Cannot find module './chunks/mermaid.core/pieDiagram-X.mjs'"),
-    { code: 'MODULE_NOT_FOUND' },
-  ), '対応する構文はフロー図（flowchart）のみです（他の図種は未対応）'],
-  ['モジュール不足の code のみ', Object.assign(new Error('missing diagram'), {
-    code: 'MODULE_NOT_FOUND',
-  }), '対応する構文はフロー図（flowchart）のみです（他の図種は未対応）'],
-  ['モジュール不足の message のみ', new Error("Cannot find module './chunks/mermaid.core/pieDiagram-X.mjs'"),
+  ['未登録の図種', Object.assign(new Error(unsupportedType), unsupportedCode),
     '対応する構文はフロー図（flowchart）のみです（他の図種は未対応）'],
-  ['数式モジュール不足の code と message', Object.assign(new Error("Cannot find module 'katex'"), {
-    code: 'MODULE_NOT_FOUND',
-  }), '数式（$$…$$）を含むラベルには対応していません'],
-  ['数式モジュール不足の message のみ', new Error("Cannot find module 'katex'"),
-    '数式（$$…$$）を含むラベルには対応していません'],
+  ['図種を判別できない入力', Object.assign(
+    new Error(`${unknownSource}\nTo use a plugin's diagram, register it with registerPlugins.`),
+    unsupportedCode,
+  ), unknownSource],
+  ['登録案内がない入力', Object.assign(new Error(unknownSource), unsupportedCode), unknownSource],
+  ['code なし', new Error(unsupportedType), unsupportedType],
+  ['別の code', Object.assign(new Error(unsupportedType), { code: 'OTHER' }), unsupportedType],
   ['別の code のエラー', Object.assign(new Error('chunk load failed'), { code: 'CHUNK_LOAD_FAILED' }),
     'chunk load failed'],
   ['非 Error の reject', 'mermaid version mismatch', 'mermaid version mismatch'],
-  ['非 Error のモジュール不足文字列', "Cannot find module 'katex'", "Cannot find module 'katex'"],
-  ['非 Error の code 付きオブジェクト', { code: 'MODULE_NOT_FOUND' }, '[object Object]'],
+  ['非 Error の文字列', unsupportedType, unsupportedType],
+  ['非 Error の code 付きオブジェクト', unsupportedCode, '[object Object]'],
   ['null の reject', null, 'null'],
 ])('%s は検査・描画で同じ理由を返す', async (_label, rejection, error) => {
   const wrapper = await loadWrapper();
@@ -179,4 +206,22 @@ test('先頭に空行のある frontmatter 付きソースをそのまま検査�
   });
   expect(mockParse).toHaveBeenCalledWith(source);
   expect(mockRender).toHaveBeenCalledWith('sr-mermaid-preview-1', source);
+});
+
+test.each([
+  ['pie title X\n  "A" : 1', 'Only flowchart syntax is supported (other diagram types are unsupported)'],
+  ['flowchart TD\n  A["$$x$$"]', 'Labels containing math ($$…$$) are not supported'],
+])('英語で未対応の理由を表示する: %s', async (source, error) => {
+  const wrapper = await loadWrapper();
+  const { setUiLanguage } = await import('../../../../src/lib/i18n');
+  setUiLanguage('en');
+  try {
+    mockRender.mockRejectedValue(Object.assign(new Error(unsupportedType), unsupportedCode));
+    await expect(wrapper.renderMermaid(source, document.createElement('div'))).resolves.toEqual({
+      ok: false,
+      error,
+    });
+  } finally {
+    setUiLanguage('ja');
+  }
 });

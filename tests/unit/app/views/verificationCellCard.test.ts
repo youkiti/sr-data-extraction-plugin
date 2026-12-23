@@ -3,7 +3,7 @@ import type { QuoteEditState } from '../../../../src/app/views/verificationCellC
 // flow 図（mermaid）の描画プレビュー（issue #109 PR5）のセルカード統合テスト。
 // renderCell の従来挙動は verificationForm.test.ts / verificationFocusCard.test.ts /
 // verificationPanel.test.ts が担うため、ここではプレビュートグルと保存時警告の分岐だけを
-// 検証する。mermaid パッケージは jest では実体をロードできないため jest.mock で差し替え、
+// 検証する。mermaid 本体とフロー図プラグインは jest では実体をロードできないため jest.mock で差し替え、
 // ラッパー（mermaidPreview.ts）経由の実コードパスを通す
 import {
   renderCell,
@@ -166,9 +166,19 @@ test.each([null, 2])('引用一覧のテーマ名は項目定義が複数引用�
 const mockParse = jest.fn();
 const mockRender = jest.fn();
 
-jest.mock('mermaid', () => ({
+jest.mock('@mermaid-js/diagram-flowchart', () => ({
   __esModule: true,
-  default: { initialize: mockInitialize, parse: mockParse, render: mockRender },
+  flowchart: {},
+}));
+
+jest.mock('@mermaid-js/mermaid-base', () => ({
+  __esModule: true,
+  default: {
+    initialize: mockInitialize,
+    registerPlugins: jest.fn(),
+    parse: mockParse,
+    render: mockRender,
+  },
 }));
 
 const FLOW_SOURCE = 'flowchart TD\n  A[Enrolled 100] --> B[Analyzed 90]';
