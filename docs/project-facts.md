@@ -5,8 +5,8 @@
 
 | 項目 | 値 | 正の場所 |
 |---|---|---|
-| リポジトリの版 | v0.41.0 | `package.json` の `version` |
-| ストアの公開版 | v0.40.0（掲載ページの更新日 2026-12-21。2026-12-23 に確認） | `docs/store/store-status.json`（手で更新する） |
+| リポジトリの版 | v0.41.1 | `package.json` の `version` |
+| ストアの公開版 | v0.41.0（掲載ページの更新日 2026-12-23。2026-12-23 に確認） | `docs/store/store-status.json`（手で更新する） |
 | 工場出荷の既定モデル | `gemini-3.8-flash` | `src/lib/storage/settingsStore.ts` の `FACTORY_DEFAULT_MODEL` |
 | extract-data プロンプトの版数 | 19 | `src/features/extraction/skills/extractData.ts` の `EXTRACT_DATA_PROMPT_VERSION` |
 | 要件定義書の版 | v0.60 | `docs/requirements.md` の見出し |

@@ -13,6 +13,10 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ## 未リリース / Unreleased
 
+（まだありません / Nothing yet）
+
+## v0.41.1（2026-12-23）
+
 ### その他の変更 / Other changes
 
 - フロー図のプレビューで、枠が薄い青になり、線が直角に曲がるようになりました。図の中の外部画像は読み込まず、外部サイトへのリンクも張らないようにしました（2026-12-23、PR #648）。  
