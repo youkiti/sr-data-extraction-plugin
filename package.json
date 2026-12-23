@@ -75,8 +75,9 @@
     "webpack-cli": "^7.3.3"
   },
   "dependencies": {
+    "@mermaid-js/diagram-flowchart": "13.0.0",
+    "@mermaid-js/mermaid-base": "13.0.0",
     "mammoth": "^1.13.1",
-    "mermaid": "^12.4.1",
     "pdfjs-dist": "6.5.438",
     "zod": "^4.6.6"
   }

@@ -1,10 +1,8 @@
-// flow 図（mermaid）の描画プレビュー（issue #109 PR5。ui-states.md §3 `#/verify`
+// flow 図（mermaid）の描画プレビュー（issue #109。ui-states.md §3 `#/verify`
 // 「flow 図（mermaid）プレビュー」/ requirements.md §4.2）。
-// mermaid は MV3 の CSP 上 CDN から読めないため拡張に同梱するが、app 本体バンドルの肥大を
-// 避けるため dynamic import の遅延チャンク（webpack が dist/chunks/ へ分割出力）として
-// 初回プレビュー時にロードする。quote 由来の任意ソースを描画するため securityLevel は
-// 'strict'、描画は本モジュールの明示 API 経由のみ（startOnLoad: false）。
-// jest では 'mermaid' パッケージを jest.mock し、本モジュール経由の分岐だけを検証する
+// 初回利用時に本体とフロー図を同じ遅延チャンクから読む。
+// strict は画像ノードの HTTPS URL を許す。論文や AI 出力に由来する文字列から
+// 外部通信が起きないよう stricter を使い、明示的に呼び出したときだけ描画する。
 
 import { t } from '../../lib/i18n';
 
@@ -19,20 +17,20 @@ export function isMermaidPreviewField(fieldName: string): boolean {
   return MERMAID_PREVIEW_FIELD_NAMES.includes(fieldName);
 }
 
-type MermaidApi = (typeof import('mermaid'))['default'];
+type MermaidApi = (typeof import('@mermaid-js/mermaid-base'))['default'];
 
 let mermaidLoad: Promise<MermaidApi> | null = null;
 
-/**
- * mermaid チャンクの遅延ロード + 1 回だけの初期化。ロード失敗（チャンク取得不能等）は
- * キャッシュしない（次回のプレビュー開閉・保存チェックで再試行できるようにする）
- */
+/** 読み込み・初期化・登録の Promise を共有し、失敗した場合は次回やり直す。 */
 function loadMermaid(): Promise<MermaidApi> {
   if (mermaidLoad === null) {
-    mermaidLoad = import(/* webpackChunkName: "mermaid" */ 'mermaid').then((module) => {
-      // mermaid 12 の既定は elk だが、同梱しているレイアウトは dagre のみ。
-      module.default.initialize({ startOnLoad: false, securityLevel: 'strict', layout: 'dagre' });
-      return module.default;
+    mermaidLoad = Promise.all([
+      import(/* webpackChunkName: "mermaid" */ '@mermaid-js/mermaid-base'),
+      import(/* webpackChunkName: "mermaid" */ '@mermaid-js/diagram-flowchart'),
+    ]).then(async ([{ default: mermaid }, { flowchart }]) => {
+      mermaid.initialize({ startOnLoad: false, securityLevel: 'stricter', layout: 'dagre' });
+      await mermaid.registerPlugins([flowchart]);
+      return mermaid;
     });
     mermaidLoad.catch(() => {
       mermaidLoad = null;
@@ -51,16 +49,13 @@ function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** 同梱対象外のモジュール読み込み失敗を、利用者向けの未対応理由に置き換える。 */
+/** 未登録の図種と、図種を判別できない入力を区別し、開発者向けの登録案内を省く。 */
 function mermaidErrorReason(error: unknown): string {
   const reason = reasonOf(error);
-  if (
-    error instanceof Error &&
-    (('code' in error && error.code === 'MODULE_NOT_FOUND') || reason.includes('Cannot find module'))
-  ) {
-    return reason.includes('katex')
-      ? t('verify.mermaidUnsupportedMath')
-      : t('verify.mermaidUnsupportedType');
+  if (error instanceof Error && 'code' in error && error.code === 'UNSUPPORTED_DIAGRAM') {
+    return reason.startsWith('Diagram type "')
+      ? t('verify.mermaidUnsupportedType')
+      : reason.replace(/\r?\nTo use a plugin's diagram, register it with registerPlugins\.$/, '');
   }
   return reason;
 }
@@ -90,7 +85,7 @@ export async function renderMermaid(
   source: string,
   container: HTMLElement,
 ): Promise<MermaidRenderResult> {
-  // 数式の未対応表示を、KaTeX の読み込み失敗や描画処理の実装に依存させない。
+  // 数式ラベルは描画前に判定して未対応の理由を表示する。
   if (/\$\$.*?\$\$/.test(source)) {
     return { ok: false, error: t('verify.mermaidUnsupportedMath') };
   }

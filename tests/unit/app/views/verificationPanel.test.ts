@@ -338,17 +338,23 @@ import type {
   RenderablePdfPage,
 } from '../../../../src/lib/pdf/renderPage';
 
-// flow 図（mermaid）の保存前構文チェック（issue #109 PR5）用: mermaid パッケージは
+// flow 図（mermaid）の保存前構文チェック（issue #109 PR5）用: mermaid 本体とフロー図プラグインは
 // ESM 専用配布で jest から実体をロードできないため API 面だけを差し替える
 // （ラッパー features/verification/mermaidPreview.ts の実コードパスは通す）
 const mockMermaidInitialize = jest.fn();
 const mockMermaidParse = jest.fn();
 const mockMermaidRender = jest.fn();
 
-jest.mock('mermaid', () => ({
+jest.mock('@mermaid-js/diagram-flowchart', () => ({
+  __esModule: true,
+  flowchart: {},
+}));
+
+jest.mock('@mermaid-js/mermaid-base', () => ({
   __esModule: true,
   default: {
     initialize: mockMermaidInitialize,
+    registerPlugins: jest.fn(),
     parse: mockMermaidParse,
     render: mockMermaidRender,
   },
