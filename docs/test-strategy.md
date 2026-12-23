@@ -138,11 +138,15 @@ sr-query-builder（CI なし・ローカル規律運用）とは異なり、本�
 
 | 段階 | タイミング | ジョブ |
 |---|---|---|
-| CI-1 | スケルトン PR から | `typecheck` + `jest`（カバレッジ 100% 込み） + `lint` + `lint:css` + `dev` ビルド |
+| CI-1 | スケルトン PR から | `typecheck` + `jest`（カバレッジ 100% 込み） + `lint` + `lint:css` + `dev` ビルド + 本番ビルドの構文検査・予算検査 |
 | CI-2 | フェーズ 2〜3（E2E spec が安定してから）→ **導入済み 2026-07-03** | Playwright E2E を `e2e` ジョブとして追加（`npx playwright install --with-deps chromium` + `npm run test:e2e`。`check` とは `needs:` なしの並列実行）。~~`fetch-pdfs.ps1` で PDF 取得~~【注記 2026-07-03: 当初想定と異なり、ルート別 E2E は spec 内で合成する minimal PDF を stub 配信しており実 PDF fixture（§2.2 第 1 層）を参照しないため、CI での fixture 取得は不要。実 PDF は anchor-spike（`experiments/`）等の実弾検証用途】 |
 
 - 理由: カバレッジ 100% 強制と dev ビルド検証（作業原則 7）は CI がないと形骸化しやすい一方、E2E は画面が安定する前に CI に入れると flaky 対応コストが先行する
 - CI 導入後もローカルの `typecheck → test → test:e2e → lint → dev` を完了報告前の定型フローとして維持する（CI は安全網であって代替ではない）
+
+jest は `src/` を直接、E2E は圧縮しない開発用ビルドを検査するため、本番の圧縮で生じる破損はどちらでも検出できない。
+そこで `check` ジョブは本番ビルド直後に `npm run syntax:check -- dist` で圧縮後の構文を検査する。
+検出できるのは構文が壊れた場合だけで、構文が正しいまま動作だけ変わる破損の検出には製品版ビルドでの E2E が必要になる。現在は行っていない。
 
 ### 4.1 変わる値の転記検査
 
@@ -160,6 +164,7 @@ sr-query-builder（CI なし・ローカル規律運用）とは異なり、本�
 `.github/dependabot.yml` は npm と GitHub Actions を毎週月曜 09:00（日本時間）に点検する。
 マイナー・パッチ更新は npm の本番依存・開発依存、Actions ごとにまとめ、メジャー更新は個別 PR にする。
 各 ecosystem の同時 Open PR 上限は 10。更新 PR には通常の CI を適用し、移行が必要なら個別に対応する。
+圧縮で製品版の構文が壊れたため、webpack の 5.114.0・5.114.1・5.114.2 だけを更新対象から外す。5.114.3 以降は通常どおり CI で構文を検査する。
 
 `.github/workflows/weekly-check.yml` は毎週月曜 07:17（日本時間）と `workflow_dispatch` で実行する。
 Actions の `weekly-check` → `Run workflow` から手動実行し、次の独立した 3 ジョブを確認する。

@@ -9,6 +9,11 @@ updates:
       time: "09:00"
       timezone: Asia/Tokyo
     open-pull-requests-limit: 10
+    # webpack の圧縮が正しいコードを壊し、製品版が起動しなくなった。
+    # 5.114.3 以降は通常どおり更新 PR を受け、CI の構文検査で確かめる。
+    ignore:
+      - dependency-name: webpack
+        versions: ["5.114.0", "5.114.1", "5.114.2"]
     groups:
       production:
         dependency-type: production
