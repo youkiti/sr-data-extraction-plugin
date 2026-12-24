@@ -10,6 +10,7 @@ const base = 'https://openrouter.ai/api/v1';
 export const providers = {
   venice: { ...qwen, name: 'Venice', tag: 'venice/fp8', quantization: 'fp8', input: 0.04, output: 0.30 },
   'pearl-research': { ...qwen, name: 'Pearl Research', tag: 'pearl-research/fp8', quantization: 'fp8', input: 0.04, output: 0.30 },
+  coreweave: { ...qwen, name: 'CoreWeave', tag: 'coreweave/bf16', quantization: 'bf16', input: 0.06, output: 0.36 },
   modal: { ...qwen, name: 'Modal', tag: 'modal/fp8', quantization: 'fp8', input: 0.06, output: 0.36 },
   morph: { ...deepseek, name: 'Morph', tag: 'morph/fp8', quantization: 'fp8', input: 0.069, output: 0.265 },
   deepinfra: { ...deepseek, name: 'DeepInfra', tag: 'deepinfra/fp8', quantization: 'fp8', input: 0.098, output: 0.294 },
