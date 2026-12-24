@@ -112,3 +112,12 @@ test('段階判定の境界、改善レビュー数、獲得ゼロと未測定',
   assert.equal(few.primary.pass, false);
   assert.equal(few.loss.pass, true);
 });
+
+test('数字のない回答は数値回答に含めず、調整方法だけの指定も数える', () => {
+  const input = fixture();
+  input.runs.get(runKey('x', 'A', 3))!.items[1]!.value = 'not available';
+  input.rules.reviews['甲']!.B.answers.continuous!.adjustment = 'unadjusted';
+  const { summary } = scoreRules(input);
+  assert.equal(summary.diagnostics.A!.notFound.answered, 0);
+  assert.equal(summary.byReview.find(r => r.review === '甲')!.unspecified.B!.count, 10);
+});

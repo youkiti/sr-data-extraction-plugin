@@ -78,12 +78,19 @@ test('平均と標準偏差は表示桁を無視し、正解には印字を残�
   assert.equal(t.ambiguousRows, 2);
 });
 
-test('脚注中の独立した複数桁の正解だけを隠す', () => {
+test('同じ解析で層が異なるときは人数だけを統合する', () => {
+  const rows = ['男性', '女性'].map(subgroup => ({ ...row(subgroup), subgroup }));
+  const t = build([analysis('a', rows)]);
+  assert.equal(t.cells, 6);
+  assert.deepEqual(t.items[1]!.fields, ['experimental_cases', 'control_cases']);
+});
+
+test('脚注中の独立した正解は一桁でも隠す', () => {
   const a = row('a');
   a.markers = ['a', 'b', 'c'];
   const t = build([analysis('a', [a], { footnotes: { a: '計12人', b: '312人', c: '3件' } })]);
-  assert.equal(t.maskedFootnotes, 1);
-  assert.equal(t.items[0]!.footnotes, '312人 3件');
+  assert.equal(t.maskedFootnotes, 2);
+  assert.equal(t.items[0]!.footnotes, '312人');
   assert.equal(t.items[0]!.subgroup, '全体');
 });
 

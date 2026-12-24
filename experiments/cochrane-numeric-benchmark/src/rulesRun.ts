@@ -1,8 +1,9 @@
-import { readdir } from 'node:fs/promises';
+import { mkdir, open, readdir, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import * as extraction from '../../../src/features/extraction/skills/extractData';
+import { AiOutputFormatError } from '../../../src/features/extraction/validateAiOutput';
+import { EXTRACT_DATA_PROMPT_VERSION, parseExtractDataResponse } from '../../../src/features/extraction/skills/extractData';
 import type { ChatResponse, LLMProvider } from '../../../src/lib/llm/LLMProvider';
 import { mulberry32 } from './bootstrap';
 import { apiConcurrency, requestSettings, RUN_LABEL, readSubset } from './config';
@@ -16,10 +17,10 @@ import { assertReaskTargets, canReask, mergeReasks } from './reask';
 import { harnessCommit, readRunState } from './resume';
 import { classifyFailure, errorInfo, failureClass, retryDecision } from './retry';
 import { Budget, congested, Pacer, reservation } from './rulesBudget';
-import { digest, loadRules, loadTasks, rulesRoot, withCondition, type Condition, type LoadedTask } from './rulesData';
+import { digest, loadRules, loadTasks, rulesRoot, withCondition, type Condition, type LoadedTask, type RunSource } from './rulesData';
 import { anchorItems } from './runner';
 
-const version = extraction.EXTRACT_DATA_PROMPT_VERSION;
+const version = EXTRACT_DATA_PROMPT_VERSION;
 
 export function jobOrder<T>(studies: readonly T[], conditions: readonly Condition[], repeats: number) {
   const random = mulberry32(20261224);
@@ -68,7 +69,41 @@ async function initialSpend(dir: string) {
   return total;
 }
 
+function transient(entry: LedgerEntry) {
+  const status = entry.httpStatus ?? null;
+  return entry.outcome === 'request_failed' && status !== 429 &&
+    (status === 408 || congested(status) || entry.failureClass === 'network' ||
+      entry.finishReason === 'timeout' || entry.finishReason === 'malformed');
+}
+
 export async function main(deps: Dependencies = {}): Promise<number> {
+  const plan = await prepare();
+  if (plan.dry) return run(deps, plan);
+  const dir = plan.runs;
+  await mkdir(dir, { recursive: true });
+  const file = path.join(dir, '_running.lock');
+  const lock = await open(file, 'wx').catch(async (error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EEXIST') throw error;
+    if (Date.now() - (await stat(file)).mtimeMs < 120000) throw new Error('同じルートで別の実行が進行中です');
+    await unlink(file);
+    return open(file, 'wx');
+  });
+  const timer = setInterval(() => {
+    const now = new Date();
+    lock.utimes(now, now).catch(() => console.error('実行ロックを更新できません'));
+  }, 30000);
+  timer.unref();
+  try {
+    return await run(deps, plan);
+  } finally {
+    clearInterval(timer);
+    const own = await lock.stat();
+    await lock.close();
+    if ((await stat(file)).ino === own.ino) await unlink(file);
+  }
+}
+
+async function prepare() {
   const env = process.env;
   const slug = selectRoute(env);
   const root = rulesRoot();
@@ -93,18 +128,35 @@ export async function main(deps: Dependencies = {}): Promise<number> {
   const tasks = all.filter(t => keys.includes(t.study.studyKey));
   if (!tasks.length || !conditions.length) throw new Error('対象の研究または条件がありません');
   const runs = path.join(root, 'runs');
+  return { env, slug, dry, n, reask, parallel, repeats, conditions, limit, rules, tasks, runs };
+}
+
+async function run(deps: Dependencies, plan: Awaited<ReturnType<typeof prepare>>): Promise<number> {
+  const { env, slug, dry, n, reask, parallel, repeats, conditions, limit, rules, tasks, runs } = plan;
   const dir = path.join(runs, RUN_LABEL);
   const ledger = path.join(dir, '_ledger.jsonl');
   const manifest = path.join(dir, '_inputs.json');
   const hashes = await readOptional<Record<string, string>>(manifest) ?? {};
-  const previous = new Set((await readLedger(ledger)).map(e => e.runId));
+  const sourceFile = path.join(dir, '_sources.json');
+  const sources = await readOptional<Record<string, RunSource>>(sourceFile) ?? {};
+  const history = await readLedger(ledger);
+  const previous = new Set(history.map(e => e.runId));
+  let succeeded = history.some(e => e.outcome === 'ok');
+  const failures = new Map<string, number>();
+  function countFailure(entry: LedgerEntry) {
+    const key = entry.runId + ':' + entry.chunk;
+    const count = (failures.get(key) ?? 0) + 1;
+    failures.set(key, count);
+    return count;
+  }
+  for (const entry of history) if (transient(entry)) countFailure(entry);
   const budget = new Budget(limit, await initialSpend(runs));
   const commit = await harnessCommit();
   const rulesHash = digest(rules);
   const queue: Job[] = [];
   const jobs = jobOrder(tasks, conditions, repeats);
   const chunkPath = (id: string, i: number) => path.join(dir, '_chunks', `${id}.c${i}.json`);
-  let done = 0, failed = 0, firstCount = 0, extraCount = 0, tokens = 0;
+  let done = 0, failed = 0, firstCount = 0, extraCount = 0, tokens = 0, extraTokens = 0, pending = 0;
   for (const { task, condition, repeat } of jobs) {
     const { docs } = task;
     const selected = withCondition(task.study, condition, rules);
@@ -113,13 +165,14 @@ export async function main(deps: Dependencies = {}): Promise<number> {
     const runId = `${condition}__r${repeat}__${study.stem}`;
     const file = path.join(dir, runId + '.json');
     const requests = buildStudyRequests(study, docs, null, n);
+    sources[runId] = { n, reask, modelId, apiModel, slug, version, commit, rulesHash, files: task.hashes };
     const hash = digest({ requests: requests.map(({ messages, chatOptions }) => ({ messages, chatOptions })),
-      n, reask, modelId, apiModel, slug, version, commit, rulesHash, files: task.hashes });
+      ...sources[runId] });
     const state = await readRunState(file);
     if (hashes[runId] !== hash && (Object.hasOwn(hashes, runId) || previous.has(runId) || state.kind !== 'missing'))
       throw new Error('入力のハッシュが違います。新しい BENCH_RUN_LABEL を使ってください');
     hashes[runId] = hash;
-    if (state.kind === 'parsed' && state.outcome !== 'request_failed') {
+    if (state.kind === 'parsed') {
       done++;
       if (state.outcome !== 'ok') failed++;
       continue;
@@ -127,34 +180,40 @@ export async function main(deps: Dependencies = {}): Promise<number> {
     queue.push({ study, docs, condition, repeat, runId, file });
     if (!dry) continue;
     const saved: ChunkRecord[] = [];
+    let missingTokens = 0;
     for (const r of requests) {
       const record = await readChunk(chunkPath(runId, r.chunk), false);
       if (record) saved.push(record);
-      else {
-        firstCount++;
-        tokens += Math.ceil(promptCharacters(r.messages) / 4);
-      }
+      else missingTokens += Math.ceil(promptCharacters(r.messages) / 4);
     }
+    if (saved.some(record => record.outcome === 'request_failed')) continue;
+    const before = firstCount + extraCount;
+    firstCount += requests.length - saved.length;
+    tokens += missingTokens;
     if (canReask(saved)) {
+      extraTokens += missingTokens;
       extraCount += requests.length - saved.length;
       for (const record of saved) {
         const extra = buildReaskRequest(study, docs, record, requests.length);
         if (extra && !await readChunk(chunkPath(runId, extra.chunk), false)) {
           extraCount++;
-          tokens += Math.ceil(promptCharacters(extra.messages) / 4);
+          extraTokens += Math.ceil(promptCharacters(extra.messages) / 4);
         }
       }
     }
+    if (firstCount + extraCount > before) pending++;
   }
   if (dry) {
     const factor = Number(env.BENCH_EST_INPUT_FACTOR ?? 1.3);
     const output = Number(env.BENCH_EST_OUTPUT_TOKENS ?? 48000);
     if (!(factor > 0 && output >= 0 && Number.isFinite(factor + output))) throw new Error('見積もり設定が不正です');
-    const estimate = guardCostUsd(modelId, tokens * factor, output * queue.length);
     console.log(`研究 ${tasks.length}、レビュー ${new Set(tasks.map(t => t.study.reviewId)).size}、完了済み ${done}`);
     for (const c of conditions) console.log(`条件 ${c} のジョブ ${tasks.length * repeats}`);
-    console.log(`初回依頼 ${firstCount}、追加最大 ${extraCount}、推定入力 ${tokens} トークン（倍率 ${factor}）`);
-    console.log(`推定費用 割引前 $${estimate.toFixed(6)}、半額 $${(estimate / 2).toFixed(6)}`);
+    console.log(`初回依頼 ${firstCount}、追加最大 ${extraCount}`);
+    for (const [label, input] of [['初回のみ', tokens], ['聞き直し込み', tokens + extraTokens]] as const) {
+      const estimate = guardCostUsd(modelId, input * factor, output * pending);
+      console.log(`${label} 推定入力 ${input} トークン（倍率 ${factor}）、推定費用 割引前 $${estimate.toFixed(6)}、半額 $${(estimate / 2).toFixed(6)}`);
+    }
     return 0;
   }
 
@@ -181,6 +240,7 @@ export async function main(deps: Dependencies = {}): Promise<number> {
     }
     await writeJsonAtomic(manifest, hashes);
   }
+  await writeJsonAtomic(sourceFile, sources);
 
   async function execute(job: Job, request: Request, count: number): Promise<ChunkRecord | null> {
     const { study, runId, condition, repeat } = job;
@@ -219,11 +279,17 @@ export async function main(deps: Dependencies = {}): Promise<number> {
         try { assertRoute(slug, route); }
         catch (error) { mismatch = error; stop ||= 1; outcome = 'request_failed'; }
         if (!mismatch) {
+          let parsed;
           try {
-            const parsed = extraction.parseExtractDataResponse(response.text, request.fields, request.documentCount);
+            parsed = parseExtractDataResponse(response.text, request.fields, request.documentCount);
+          } catch (error) {
+            if (!(error instanceof AiOutputFormatError)) throw error;
+            outcome = 'format_error';
+          }
+          if (parsed) {
             items = anchorItems(parsed.items, job.docs);
             rejected = parsed.rejected;
-          } catch { outcome = 'format_error'; }
+          }
         }
       }
       const usage = response ? {
@@ -245,23 +311,31 @@ export async function main(deps: Dependencies = {}): Promise<number> {
         generationId: route.id ?? null, costUsd: route.costUsd ?? null, tokensReasoning: route.tokensReasoning };
       await append(entry);
       if (mismatch) throw mismatch;
+      if (outcome === 'ok') succeeded = true;
       if (!response) {
         if (stopped()) return null;
         const busy = congested(status);
-        if (kind === 'retryable' && attempt < (busy ? 8 : 3)) {
+        const temporary = transient(entry);
+        const cumulative = temporary ? countFailure(entry) : 0;
+        if (kind === 'retryable' && cumulative < 24 && attempt < (busy ? 8 : 3)) {
           if (!busy) await wait(retryDecision(kind, attempt, retryAfterMs).waitMs);
           continue;
         }
-        if (!reaskTargets || lost || busy || (status !== null && status >= 400) || info.failureKind === 'malformed') return null;
+        if (status === 429 || (temporary && cumulative < 24)) return null;
+        if (!temporary && info.failureKind !== 'output_limit' && !succeeded) {
+          console.error('このラベルで成功した依頼がないため設定エラーとして停止します ' + runId);
+          stop ||= 1;
+          return null;
+        }
       }
       const record: ChunkRecord = { runId, model: modelId, studyKey: study.studyKey, chunk, outcomeIds, reaskTargets,
         finishReason, outcome, elapsedMs, ...usage, guardCostUsd: cost, responseModel: entry.responseModel,
         tier: study.tier, reviewId: study.reviewId, promptVersion: version, executedAt: attemptAt, attempts: attempt,
         thoughtsTokens: route.tokensReasoning ?? response?.thoughtsTokensOut ?? null,
         sentSettings: response?.sentSettings ?? null, listCostUsd: cost, reportCostUsd: route.costUsd ?? cost,
-        attemptsGuardCostUsd, error: outcome === 'ok' ? null : outcome === 'format_error' ? '応答形式が不正です' : '聞き直しに失敗しました',
+        attemptsGuardCostUsd, error: outcome === 'ok' ? null : outcome === 'format_error' ? '応答形式が不正です' : '依頼に失敗しました',
         items, rejected, rawText: response?.text ?? null };
-      if (response) await writeJsonAtomic(file, record);
+      await writeJsonAtomic(file, record);
       return record;
     }
     return null;
@@ -277,8 +351,10 @@ export async function main(deps: Dependencies = {}): Promise<number> {
         const record = await execute(job, request, requests.length);
         if (!record) break;
         first.push(record);
+        if (record.outcome === 'request_failed') break;
       }
-      if (first.length !== requests.length) continue;
+      const failure = first.find(r => r.outcome === 'request_failed');
+      if (!failure && first.length !== requests.length) continue;
       let complete = true;
       if (canReask(first)) for (const record of first) {
         const request = buildReaskRequest(job.study, job.docs, record, first.length);
@@ -289,6 +365,11 @@ export async function main(deps: Dependencies = {}): Promise<number> {
       }
       if (!complete) continue;
       const run = mergeReasks(job.study, first, extra);
+      if (failure) {
+        run.outcome = failure.outcome;
+        run.error = failure.error;
+        run.finishReason = failure.finishReason;
+      }
       await writeJsonAtomic(job.file, run);
       done++;
       if (run.outcome !== 'ok') failed++;

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readdir } from 'node:fs/promises';
+import { mkdtemp, rm, readdir, utimes } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { RUN_LABEL } from './config';
-import { writeJson } from './io';
+import { readJson, writeJson } from './io';
 import { readLedger } from './ledger';
 import { apiModel, modelId } from './openrouter';
+import type { RuleTask, RunSource } from './rulesData';
 import { QUESTIONS } from './rulesQuestionnaire';
 import { jobOrder, main } from './rulesRun';
 
@@ -51,7 +52,7 @@ async function fixture(run: (root: string, dir: string) => Promise<void>) {
   }
 }
 
-function fake(status = 0, provider = 'Venice') {
+function fake(status: number | string = 0, provider = 'Venice', text = '[]') {
   const sent: string[] = [];
   let time = 0;
   const deps: NonNullable<Parameters<typeof main>[0]> = {
@@ -59,9 +60,9 @@ function fake(status = 0, provider = 'Venice') {
     factory: (_, __, report) => ({
       async chat(messages, options) {
         sent.push(JSON.stringify({ messages, options }));
-        if (status) throw Object.assign(new Error('模擬失敗'), { status });
+        if (status) throw Object.assign(new Error('模擬失敗'), typeof status === 'number' ? { status } : { failureKind: status });
         report({ model: apiModel, provider, costUsd: 0.001 });
-        return { text: '[]', tokensIn: 100, tokensOut: 50000, cachedTokensIn: null, raw: null };
+        return { text, tokensIn: 100, tokensOut: 50000, cachedTokensIn: null, raw: null };
       },
     }),
   };
@@ -138,4 +139,95 @@ test('反復を追加しても既存のジョブは再送しない', () => fixtu
   process.env.BENCH_RULES_REPEATS = '3';
   assert.equal(await main(deps), 0);
   assert.equal(sent.length, 6);
+}));
+
+const id = 'B__r1__one';
+const outcome = async (dir: string, name = id) =>
+  (await readJson<{ outcome: string }>(path.join(dir, name + '.json'))).outcome;
+
+test('形式不正の応答は形式エラーとして記録する', () => fixture(async (_, dir) => {
+  assert.equal(await main(fake(0, 'Venice', '{}').deps), 0);
+  assert.equal(await outcome(dir), 'format_error');
+}));
+
+test('サーバー障害は再開を含めて24回で確定し、混雑は数えない', () => fixture(async (_, dir) => {
+  const busy = fake(429), server = fake(503);
+  for (let i = 0; i < 3; i++) assert.equal(await main(busy.deps), 1);
+  assert.equal(busy.sent.length, 24);
+  assert.ok(!(await readdir(dir)).includes(id + '.json'));
+  for (const code of [1, 1, 0]) assert.equal(await main(server.deps), code);
+  assert.equal(server.sent.length, 24);
+  assert.equal(await outcome(dir), 'request_failed');
+  assert.equal(await outcome(dir, '_chunks/' + id + '.c0'), 'request_failed');
+}));
+
+test('成功前の400は設定エラーとして停止し、成功後の400は確定して再送しない', () => fixture(async (_, dir) => {
+  const { sent, deps } = fake(400);
+  assert.equal(await main(deps), 1);
+  assert.ok(!(await readdir(dir)).includes('_chunks'));
+  assert.equal(await main(fake().deps), 0);
+  process.env.BENCH_RULES_REPEATS = '2';
+  assert.equal(await main(deps), 0);
+  assert.equal(await outcome(dir, 'B__r2__one'), 'request_failed');
+  assert.equal(await main(deps), 0);
+  assert.equal(sent.length, 2);
+  const sources = await readJson<Record<string, RunSource>>(path.join(dir, '_sources.json'));
+  assert.deepEqual(Object.keys(sources).sort(), [id, 'B__r2__one']);
+  assert.ok(sources[id]!.rulesHash && sources[id]!.files['texts/doc.json'] && sources[id]!.files['tasks/one.json']);
+  assert.equal(sources[id]!.modelId, modelId);
+}));
+
+test('聞き直しの確定失敗は保存して初回の結果を残す', () => fixture(async (_, dir) => {
+  process.env.BENCH_COST_LIMIT_USD = '0.03';
+  assert.equal(await main(fake().deps), 1);
+  process.env.BENCH_COST_LIMIT_USD = '1';
+  assert.equal(await main(fake('content_filter').deps), 0);
+  assert.equal(await outcome(dir, '_chunks/' + id + '.c1'), 'request_failed');
+  assert.equal(await outcome(dir), 'ok');
+}));
+
+test('出力上限は3回で確定し、残りの初回依頼を送らず、集約前に止まっても再送しない', () => fixture(async (root, dir) => {
+  process.env.BENCH_FIELDS_PER_REQUEST = '1';
+  const file = path.join(root, 'tasks', 'one.json');
+  const task = await readJson<RuleTask>(file);
+  task.items.push({ ...task.items[0]!, row_id: 'second' });
+  task.gold.second = task.gold.row!;
+  await writeJson(file, task);
+  const { sent, deps } = fake('output_limit');
+  assert.equal(await main(deps), 0);
+  assert.equal(await outcome(dir), 'request_failed');
+  await rm(path.join(dir, id + '.json'));
+  process.env.BENCH_DRY_RUN = '1';
+  const logs: string[] = [];
+  console.log = line => logs.push(String(line));
+  assert.equal(await main(deps), 0);
+  assert.ok(logs.includes('初回依頼 0、追加最大 0'));
+  delete process.env.BENCH_DRY_RUN;
+  assert.equal(await main(deps), 0);
+  assert.equal(await outcome(dir), 'request_failed');
+  assert.equal(sent.length, 3);
+}));
+
+test('試算では初回と聞き直し込みの入力と費用を分ける', () => fixture(async () => {
+  process.env.BENCH_DRY_RUN = '1';
+  const logs: string[] = [];
+  console.log = line => logs.push(String(line));
+  assert.equal(await main(), 0);
+  const inputs = logs.filter(s => s.includes('推定費用')).map(s => Number(s.match(/推定入力 (\d+)/)?.[1]));
+  assert.equal(inputs.length, 2);
+  assert.ok(inputs[0]! > 0);
+  assert.equal(inputs[1], 2 * inputs[0]!);
+}));
+
+test('新しいロックを拒み、古いロックを引き継ぎ、正常時も例外時も解除する', () => fixture(async root => {
+  const dir = path.join(root, 'runs'), file = path.join(dir, '_running.lock');
+  await writeJson(file, {});
+  const { deps } = fake();
+  await assert.rejects(main(deps), /進行中/);
+  await utimes(file, 0, 0);
+  assert.equal(await main(deps), 0);
+  assert.ok(!(await readdir(dir)).includes('_running.lock'));
+  process.env.BENCH_RULES_REPEATS = '2';
+  await assert.rejects(main(fake(0, 'other').deps), /提供元/);
+  assert.ok(!(await readdir(dir)).includes('_running.lock'));
 }));

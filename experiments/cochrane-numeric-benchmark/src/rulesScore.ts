@@ -1,7 +1,7 @@
 import { mulberry32, quantile } from './bootstrap';
 import type { EvalValue, Study } from './evaluationSet';
 import type { Condition, RulesFile } from './rulesData';
-import { QUESTIONS } from './rulesQuestionnaire';
+import { QUESTIONS, isUnspecified } from './rulesQuestionnaire';
 import { answerState, type AnswerState, type ScoreRun } from './score';
 
 interface Label {
@@ -132,6 +132,7 @@ export function scoreRules(input: Input) {
     if (!runs.has(runKey(stem, c, r))) missing++;
   if (missing) throw new Error('実行結果の不足件数 ' + missing);
 
+  const numeric = new Map(conditions.map(c => [c, 0]));
   const quality = new Map(conditions.map(c => [c, { failed: 0, quoted: 0, anchored: 0 }]));
   const cells: Cell[] = [];
   let unknown = 0;
@@ -149,6 +150,10 @@ export function scoreRules(input: Input) {
         for (const { cell, value } of known) {
           const answer = answerState(value, run);
           cell.states.get(c)!.push(answer.state);
+          if (cell.label === 'not_found' && ['match', 'wrong_value', 'multiple_values'].includes(answer.state) &&
+            answer.candidates.some(item => !item.notReported && /\d/.test(item.value ?? ''))) {
+            numeric.set(c, numeric.get(c)! + 1);
+          }
           for (const item of answer.candidates) if (item.quote?.trim()) {
             q.quoted++;
             if (item.anchorStatus && item.anchorStatus !== 'failed') q.anchored++;
@@ -176,19 +181,17 @@ export function scoreRules(input: Input) {
     const pair = rules.reviews[review];
     const unspecified = Object.fromEntries(conditions.map(c => {
       if (c !== 'A' && !pair?.[c]) throw new Error('規則が不足しています');
-      const n = QUESTIONS.filter(q => c === 'A' || pair![c].answers[q.id]?.choice === 'unspecified').length;
+      const n = QUESTIONS.filter(q => c === 'A' || isUnspecified(pair![c].answers[q.id]!)).length;
       return [c, { count: n, total: QUESTIONS.length, share: n / QUESTIONS.length }] as const;
     }));
     return { review, scores: breakdown(available.filter(v => v.review === review)), unspecified };
   });
   const byKind = Object.fromEntries(['n', 'cases', 'mean', 'sd'].map(kind =>
     [kind, breakdown(available.filter(v => v.field.endsWith('_' + kind)))] as const));
-  const numeric = (c: Condition) => absent.reduce((n, v) => n + v.states.get(c)!
-    .filter(s => ['match', 'wrong_value', 'multiple_values'].includes(s)).length, 0);
-  const base = conditions.includes('A') ? numeric('A') : null;
+  const base = conditions.includes('A') ? numeric.get('A')! : null;
   const diagnostics = Object.fromEntries(conditions.map(c => {
     const q = quality.get(c)!;
-    const answered = numeric(c), total = absent.length * repeats;
+    const answered = numeric.get(c)!, total = absent.length * repeats;
     return [c, { ...q, anchorRate: ratio(q.anchored, q.quoted),
       notFound: { answered, total, share: ratio(answered, total),
         points: base === null ? null : ratio((answered - base) * 100, total) },

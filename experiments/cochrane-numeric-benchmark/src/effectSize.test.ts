@@ -108,3 +108,11 @@ test('片群の全員に起きたときの補正、標準偏差ゼロの推定�
   assert.deepEqual(checkTotals(total('57', '58')).map(c => c.ok), [true, true]);
   assert.deepEqual(checkTotals(total('56', '58')).map(c => c.ok), [false, true]);
 });
+
+test('推定値と両端を同じ推定値・標準誤差で再現できる場合だけ丸めを認める', () => {
+  const r = row('0.10', '-1.02', '1.02');
+  r.experimental = r.control = { mean: '0.0', sd: '1.0', n: '10' };
+  assert.equal(cont(r).reason, 'effect_mismatch');
+  r.effect = row('0.08', '-0.80', '0.96').effect;
+  assert.equal(cont(r).status, 'verified_input_rounding');
+});

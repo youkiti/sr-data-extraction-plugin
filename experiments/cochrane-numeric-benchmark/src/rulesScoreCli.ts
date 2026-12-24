@@ -1,10 +1,11 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { EXTRACT_DATA_PROMPT_VERSION } from '../../../src/features/extraction/skills/extractData';
 import { writeJsonAtomic } from './chunk';
 import { readSubset, RUN_LABEL } from './config';
 import { readJson, readOptional } from './io';
-import { loadRules, loadTasks, rulesRoot } from './rulesData';
+import { assertRunSources, digest, loadRules, loadTasks, rulesRoot, type RunSource } from './rulesData';
 import { assertLocked } from './rulesLock';
 import { runKey, scoreRules, type Labels } from './rulesScore';
 import type { RunRecord } from './runner';
@@ -68,21 +69,28 @@ const conditions = [...new Set(readSubset('BENCH_CONDITIONS', ['A', 'B', 'C'] as
 const repeats = Number(process.env.BENCH_RULES_REPEATS ?? 3);
 if (!Number.isSafeInteger(repeats) || repeats < 1) throw new Error('反復数が不正です');
 await assertLocked(root, 'allocation', ['allocation.json', 'tasks']);
+await assertLocked(root, 'texts', ['texts']);
 await assertLocked(root, 'gold', ['gold']);
 await assertLocked(root, 'rules-final', ['rules.json']);
 const rules = await loadRules(root);
 if (rules.status !== 'final') throw new Error('確定した規則が必要です');
-const studies = (await loadTasks(root, 'score')).map(t => t.study);
+const tasks = await loadTasks(root, 'score');
+const studies = tasks.map(t => t.study);
+const rulesHash = digest(rules);
+const sources = await readOptional<Record<string, RunSource>>(path.join(root, 'runs', RUN_LABEL, '_sources.json')) ?? {};
+const expected: Record<string, Pick<RunSource, 'rulesHash' | 'files' | 'version'>> = {};
 const labels = new Map<string, Labels>();
 const runs = new Map<string, RunRecord>();
-for (const { stem } of studies) {
+for (const { study: { stem }, hashes } of tasks) {
   labels.set(stem, await readJson<Labels>(path.join(root, 'gold', stem + '.json')));
   for (const c of conditions) for (let r = 1; r <= repeats; r++) {
     const id = runKey(stem, c, r);
+    expected[id] = { rulesHash, files: hashes, version: EXTRACT_DATA_PROMPT_VERSION };
     const run = await readOptional<RunRecord>(path.join(root, 'runs', RUN_LABEL, id + '.json'));
     if (run) runs.set(id, run);
   }
 }
+assertRunSources(sources, expected);
 const result = scoreRules({ studies, labels, rules, runs, conditions, repeats, plotRate, medianMinutes });
 const out = path.join(root, 'scores', RUN_LABEL);
 await writeJsonAtomic(path.join(out, 'summary.json'), result.summary);

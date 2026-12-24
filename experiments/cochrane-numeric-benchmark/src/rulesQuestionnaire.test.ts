@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { QUESTIONS, renderRules, validateRuleSet, type RuleSet } from './rulesQuestionnaire';
+import { QUESTIONS, RULE_PRIORITY, renderRules, validateRuleSet, type RuleSet } from './rulesQuestionnaire';
 import { protocolContext } from './schema';
 
 const blank = (): RuleSet => ({
@@ -21,7 +21,7 @@ test('未指定の詳細と不要な例外を除き、調整だけの指定を�
   rules.exceptions.push({ outcome: 'pain', question: 'population', answer: { choice: 'unspecified' } });
   assert.equal(renderRules(rules), null);
   rules.answers.continuous!.adjustment = 'adjusted';
-  assert.equal(renderRules(rules), 'Selection rules set by the review authors before extraction:\n1. Use adjusted results.');
+  assert.equal(renderRules(rules), 'Selection rules set by the review authors before extraction:\n' + RULE_PRIORITY + '\n1. Use adjusted results.');
   rules.answers.population = { choice: 'itt' };
   assert.match(renderRules(rules)!, /pain: no rule applies/);
 });

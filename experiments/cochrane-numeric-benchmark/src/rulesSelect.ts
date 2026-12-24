@@ -94,7 +94,7 @@ const subset = (a: Set<string>, b: Set<string>) => [...a].every(word => b.has(wo
 
 export function buildTask(study: string, plots: PlotFile, stem: string, seed: number, cap = 44) {
   const merged: { kept: Cell; dropped: Cell }[] = [];
-  const seen = new Map<string, { cell: Cell; words: Set<string> }[]>();
+  const seen = new Map<string, { cell: Cell; words: Set<string>; analysisId: string; subgroup: PlotRow['subgroup'] }[]>();
   const texts = new Map<string, number>();
   const entries: { analysis: PlotAnalysis; item: TaskItem; values: Record<string, string> }[] = [];
   let maskedFootnotes = 0;
@@ -113,15 +113,16 @@ export function buildTask(study: string, plots: PlotFile, stem: string, seed: nu
         const field = side + '_' + kind;
         const value = arm[kind];
         if (!value || !arm.n) throw new Error('検証済みの行に欠損があります');
-        if (value.replace(/\D/g, '').length >= 2) sensitive.add(decimalText(value) ?? value);
+        sensitive.add(decimalText(value) ?? value);
         const key = JSON.stringify([label, time, kind, decimalText(value) ?? value, decimalText(arm.n)]);
         const group = seen.get(key) ?? [];
-        const prior = group.find(p => kind === 'n' || subset(words, p.words) || subset(p.words, words));
+        const prior = group.find(p => kind === 'n' ||
+          ((p.analysisId !== a.analysisId || p.subgroup === row.subgroup) && (subset(words, p.words) || subset(p.words, words))));
         const cell = { row_id, field };
         if (prior) merged.push({ kept: prior.cell, dropped: cell });
         else {
           values[field] = value;
-          group.push({ cell, words });
+          group.push({ cell, words, analysisId: a.analysisId, subgroup: row.subgroup });
           seen.set(key, group);
         }
       }

@@ -26,7 +26,7 @@ export async function checkEndpoint(slug: Slug, fetchImpl: typeof fetch = fetch)
   const json = await res.json() as { data?: { endpoints?: Endpoint[] } };
   const pin = providers[slug];
   const entry = json.data?.endpoints?.find(e => e.tag === pin.tag);
-  if (!entry || !['fp8', 'bf16'].includes(entry.quantization)) throw new Error('提供元または量子化が一致しません');
+  if (!entry || entry.quantization !== pin.quantization) throw new Error('提供元または量子化が一致しません');
   const price = entry.pricing;
   const discount = price?.discount ?? 0;
   const valid = (value: string, max: number) => value != null && String(value).trim() !== '' &&
@@ -50,7 +50,7 @@ export function routeFetch(slug: Slug, report: (info: RouteInfo) => void, fetchI
     const timeout = AbortSignal.timeout(600_000);
     const signal = init?.signal ? AbortSignal.any([timeout, init.signal]) : timeout;
     const body = JSON.stringify({ ...JSON.parse(String(init?.body)), provider: {
-      only: [slug], allow_fallbacks: false, data_collection: 'deny', quantizations: ['fp8', 'bf16'], require_parameters: true,
+      only: [providers[slug].tag], allow_fallbacks: false, data_collection: 'deny', quantizations: [providers[slug].quantization], require_parameters: true,
     }, usage: { include: true } });
     const res = await fetchImpl(url, { ...init, body, signal });
     const raw = await res.text();

@@ -27,8 +27,8 @@ test('提供元の固定と費用、再試行までの秒数を伝える', async
     assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
     const body = JSON.parse(String(init?.body));
     assert.equal(body.model, apiModel);
-    assert.deepEqual(body.provider, { only: ['venice'], allow_fallbacks: false, data_collection: 'deny',
-      quantizations: ['fp8', 'bf16'], require_parameters: true });
+    assert.deepEqual(body.provider, { only: ['venice/fp8'], allow_fallbacks: false, data_collection: 'deny',
+      quantizations: ['fp8'], require_parameters: true });
     assert.deepEqual(body.usage, { include: true });
     for (const k of ['temperature', 'max_tokens', 'reasoning_effort']) assert.ok(!(k in body));
     return Response.json({ provider: 'Venice', model: apiModel, choices: [{ message: { content: '[]' } }],
@@ -56,6 +56,6 @@ test('量子化の違い、タグの欠落、割引前の値上げを拒む', as
   const check = (change: object) => checkEndpoint('venice', async () =>
     Response.json({ data: { endpoints: [{ ...entry, ...change }] } }));
   await check({});
-  for (const change of [{ quantization: 'int4' }, { tag: '' }, { pricing: { ...pricing, prompt: '0.00000003' } }])
+  for (const change of [{ quantization: 'bf16' }, { quantization: 'int4' }, { tag: '' }, { pricing: { ...pricing, prompt: '0.00000003' } }])
     await assert.rejects(check(change));
 });

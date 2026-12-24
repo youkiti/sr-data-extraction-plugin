@@ -95,12 +95,15 @@ export function checkRow(analysis: Pick<PlotAnalysis, 'kind' | 'measure' | 'meth
   if (effect === 'not_estimable') return !computed || extremes ? pass('not_estimable_consistent') : fail('not_estimable_mismatch');
   if (!computed) return fail('not_estimable_mismatch');
   if (keys.some(k => !valid(effect[k]))) return fail('invalid_number');
-  const overlaps = (k: keyof Effect, range: Effect[]) => {
+  const bounds = (k: keyof Effect) => {
     const p = Number(effect[k]), tolerance = half(effect[k]) + Math.abs(p) * 1e-6;
-    const nums = range.map(v => v[k]);
-    return Math.min(...nums) <= p + tolerance && Math.max(...nums) >= p - tolerance;
+    return [p - tolerance, p + tolerance] as const;
   };
-  const exact = (v: Effect) => keys.every(k => overlaps(k, [v]));
+  const fits = (k: keyof Effect, v: Effect) => {
+    const [low, high] = bounds(k);
+    return low <= v[k] && v[k] <= high;
+  };
+  const exact = (v: Effect) => keys.every(k => fits(k, v));
   if (exact(computed)) return pass('verified');
   if (alternative && exact(alternative)) { computed = alternative; return pass('verified'); }
   if (cont) {
@@ -114,9 +117,17 @@ export function checkRow(analysis: Pick<PlotAnalysis, 'kind' | 'measure' | 'meth
       const v = continuous(code, n, m, corner);
       if (v) range.push(v);
     }
-    if (keys.every(k => overlaps(k, range))) return pass('verified_input_rounding');
+    // 半幅 h = z × 標準誤差。SMD でも推定値と標準誤差の範囲は独立とみなす。
+    const estimates = range.map(v => v.estimate);
+    const widths = range.map(v => (v.upper - v.lower) / 2);
+    const h1 = Math.min(...widths), h2 = Math.max(...widths);
+    const [e1, e2] = bounds('estimate'), [l1, l2] = bounds('lower'), [u1, u2] = bounds('upper');
+    // h の下限（h1, e-l2, u1-e）が各上限（h2, e-l1, u2-e）以下となる e の共通範囲。
+    const low = Math.max(Math.min(...estimates), e1, l1 + h1, u1 - h2, (l1 + u1) / 2);
+    const high = Math.min(Math.max(...estimates), e2, l2 + h2, u2 - h1, (l2 + u2) / 2);
+    if (low <= high) return pass('verified_input_rounding');
   }
-  return fail(overlaps('estimate', [computed]) ? 'interval_mismatch' : 'effect_mismatch');
+  return fail(fits('estimate', computed) ? 'interval_mismatch' : 'effect_mismatch');
 }
 
 type Field = 'experimental_n' | 'control_n' | 'experimental_cases' | 'control_cases';

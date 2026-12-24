@@ -92,3 +92,24 @@ export function withCondition(study: Study, condition: Condition, rules: RulesFi
   const text = renderRules(set);
   return { ...study, context: text ? { ...study.context, rules_text: text } : study.context };
 }
+
+export interface RunSource {
+  rulesHash: string; files: Record<string, string>; version: number; commit: string | null;
+  n: number; reask: boolean; modelId: string; apiModel: string; slug: string;
+}
+
+export function assertRunSources(sources: Record<string, RunSource>,
+  expected: Record<string, Pick<RunSource, 'rulesHash' | 'files' | 'version'>>) {
+  let first: RunSource | undefined;
+  for (const [id, target] of Object.entries(expected)) {
+    const source = sources[id];
+    if (!source) throw new Error(id + ' の入力記録がありません');
+    if (source.rulesHash !== target.rulesHash) throw new Error(id + ' の規則が一致しません');
+    if (!source.files || digest(source.files) !== digest(target.files)) throw new Error(id + ' の課題または本文が一致しません');
+    if (source.version !== target.version) throw new Error(id + ' のプロンプト版数が一致しません');
+    first ??= source;
+    for (const key of ['n', 'reask', 'modelId', 'apiModel', 'slug'] as const) {
+      if (source[key] == null || source[key] !== first[key]) throw new Error(id + ' の実行設定が一致しません ' + key);
+    }
+  }
+}

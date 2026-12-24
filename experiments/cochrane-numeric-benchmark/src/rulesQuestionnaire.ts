@@ -105,10 +105,17 @@ export function validateRuleSet(value: unknown): RuleSet {
   return { answers: Object.fromEntries(QUESTIONS.map(q => [q.id, answer(q, answers[q.id])])), exceptions };
 }
 
+export const RULE_PRIORITY = 'Where these rules conflict with the general instructions on which reported value to choose or how to calculate a value, follow these rules. Keep the quotation and output format requirements.';
+
+export function isUnspecified(a: RuleAnswer) {
+  return a.choice === 'unspecified' && (!a.adjustment || a.adjustment === 'unspecified');
+}
+
 export function renderRules(rules: RuleSet): string | null {
   const { answers, exceptions } = validateRuleSet(rules);
   let calculate = false;
   function sentence(q: Question, a: RuleAnswer) {
+    if (isUnspecified(a)) return '';
     const text = (id: string) => q.options.find(o => o.id === id)!.text;
     const { choice } = a;
     if (Array.isArray(choice)) return 'For the number of participants in a group, use the first of these that the article reports: ' +
@@ -126,5 +133,5 @@ export function renderRules(rules: RuleSet): string | null {
   if (!lines.length && !extra.length) return null;
   if (calculate) lines.push('If a number needed for the calculation is not in the article, answer "not reported".');
   if (extra.length) lines.push('Exceptions for single outcomes:', ...extra);
-  return ['Selection rules set by the review authors before extraction:', ...lines].join('\n');
+  return ['Selection rules set by the review authors before extraction:', RULE_PRIORITY, ...lines].join('\n');
 }
