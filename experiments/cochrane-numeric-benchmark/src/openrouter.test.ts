@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { apiConcurrency, MODELS, selectedModels } from './config';
-import { apiModel, assertRoute, checkEndpoint, modelId, routeFetch, routeProvider, selectRoute, type RouteInfo } from './openrouter';
+import { assertRoute, checkEndpoint, guardCostUsd, routeFetch, routeProvider, selectRoute, type RouteInfo } from './openrouter';
+
+const modelId = 'openrouter/qwen4-35b-a3b';
+const apiModel = 'qwen/qwen4-35b-a3b';
+const deepId = 'openrouter/deepseek-v4.1-flash';
+const deepApi = 'deepseek/deepseek-v4.1-flash-1214';
 
 test('専用の選択だけを許し既存の既定と並列上限を保つ', () => {
   const previous = process.env.BENCH_MODELS;
@@ -19,6 +24,44 @@ test('専用の選択だけを許し既存の既定と並列上限を保つ', ()
     if (previous === undefined) delete process.env.BENCH_MODELS;
     else process.env.BENCH_MODELS = previous;
   }
+});
+
+test('モデルに対応する提供元だけを選べる', () => {
+  for (const [model, other, slugs] of [[modelId, deepId, ['venice', 'pearl-research', 'modal']],
+    [deepId, modelId, ['morph', 'deepinfra']]] as const) {
+    for (const slug of slugs) {
+      assert.equal(selectRoute({ BENCH_MODELS: model, BENCH_PROVIDER_SLUG: slug }), slug);
+      assert.throws(() => selectRoute({ BENCH_MODELS: other, BENCH_PROVIDER_SLUG: slug }));
+    }
+  }
+  assert.throws(() => selectRoute({ BENCH_MODELS: deepId }), /BENCH_PROVIDER_SLUG/);
+  assert.throws(() => selectRoute({ BENCH_MODELS: modelId, BENCH_PROVIDER_SLUG: 'other' }));
+});
+
+test('提供元ごとの定価で監視費用を計算する', () => {
+  for (const [slug, input, output] of [['venice', 0.04, 0.30], ['pearl-research', 0.04, 0.30],
+    ['modal', 0.06, 0.36], ['morph', 0.069, 0.265], ['deepinfra', 0.098, 0.294]] as const) {
+    assert.equal(guardCostUsd(slug, 100, 200), (100 * input + 200 * output) / 1e6);
+  }
+});
+
+test('DeepSeek の確認と送信には短い日付を使い、応答では正式名も許す', async () => {
+  await checkEndpoint('morph', async url => {
+    assert.ok(String(url).endsWith(`/models/${deepApi}/endpoints`));
+    return Response.json({ data: { endpoints: [{ tag: 'morph/fp8', quantization: 'fp8',
+      pricing: { prompt: '0.000000069', completion: '0.000000265' } }] } });
+  });
+  const p = routeProvider('morph', 'dummy', () => {}, async (_, init) => {
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.model, deepApi);
+    assert.deepEqual(body.provider.only, ['morph/fp8']);
+    for (const k of ['temperature', 'reasoning', 'reasoning_effort']) assert.ok(!(k in body));
+    return Response.json({ choices: [{ message: { content: '[]' } }] });
+  });
+  await p.chat([]);
+  for (const model of [deepApi, 'deepseek/deepseek-v4.1-flash-20261214'])
+    assertRoute('morph', { provider: 'Morph', model });
+  assert.throws(() => assertRoute('morph', { provider: 'Morph', model: apiModel }));
 });
 
 test('提供元の固定と費用、再試行までの秒数を伝える', async () => {

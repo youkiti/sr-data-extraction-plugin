@@ -1,19 +1,36 @@
 import { createProvider } from '../../../src/lib/llm/providerFactory';
 
-export const modelId = 'openrouter/qwen4-35b-a3b';
-export const apiModel = 'qwen/qwen4-35b-a3b';
+const qwen = { modelId: 'openrouter/qwen4-35b-a3b', apiModel: 'qwen/qwen4-35b-a3b' };
+const deepseek = {
+  modelId: 'openrouter/deepseek-v4.1-flash', apiModel: 'deepseek/deepseek-v4.1-flash-1214',
+  canonical: 'deepseek/deepseek-v4.1-flash-20261214',
+};
 const base = 'https://openrouter.ai/api/v1';
+// 公開エンドポイント一覧の割引前の単価（2026-12-24、100 万トークンあたりの米ドル）。
 export const providers = {
-  venice: { name: 'Venice', tag: 'venice/fp8', quantization: 'fp8', input: 0.04, output: 0.30 },
-  'pearl-research': { name: 'Pearl Research', tag: 'pearl-research/fp8', quantization: 'fp8', input: 0.04, output: 0.30 },
+  venice: { ...qwen, name: 'Venice', tag: 'venice/fp8', quantization: 'fp8', input: 0.04, output: 0.30 },
+  'pearl-research': { ...qwen, name: 'Pearl Research', tag: 'pearl-research/fp8', quantization: 'fp8', input: 0.04, output: 0.30 },
+  modal: { ...qwen, name: 'Modal', tag: 'modal/fp8', quantization: 'fp8', input: 0.06, output: 0.36 },
+  morph: { ...deepseek, name: 'Morph', tag: 'morph/fp8', quantization: 'fp8', input: 0.069, output: 0.265 },
+  deepinfra: { ...deepseek, name: 'DeepInfra', tag: 'deepinfra/fp8', quantization: 'fp8', input: 0.098, output: 0.294 },
 } as const;
 export type Slug = keyof typeof providers;
 
 export function selectRoute(env: NodeJS.ProcessEnv): Slug {
-  if (env.BENCH_MODELS !== modelId) throw new Error(`BENCH_MODELS は ${modelId} のみ指定してください`);
-  const slug = env.BENCH_PROVIDER_SLUG ?? 'venice';
-  if (slug !== 'venice' && slug !== 'pearl-research') throw new Error('未対応の提供元です');
-  return slug;
+  const model = env.BENCH_MODELS;
+  if (model !== qwen.modelId && model !== deepseek.modelId)
+    throw new Error(`BENCH_MODELS は ${qwen.modelId} か ${deepseek.modelId} のいずれか 1 件を指定してください`);
+  const slug = env.BENCH_PROVIDER_SLUG ?? (model === qwen.modelId ? 'venice' : undefined);
+  if (!slug) throw new Error('BENCH_PROVIDER_SLUG を指定してください');
+  for (const key of Object.keys(providers) as Slug[]) {
+    if (key === slug && providers[key].modelId === model) return key;
+  }
+  throw new Error('指定したモデルと提供元の組み合わせには対応していません');
+}
+
+export function guardCostUsd(slug: Slug, tokensIn: number, tokensOut: number) {
+  const { input, output } = providers[slug];
+  return (tokensIn * input + tokensOut * output) / 1_000_000;
 }
 
 interface Endpoint {
@@ -21,10 +38,10 @@ interface Endpoint {
   pricing: { prompt: string; completion: string; discount?: number };
 }
 export async function checkEndpoint(slug: Slug, fetchImpl: typeof fetch = fetch) {
-  const res = await fetchImpl(`${base}/models/${apiModel}/endpoints`, { signal: AbortSignal.timeout(600_000) });
+  const pin = providers[slug];
+  const res = await fetchImpl(`${base}/models/${pin.apiModel}/endpoints`, { signal: AbortSignal.timeout(600_000) });
   if (!res.ok) throw Object.assign(new Error('提供元の確認に失敗しました'), { status: res.status });
   const json = await res.json() as { data?: { endpoints?: Endpoint[] } };
-  const pin = providers[slug];
   const entry = json.data?.endpoints?.find(e => e.tag === pin.tag);
   if (!entry || entry.quantization !== pin.quantization) throw new Error('提供元または量子化が一致しません');
   const price = entry.pricing;
@@ -41,7 +58,9 @@ export interface RouteInfo {
 }
 export function assertRoute(slug: Slug, info: RouteInfo) {
   const clean = (s: string) => s.toLowerCase().replace(/\s/g, '');
-  if (![slug, providers[slug].name].map(clean).includes(clean(info.provider ?? '')) || !info.model?.startsWith(apiModel))
+  const pin = providers[slug];
+  const matches = info.model?.startsWith(pin.apiModel) || ('canonical' in pin && info.model?.startsWith(pin.canonical));
+  if (![slug, pin.name].map(clean).includes(clean(info.provider ?? '')) || !matches)
     throw new Error('応答の提供元またはモデルが指定と異なります');
 }
 
@@ -81,7 +100,7 @@ export function routeProvider(slug: Slug, apiKey: string, report: (info: RouteIn
   const send = routeFetch(slug, report, impl);
   // 互換プロバイダによる構造化出力の内部再送は、予約のない別の通信になるため止める。
   let status: number | undefined;
-  return createProvider({ provider: 'openai_compatible', endpoint: base + '/chat/completions', apiKey, model: apiModel,
+  return createProvider({ provider: 'openai_compatible', endpoint: base + '/chat/completions', apiKey, model: providers[slug].apiModel,
     fetch: async (url, init) => {
       if (status !== undefined) throw Object.assign(new Error('構造化出力が拒否されました'), { status });
       const response = await send(url, init);

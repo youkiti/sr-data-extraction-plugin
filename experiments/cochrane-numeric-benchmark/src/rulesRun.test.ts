@@ -6,10 +6,12 @@ import test from 'node:test';
 import { RUN_LABEL } from './config';
 import { readJson, writeJson } from './io';
 import { readLedger } from './ledger';
-import { apiModel, modelId } from './openrouter';
+import { providers } from './openrouter';
 import type { RuleTask, RunSource } from './rulesData';
 import { QUESTIONS } from './rulesQuestionnaire';
 import { jobOrder, main } from './rulesRun';
+
+const { modelId } = providers.venice;
 
 test('各研究内で条件を混ぜ、同じ順序を再現する', () => {
   const order = () => jobOrder([1, 2, 3], ['A', 'B', 'C'], 3);
@@ -57,11 +59,11 @@ function fake(status: number | string = 0, provider = 'Venice', text = '[]') {
   let time = 0;
   const deps: NonNullable<Parameters<typeof main>[0]> = {
     now: () => time, wait: async ms => { time += ms; },
-    factory: (_, __, report) => ({
+    factory: (slug, __, report) => ({
       async chat(messages, options) {
         sent.push(JSON.stringify({ messages, options }));
         if (status) throw Object.assign(new Error('模擬失敗'), typeof status === 'number' ? { status } : { failureKind: status });
-        report({ model: apiModel, provider, costUsd: 0.001 });
+        report({ model: providers[slug].apiModel, provider, costUsd: 0.001 });
         return { text, tokensIn: 100, tokensOut: 50000, cachedTokensIn: null, raw: null };
       },
     }),
@@ -144,6 +146,30 @@ test('反復を追加しても既存のジョブは再送しない', () => fixtu
 const id = 'B__r1__one';
 const outcome = async (dir: string, name = id) =>
   (await readJson<{ outcome: string }>(path.join(dir, name + '.json'))).outcome;
+
+test('選択したモデルと提供元の単価を実行記録に反映する', () => fixture(async (_, dir) => {
+  const model = 'openrouter/deepseek-v4.1-flash';
+  const apiModel = 'deepseek/deepseek-v4.1-flash-1214';
+  process.env.BENCH_MODELS = model;
+  process.env.BENCH_PROVIDER_SLUG = 'deepinfra';
+  assert.equal(await main(fake(0, 'DeepInfra').deps), 0);
+  const entries = await readLedger(path.join(dir, '_ledger.jsonl'));
+  assert.equal(entries.length, 2);
+  for (const entry of entries) {
+    assert.equal(entry.model, model);
+    assert.ok('apiModel' in entry && entry.apiModel === apiModel);
+    assert.equal(entry.guardCostUsd, (100 * 0.098 + 50000 * 0.294) / 1e6);
+  }
+  const chunk = await readJson<{ model: string; apiModel: string }>(path.join(dir, '_chunks', id + '.c0.json'));
+  assert.equal(chunk.model, model);
+  assert.equal(chunk.apiModel, apiModel);
+  const sources = await readJson<Record<string, RunSource>>(path.join(dir, '_sources.json'));
+  assert.equal(sources[id]?.modelId, model);
+  assert.equal(sources[id]?.apiModel, apiModel);
+  assert.equal(sources[id]?.slug, 'deepinfra');
+  process.env.BENCH_PROVIDER_SLUG = 'morph';
+  await assert.rejects(main(fake(0, 'Morph').deps), /BENCH_RUN_LABEL/);
+}));
 
 test('形式不正の応答は形式エラーとして記録する', () => fixture(async (_, dir) => {
   assert.equal(await main(fake(0, 'Venice', '{}').deps), 0);

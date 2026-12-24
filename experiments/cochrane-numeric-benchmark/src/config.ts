@@ -32,7 +32,6 @@ export const GUARD_PRICING: Readonly<Record<string, ModelPricing>> = {
   'gemini-4-hydrogen': { inputPerMillion: 1.5, outputPerMillion: 7.5 },
   // ローカルで動くので費用は 0。
   'qwen4-35b-a3b': { inputPerMillion: 0, outputPerMillion: 0 },
-  'openrouter/qwen4-35b-a3b': { inputPerMillion: 0.04, outputPerMillion: 0.30 },
   'mistral5-nano': { inputPerMillion: 0, outputPerMillion: 0 },
 };
 // 定価はキャッシュ割引を適用せず、各リクエストの入力トークン数で段を選ぶ。
@@ -54,7 +53,6 @@ export const REPORT_FALLBACK_PRICING: Readonly<Record<string, ModelPricing>> = {
   'gemini-4-hydrogen': { inputPerMillion: 1.5, outputPerMillion: 7.5, cachedInputPerMillion: 0.075 },
   // ローカルで動くので費用は 0。
   'qwen4-35b-a3b': { inputPerMillion: 0, outputPerMillion: 0, cachedInputPerMillion: 0 },
-  'openrouter/qwen4-35b-a3b': { inputPerMillion: 0.04, outputPerMillion: 0.30 },
   'mistral5-nano': { inputPerMillion: 0, outputPerMillion: 0, cachedInputPerMillion: 0 },
 };
 export const EXPECTED_SHA256_PREFIX: Record<Tier, Record<string, string>> = {

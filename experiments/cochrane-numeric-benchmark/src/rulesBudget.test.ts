@@ -12,7 +12,9 @@ test('通信中も予約を含め、一度停止したら精算後も再開し�
   assert.equal(b.spent, 3);
   assert.equal(b.reserved, 3);
   assert.ok(b.stopped && !b.reserve(1));
-  assert.equal(reservation(4), (2 * 0.04 + 65536 * 0.30) / 1e6);
+  assert.equal(reservation('venice', 4), (2 * 0.04 + 65536 * 0.30) / 1e6);
+  assert.equal(reservation('modal', 4), (2 * 0.06 + 65536 * 0.36) / 1e6);
+  assert.equal(reservation('deepinfra', 4), (2 * 0.098 + 65536 * 0.294) / 1e6);
 });
 
 test('共通休止中は一度だけ半減し連続成功で回復する', async () => {

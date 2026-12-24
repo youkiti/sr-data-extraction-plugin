@@ -1,8 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { guardCostUsd } from './cost';
-import { modelId } from './openrouter';
+import { guardCostUsd, type Slug } from './openrouter';
 
-export const reservation = (chars: number) => guardCostUsd(modelId, Math.ceil(chars / 3), 65536);
+export const reservation = (slug: Slug, chars: number) => guardCostUsd(slug, Math.ceil(chars / 3), 65536);
 
 export class Budget {
   reserved = 0;

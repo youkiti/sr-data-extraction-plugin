@@ -7,11 +7,11 @@ import { EXTRACT_DATA_PROMPT_VERSION, parseExtractDataResponse } from '../../../
 import type { ChatResponse, LLMProvider } from '../../../src/lib/llm/LLMProvider';
 import { mulberry32 } from './bootstrap';
 import { apiConcurrency, requestSettings, RUN_LABEL, readSubset } from './config';
-import { failureUsage, guardCostUsd, otherSpend, safeError, type CostBasis } from './cost';
+import { failureUsage, otherSpend, safeError, type CostBasis } from './cost';
 import { readChunk, writeJsonAtomic, type ChunkRecord } from './chunk';
 import { readOptional } from './io';
 import { ledgerWriter, readLedger, type LedgerEntry } from './ledger';
-import { apiModel, assertRoute, checkEndpoint, modelId, routeProvider, selectRoute, type RouteInfo, type Slug } from './openrouter';
+import { assertRoute, checkEndpoint, guardCostUsd, providers, routeProvider, selectRoute, type RouteInfo, type Slug } from './openrouter';
 import { buildStudyRequests, buildReaskRequest, promptCharacters } from './prompt';
 import { assertReaskTargets, canReask, mergeReasks } from './reask';
 import { harnessCommit, readRunState } from './resume';
@@ -37,6 +37,7 @@ export function jobOrder<T>(studies: readonly T[], conditions: readonly Conditio
 }
 
 interface Entry extends LedgerEntry {
+  apiModel: string;
   condition: Condition; repeat: number; providerName: string | null; responseModel: string | null;
   generationId: string | null; costUsd: number | null; tokensReasoning?: number;
 }
@@ -133,6 +134,7 @@ async function prepare() {
 
 async function run(deps: Dependencies, plan: Awaited<ReturnType<typeof prepare>>): Promise<number> {
   const { env, slug, dry, n, reask, parallel, repeats, conditions, limit, rules, tasks, runs } = plan;
+  const { modelId, apiModel } = providers[slug];
   const dir = path.join(runs, RUN_LABEL);
   const ledger = path.join(dir, '_ledger.jsonl');
   const manifest = path.join(dir, '_inputs.json');
@@ -211,7 +213,7 @@ async function run(deps: Dependencies, plan: Awaited<ReturnType<typeof prepare>>
     for (const c of conditions) console.log(`条件 ${c} のジョブ ${tasks.length * repeats}`);
     console.log(`初回依頼 ${firstCount}、追加最大 ${extraCount}`);
     for (const [label, input] of [['初回のみ', tokens], ['聞き直し込み', tokens + extraTokens]] as const) {
-      const estimate = guardCostUsd(modelId, input * factor, output * pending);
+      const estimate = guardCostUsd(slug, input * factor, output * pending);
       console.log(`${label} 推定入力 ${input} トークン（倍率 ${factor}）、推定費用 割引前 $${estimate.toFixed(6)}、半額 $${(estimate / 2).toFixed(6)}`);
     }
     return 0;
@@ -252,7 +254,7 @@ async function run(deps: Dependencies, plan: Awaited<ReturnType<typeof prepare>>
       return saved;
     }
     const chars = promptCharacters(request.messages);
-    const estimate = reservation(chars);
+    const estimate = reservation(slug, chars);
     let attemptsGuardCostUsd = 0;
     for (let attempt = 1; !stopped(); attempt++) {
       await pace.acquire();
@@ -299,13 +301,13 @@ async function run(deps: Dependencies, plan: Awaited<ReturnType<typeof prepare>>
       } : failureUsage(route.usage ? { usage: route.usage } : failure, chars);
       const cls = response ? null : failureClass(info);
       const lost = cls === 'network' || cls === 'timeout';
-      const cost = lost && usage.costBasis !== 'measured_failure' ? estimate : guardCostUsd(modelId, usage.tokensIn, usage.tokensOut);
+      const cost = lost && usage.costBasis !== 'measured_failure' ? estimate : guardCostUsd(slug, usage.tokensIn, usage.tokensOut);
       budget.settle(estimate, cost);
       attemptsGuardCostUsd += cost;
       billed += route.costUsd ?? 0;
       const attemptAt = new Date(start).toISOString();
       const finishReason = response ? 'completed' : info.failureKind ?? cls;
-      const entry: Entry = { runId, model: modelId, studyKey: study.studyKey, condition, repeat, attempt, attemptAt,
+      const entry: Entry = { runId, model: modelId, apiModel, studyKey: study.studyKey, condition, repeat, attempt, attemptAt,
         chunk, chunkCount: count * 2, outcome, ...usage, guardCostUsd: cost, elapsedMs, httpStatus: status,
         failureClass: cls, finishReason, providerName: route.provider ?? null, responseModel: route.model ?? null,
         generationId: route.id ?? null, costUsd: route.costUsd ?? null, tokensReasoning: route.tokensReasoning };
@@ -328,7 +330,7 @@ async function run(deps: Dependencies, plan: Awaited<ReturnType<typeof prepare>>
           return null;
         }
       }
-      const record: ChunkRecord = { runId, model: modelId, studyKey: study.studyKey, chunk, outcomeIds, reaskTargets,
+      const record: ChunkRecord & { apiModel: string } = { runId, model: modelId, apiModel, studyKey: study.studyKey, chunk, outcomeIds, reaskTargets,
         finishReason, outcome, elapsedMs, ...usage, guardCostUsd: cost, responseModel: entry.responseModel,
         tier: study.tier, reviewId: study.reviewId, promptVersion: version, executedAt: attemptAt, attempts: attempt,
         thoughtsTokens: route.tokensReasoning ?? response?.thoughtsTokensOut ?? null,
