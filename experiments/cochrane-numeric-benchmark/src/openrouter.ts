@@ -21,7 +21,7 @@ export function selectRoute(env: NodeJS.ProcessEnv): Slug {
   const model = env.BENCH_MODELS;
   if (model !== qwen.modelId && model !== deepseek.modelId)
     throw new Error(`BENCH_MODELS は ${qwen.modelId} か ${deepseek.modelId} のいずれか 1 件を指定してください`);
-  const slug = env.BENCH_PROVIDER_SLUG ?? (model === qwen.modelId ? 'venice' : undefined);
+  const slug = env.BENCH_PROVIDER_SLUG ?? (model === qwen.modelId ? 'coreweave' : undefined);
   if (!slug) throw new Error('BENCH_PROVIDER_SLUG を指定してください');
   for (const key of Object.keys(providers) as Slug[]) {
     if (key === slug && providers[key].modelId === model) return key;

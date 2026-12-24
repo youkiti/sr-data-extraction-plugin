@@ -16,7 +16,7 @@ test('専用の選択だけを許し既存の既定と並列上限を保つ', ()
     assert.ok(!MODELS.some(m => String(m.id) === modelId));
     assert.throws(() => selectRoute({}));
     assert.throws(() => selectRoute({ BENCH_MODELS: modelId + ',other' }));
-    assert.equal(selectRoute({ BENCH_MODELS: modelId }), 'venice');
+    assert.equal(selectRoute({ BENCH_MODELS: modelId }), 'coreweave');
     const env = { BENCH_API_CONCURRENCY: '32' };
     assert.throws(() => apiConcurrency(env));
     assert.equal(apiConcurrency(env, 32), 32);
@@ -27,7 +27,7 @@ test('専用の選択だけを許し既存の既定と並列上限を保つ', ()
 });
 
 test('モデルに対応する提供元だけを選べる', () => {
-  for (const [model, other, slugs] of [[modelId, deepId, ['venice', 'pearl-research', 'modal']],
+  for (const [model, other, slugs] of [[modelId, deepId, ['coreweave', 'venice', 'pearl-research', 'modal']],
     [deepId, modelId, ['morph', 'deepinfra']]] as const) {
     for (const slug of slugs) {
       assert.equal(selectRoute({ BENCH_MODELS: model, BENCH_PROVIDER_SLUG: slug }), slug);
@@ -40,7 +40,7 @@ test('モデルに対応する提供元だけを選べる', () => {
 
 test('提供元ごとの定価で監視費用を計算する', () => {
   for (const [slug, input, output] of [['venice', 0.04, 0.30], ['pearl-research', 0.04, 0.30],
-    ['modal', 0.06, 0.36], ['morph', 0.069, 0.265], ['deepinfra', 0.098, 0.294]] as const) {
+    ['coreweave', 0.06, 0.36], ['modal', 0.06, 0.36], ['morph', 0.069, 0.265], ['deepinfra', 0.098, 0.294]] as const) {
     assert.equal(guardCostUsd(slug, 100, 200), (100 * input + 200 * output) / 1e6);
   }
 });

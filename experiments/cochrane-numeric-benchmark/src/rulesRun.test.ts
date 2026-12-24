@@ -36,7 +36,7 @@ async function fixture(run: (root: string, dir: string) => Promise<void>) {
   const { log, error } = console;
   console.log = console.error = () => {};
   try {
-    process.env = { BENCH_RULES_ROOT: root, BENCH_MODELS: modelId, BENCH_REASK: '1',
+    process.env = { BENCH_RULES_ROOT: root, BENCH_MODELS: modelId, BENCH_PROVIDER_SLUG: 'venice', BENCH_REASK: '1',
       BENCH_FIELDS_PER_REQUEST: '4', BENCH_RULES_REPEATS: '1', BENCH_CONDITIONS: 'B',
       BENCH_COST_LIMIT_USD: '1', BENCH_API_CONCURRENCY: '1', PATH: original.PATH };
     const set = { answers: Object.fromEntries(QUESTIONS.map(q => [q.id, { choice: 'unspecified' }])), exceptions: [] };

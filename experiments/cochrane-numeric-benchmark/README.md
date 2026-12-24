@@ -141,13 +141,13 @@ Qwen の要求は組み込みの fetch ではなく `node:http` で送り、ヘ�
 | 4 | `npm run rules-run` | 3 条件を混ぜて並列に抽出する |
 | 5 | `npm run rules-score -- --plot-rate <率> --median-minutes <分>` | 主・副指標、2 段の再抽出による区間、2 段目へ進む条件の判定 |
 
-`rules-run` は `BENCH_MODELS=openrouter/qwen4-35b-a3b`・`BENCH_FIELDS_PER_REQUEST=12`・`BENCH_REASK=1` を必ず指定する。ほかの指定は次のとおり。
+`rules-run` は `BENCH_MODELS`（本走は `openrouter/qwen4-35b-a3b`）・`BENCH_FIELDS_PER_REQUEST=12`・`BENCH_REASK=1` を必ず指定する。ほかの指定は次のとおり。
 
 - `BENCH_COST_LIMIT_USD`: 費用の上限。`BENCH_RULES_ROOT/runs/` の全 run の累計と `BENCH_OTHER_SPEND_USD` に、送信中の依頼の見積もりも足して監視する。達すると新しい依頼を送らない
 - `BENCH_API_CONCURRENCY`: 同時の依頼数（既定 16、最大 32）。混雑のエラーで半分に落とし、続けて成功すれば戻す
 - `BENCH_RULES_ROLE=practice`: 練習用の研究だけを流す。下書きの規則（`status: draft`）で B・C を流せるのは練習用だけ
 - `BENCH_CONDITIONS`・`BENCH_RULES_REPEATS`（既定 3）・`BENCH_STUDIES`・`BENCH_RULES_FILE`: 条件、反復、研究、規則ファイルの指定
-- `BENCH_PROVIDER_SLUG`: 提供元（既定 `venice`）。1 社に固定し、応答の提供元が違えば止まる
+- `BENCH_PROVIDER_SLUG`: 提供元。1 社に固定し、応答の提供元が違えば止まる。Qwen4 の既定は、圧縮していない 16 ビットの重みを配信する `coreweave`（bf16）。ほかに 8 ビット（fp8）の `venice`・`pearl-research`・`modal` を選べる。`BENCH_MODELS=openrouter/deepseek-v4.1-flash` では `morph` か `deepinfra` を必ず指定する
 - `BENCH_DRY_RUN=1`: 送信せずに件数と費用を見積もる。出力トークンの仮定は `BENCH_EST_OUTPUT_TOKENS`、入力の倍率は `BENCH_EST_INPUT_FACTOR`
 
 応答は依頼ごとに保存し、同じコマンドで未完了の分だけ再開する。ハーネスのコミットか入力が変わったら新しい `BENCH_RUN_LABEL` を使う。`rules-score` は `BENCH_RUN_LABEL` の結果を読み、割り付け（`allocation`）・正解（`gold`）・確定した規則（`rules-final`）の固定の記録が今の内容と一致しなければ止まる。
