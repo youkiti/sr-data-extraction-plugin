@@ -129,6 +129,29 @@ Qwen の要求は組み込みの fetch ではなく `node:http` で送り、ヘ�
 
 まず保存済みの抽出と同じ設定で `BENCH_SCORE_POLICY=timing npm run score` を実行する。候補も取り直す場合は新しい run 名を使い、分割設定に `BENCH_CANDIDATES=1` を加えて抽出と採点を行う。食い違う値がある欄だけを選択対象とし、規則が none、群が複数、または範囲外も含めて同じ時点表記の値が食い違う場合は候補を残す。日数で選ぶときは、介入終了からの期間とそれ以外の時点が混ざる場合も残す。部分集合・聞き直し前の指定も併用できる。出力先の末尾は `-policy-timing` になり、`selection` に欄ごとの結果と集計を記録する。
 
+### 事前の採用規則（評価計画 §18、計画外の探索）
+
+レビューの図から正解を読み、規則なし（A）・方法の節から決めた規則（B）・練習の後に直した規則（C）で抽出を比べる。入力・正解・規則・応答はすべて `BENCH_RULES_ROOT`（絶対パス）の下に置き、git に入れない。
+
+| 順 | コマンド | 内容 |
+|---|---|---|
+| 1 | `npm run forest-plots -- --pdf-dir <PDF> --out <plots>` | フォレストプロットの群ごとの数値を文字の位置から読み、効果量を計算し直して照合する |
+| 2 | `npm run rules-select -- allocate --candidates <json> --plots <plots>`、`npm run rules-select -- tasks … --contexts <json>` | 練習用と採点用の割り付け、項目と正解の作成 |
+| 3 | `npm run rules-lock -- add --step <名前> <相対パス…>`、`npm run rules-lock -- verify` | 固定した時刻とハッシュを `locks.jsonl` に追記し、照合する |
+| 4 | `npm run rules-run` | 3 条件を混ぜて並列に抽出する |
+| 5 | `npm run rules-score -- --plot-rate <率> --median-minutes <分>` | 主・副指標、2 段の再抽出による区間、2 段目へ進む条件の判定 |
+
+`rules-run` は `BENCH_MODELS`（本走は `openrouter/qwen4-35b-a3b`）・`BENCH_FIELDS_PER_REQUEST=12`・`BENCH_REASK=1` を必ず指定する。ほかの指定は次のとおり。
+
+- `BENCH_COST_LIMIT_USD`: 費用の上限。`BENCH_RULES_ROOT/runs/` の全 run の累計と `BENCH_OTHER_SPEND_USD` に、送信中の依頼の見積もりも足して監視する。達すると新しい依頼を送らない
+- `BENCH_API_CONCURRENCY`: 同時の依頼数（既定 16、最大 32）。混雑のエラーで半分に落とし、続けて成功すれば戻す
+- `BENCH_RULES_ROLE=practice`: 練習用の研究だけを流す。下書きの規則（`status: draft`）で B・C を流せるのは練習用だけ
+- `BENCH_CONDITIONS`・`BENCH_RULES_REPEATS`（既定 3）・`BENCH_STUDIES`・`BENCH_RULES_FILE`: 条件、反復、研究、規則ファイルの指定
+- `BENCH_PROVIDER_SLUG`: 提供元。1 社に固定し、応答の提供元が違えば止まる。Qwen4 の既定は、圧縮していない 16 ビットの重みを配信する `coreweave`（bf16）。ほかに 8 ビット（fp8）の `venice`・`pearl-research`・`modal` を選べる。`BENCH_MODELS=openrouter/deepseek-v4.1-flash` では `morph` か `deepinfra` を必ず指定する
+- `BENCH_DRY_RUN=1`: 送信せずに件数と費用を見積もる。出力トークンの仮定は `BENCH_EST_OUTPUT_TOKENS`、入力の倍率は `BENCH_EST_INPUT_FACTOR`
+
+応答は依頼ごとに保存し、同じコマンドで未完了の分だけ再開する。ハーネスのコミットか入力が変わったら新しい `BENCH_RUN_LABEL` を使う。`rules-score` は `BENCH_RUN_LABEL` の結果を読み、割り付け（`allocation`）・正解（`gold`）・確定した規則（`rules-final`）の固定の記録が今の内容と一致しなければ止まる。
+
 ## 保存と公開
 
 `outputs/textlayer/` は PDF ハッシュ付き文字層、`outputs/runs-<label>/` は `_inputs.json`・`_ledger.jsonl` と run JSON、`outputs/gold-lock.json` は gold 固定情報、`outputs/scores-<label>/` は summary.json と values.jsonl。これらと `.env` は git 対象外。破損 run は退避、確定した失敗は永久にスキップ、版数違い・入力ハッシュ違いでは新しいラベルが必要。

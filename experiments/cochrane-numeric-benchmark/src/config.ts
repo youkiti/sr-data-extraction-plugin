@@ -93,9 +93,9 @@ export function codexConcurrency(env: NodeJS.ProcessEnv = process.env): number {
   if (!Number.isInteger(value) || value < 1 || value > 4) throw new Error('BENCH_CODEX_CONCURRENCY は 1〜4 の整数で指定してください');
   return value;
 }
-export function apiConcurrency(env: NodeJS.ProcessEnv = process.env): number {
+export function apiConcurrency(env: NodeJS.ProcessEnv = process.env, max = 4): number {
   const value = env.BENCH_API_CONCURRENCY === undefined ? 1 : Number(env.BENCH_API_CONCURRENCY);
-  if (!Number.isInteger(value) || value < 1 || value > 4) throw new Error('BENCH_API_CONCURRENCY は 1〜4 の整数で指定してください');
+  if (!Number.isInteger(value) || value < 1 || value > max) throw new Error(`BENCH_API_CONCURRENCY は 1〜${max} の整数で指定してください`);
   return value;
 }
 export function codexTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {

@@ -26,7 +26,7 @@ export interface Task {
   items: TaskItem[];
   gold: Record<string, Record<string, string>>;
 }
-export interface ReviewContext { timing_rules?: string[]; outcome_definitions?: string }
+export interface ReviewContext { timing_rules?: string[]; outcome_definitions?: string; rules_text?: string }
 export interface Study {
   tier: Tier;
   reviewId: string;

@@ -5,6 +5,11 @@
   "description": "評価 A（issue #356）: Cochrane-bench の RevMan の解析データの数値で、拡張の抽出を測るハーネス。src/ とマニフェストだけを公開し、本文・応答・結果は git に入れない",
   "type": "module",
   "scripts": {
+    "rules-run": "tsx src/rulesRun.ts",
+    "rules-select": "tsx src/rulesSelectCli.ts",
+    "rules-lock": "tsx src/rulesLock.ts",
+    "rules-score": "tsx src/rulesScoreCli.ts",
+    "forest-plots": "tsx src/forestPlotCli.ts",
     "prod-run": "tsx src/prodRun.ts",
     "prod-score": "tsx src/prodScoreCli.ts",
     "medsr-text": "tsx src/medsrText.ts",
