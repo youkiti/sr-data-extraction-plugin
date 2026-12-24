@@ -50,6 +50,7 @@ import { buildOutcomeListContext } from '../../features/schema/outcomeListContex
 import { countJudgedCellsForOutcome, isOutcomeListMode, outcomesForVersion, restorableOutcomes, slugifyOutcomeLabel, validateOutcomeRows } from '../../features/schema/schemaOutcomes';
 import { importNoteDefault } from '../../features/schema/schemaTransfer';
 import { SCHEMA_PRESETS, type SchemaPresetKind } from '../../features/schema/presets';
+import { addMissingDataFields, keepCurrentMissingDataFields } from '../../features/schema/presets/missingDataFields';
 import { mergePresetDialogPatch } from '../../features/schema/presets/prespecDialog';
 import type {
   PresetDialogPatch,
@@ -378,15 +379,16 @@ export async function runDraftSchema(store: Store, deps: SchemaServiceDeps): Pro
       ],
       { responseFormat: 'json', responseSchema: DRAFT_SCHEMA_RESPONSE_SCHEMA },
     );
-    const { rows, outcomes } = parseDraftSchemaResponse(response.text, store.getState().schema.currentFields ?? []);
+    const currentFields = store.getState().schema.currentFields;
+    const { rows, outcomes, includeMissingDataFields } = parseDraftSchemaResponse(response.text, currentFields ?? []);
     // 現行版の有無で分岐する（issue #197）: 0 版（初回ドラフト）は従来どおりエディタへ直行、
     // 1 件以上あるときはエディタへ直行せず差分承認画面（redraft）を経由させる
     // （既存項目がユーザーの明示的承認なしに消えないようにするため）
-    const currentFields = store.getState().schema.currentFields;
     if (currentFields === null || currentFields.length === 0) {
+      const editorRows = addMissingDataFields(rows, includeMissingDataFields);
       patchSchema(store, {
         drafting: false,
-        editorRows: rows,
+        editorRows,
         editorOutcomes: outcomes,
         editorOutcomesPerRequest: null,
         editorOutcomeErrors: [],
@@ -397,9 +399,9 @@ export async function runDraftSchema(store: Store, deps: SchemaServiceDeps): Pro
         editorErrors: [],
         editorOrigin: 'ai_draft',
       });
-      showToast(t('schema.toastDrafted', { n: rows.length }));
+      showToast(t('schema.toastDrafted', { n: editorRows.length }));
     } else {
-      const diff = buildRedraftDiff(currentFields, rows);
+      const diff = buildRedraftDiff(currentFields, keepCurrentMissingDataFields(rows, currentFields));
       patchSchema(store, {
         drafting: false,
         redraft: { diff, selection: defaultRedraftSelection(diff) },

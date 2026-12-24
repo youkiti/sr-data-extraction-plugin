@@ -46,6 +46,7 @@ describe('buildDraftSchemaUserPrompt', () => {
     expect(prompt).toContain('[PAGE 1]\nAbstract...');
     expect(prompt).toContain('[PAGE 2]\nMethods...');
     expect(prompt).toContain('## Output format');
+    expect(prompt).toContain('"include_missing_data_fields": true | false');
     expect(prompt).toContain('"entity_level": "study" | "arm" | "outcome_result"');
   });
 
@@ -70,6 +71,20 @@ describe('buildDraftSchemaUserPrompt', () => {
 });
 
 describe('parseDraftSchemaResponse', () => {
+  test.each([true, false, undefined, null, 'true', 1])('欠測項目の指定は真偽値の true だけを採用する（%p）', (flag) => {
+    const result = parseDraftSchemaResponse(JSON.stringify({
+      fields: [{ ...DRAFTED_ITEM, entity_level: 'outcome_result' }],
+      outcomes: [],
+      include_missing_data_fields: flag,
+    }));
+    expect(result.includeMissingDataFields).toBe(flag === true);
+    expect(result.rows).toHaveLength(1);
+  });
+
+  test('旧形式の配列では欠測項目を追加しない', () => {
+    expect(parseDraftSchemaResponse(JSON.stringify([DRAFTED_ITEM])).includeMissingDataFields).toBe(false);
+  });
+
   const draftedOutcome = {
     outcome_id: 'mortality', outcome_label: '全死亡', description: null, typical_timepoints: '30d|90d',
   };
@@ -219,13 +234,18 @@ describe('parseDraftSchemaResponse', () => {
 
 describe('定数', () => {
   test('strict 構造化出力の全オブジェクトで全プロパティを必須にする', () => {
+    type ArraySchema = {
+      items: { properties: Record<string, unknown>; required: string[]; additionalProperties: boolean };
+    };
     const schema = DRAFT_SCHEMA_RESPONSE_SCHEMA as {
-      properties: Record<string, { items: { properties: Record<string, unknown>; required: string[]; additionalProperties: boolean } }>;
+      properties: { fields: ArraySchema; outcomes: ArraySchema; include_missing_data_fields: { type: string } };
       required: string[]; additionalProperties: boolean;
     };
     expect(schema.additionalProperties).toBe(false);
     expect(schema.required).toEqual(Object.keys(schema.properties));
-    for (const array of Object.values(schema.properties)) {
+    expect(schema.required).toEqual(['fields', 'outcomes', 'include_missing_data_fields']);
+    expect(schema.properties.include_missing_data_fields).toEqual({ type: 'boolean' });
+    for (const array of [schema.properties.fields, schema.properties.outcomes]) {
       expect(array.items.additionalProperties).toBe(false);
       expect(array.items.required).toEqual(Object.keys(array.items.properties));
     }
@@ -236,7 +256,7 @@ describe('定数', () => {
   });
 
   test('プロンプト版数とシステムプロンプト・応答スキーマが定義されている', () => {
-    expect(DRAFT_SCHEMA_PROMPT_VERSION).toBe(5);
+    expect(DRAFT_SCHEMA_PROMPT_VERSION).toBe(6);
     expect(DRAFT_SCHEMA_SYSTEM_PROMPT).toContain('snake_case');
     expect(DRAFT_SCHEMA_RESPONSE_SCHEMA['type']).toBe('object');
   });
