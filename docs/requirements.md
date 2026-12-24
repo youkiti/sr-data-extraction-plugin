@@ -1,4 +1,6 @@
-# sr-data-extraction-plugin 要件定義書（v0.60）
+# sr-data-extraction-plugin 要件定義書（v0.61）
+
+- **更新**: 2026-12-24（v0.61: 初回の AI ドラフトで、群ごとの結果を抽出するレビューに「欠測への対応」と「欠測の人数（群ごと）」の 2 項目を定数から足す。draft-schema プロンプト版数 6。保守方針の例外として本人が 2026-12-24 に決定。extract-data プロンプトの文面と版数 19 は変えない）
 
 - **更新**: 2026-12-22（v0.60: 「アウトカムを小分けで聞く」のオンを、2 件ずつの固定から、欄の数に応じて自動で分ける設定に替える。`SchemaVersions.outcomes_per_request` に `auto` を書く。確定済みの 2 件ずつの版の抽出は変えない。既定はオフのまま。保守方針の例外として本人が 2026-12-22 に決定。プロンプトの文面と版数 19 は変えない）
 
@@ -719,6 +721,13 @@ SR のデータ抽出は「研究 → 群（arm）→ アウトカム × 時点�
 >
 > **draft-schema の研究デザイン・データに基づくレベル選択（プロンプト版数 4）**: レビュータイプの名称だけで判断せず、プロトコルとサンプル論文の本文の両方から、対象研究の群間比較と群別・結果別の数値データ（N・イベント数・平均値・効果量など）の有無を判断する。どちらもない場合は `arm` / `outcome_result` の項目を作らず、全項目を `study` レベルで提案する。質的研究・横断的サーベイ・概念の整理などが該当し、scoping / mapping と明記されていない系統的レビューにも適用する。複数の領域・テーマは結果インスタンスに分けず、study レベルのカテゴリ項目（`enum`）や記述項目（`text`）で表す。研究全体の総 N だけでは arm / outcome_result は必要としない。介入比較・DTA・予後で群間比較や群別・結果別の数値データを扱う場合の既存の指示、および版数 3 の enum の規則は維持する。
 >
+> **欠測への対応と欠測の人数（プロンプト版数 6・2026-12-24 本人決定）**: 抽出した値が、欠測にどう対応した解析の値なのかをアウトカムごとに引用つきで残し、感度分析（完全例のみ・LOCF の値を除くなど）に使えるようにする。
+> - **2 項目の定義はコードの定数**（`src/features/schema/presets/missingDataFields.ts`）: `outcome_missing_handling`（欠測への対応、enum: `complete_case` / `locf` / `bocf` / `multiple_imputation` / `other_imputation` / `likelihood_no_imputation` / `missing_as_event` / `missing_as_non_event` / `no_missing` / `other` / `unclear`）と `outcome_missing_n`（欠測の人数〔群ごと〕、integer）。どちらも outcome_result・`required = false`・計算の許可なし・整合性チェックの役割なし。選択肢がレビューごとに変わると集計できないため、AI には作らせない。
+> - **AI が決めるのは要否だけ**: 応答の `include_missing_data_fields`（真偽値・必須）。群ごとの結果を抽出するレビューで true、outcome_result の項目が無い案・DTA・scoping では false。`true` 以外の値、キーの欠落、旧形式の配列の応答は false とみなし、ドラフトは失敗させない。outcome_result の項目が無い案には、true でも入れない。
+> - **初回だけ**: 最後の outcome_result の項目の直後に、その項目と同じセクションで入れる（抽出はセクション単位でも依頼が分かれるため、結果の項目と同じ依頼に入れる）。AI が同じ field_name を提案していたら定数の側を残す。再ドラフトでは足さず、利用者が消した 2 項目を戻さない。現行版に残っている 2 項目は、AI が提案しなくても「変更なし」として扱う（削除候補に出さない）。
+> - **抽出の指示**: 同じ行に抽出した数値そのものでの対応を書き、別の感度分析の対応を書かない。群間の比較にだけ混合モデルや代入を使い、抽出した値が回答した人だけの要約値なら `complete_case`、抽出した値がモデルの推定値なら `likelihood_no_imputation` とする。質問紙の一部の項目の補完は、参加者の欠測への対応に数えない。引用は連続した 1 か所から取る。その解析に当たる Methods の記載は、結果に繰り返されていなくても根拠にする。記載が無ければ not_reported とし、ITT という語だけから方法を推測しない。人数は明記された数だけを書き、引き算をしない。この項目のためだけの行を作らない。
+> - **欄の数**: 1 アウトカムあたり 4 欄（2 項目 × 2 群）増える。「アウトカムを小分けで聞く」の閾値（44 欄）と目標（約 12 欄）は変えないため、小分けに達する一覧の件数は少なくなる（例: 二値の 2 項目だけの表では 11 件から 6 件）。
+>
 > **estimate（result）単位の RoB オーバーライド（issue #109・2026-07-20 確定）**: QUADAS-3 v1.2 の Phase 3〜6（flow 図・評価対象 estimate の特定・**selected estimate ごと**の RoB / applicability / overall）に対応するため、rob_domain の entity_key を複合キー文法へ拡張する。
 > - **キー形式**: study 単位の `rob:<domain_id>`（現行 = **base 評価**）に加え、`rob:<domain_id>|outcome:<key>[|arm:<n>][|time:<t>]`（= **estimate 単位のオーバーライド**）を許容する。estimate の同定は **outcome_result インスタンスキーの流用**であり、独立の estimate 台帳・選定 UI は作らない（原典 Phase 4 の「レビューに含める estimate の選定はデータ抽出の一部」= スキーマ定義 + 抽出 + 検証を通過した outcome_result インスタンスがそのまま selected estimate、という整理）
 > - **解決規則**: estimate × ドメインの評価 = オーバーライド行があればそれ、なければ base 行（原典 Table 5 脚注 "After the first estimate, only domains where characteristics are different between estimates need to be assessed" の直訳）。全 estimate × 全ドメインの自動直積はしない（幽霊セルの分母はオーバーライドの宣言分だけ増える）
@@ -800,7 +809,8 @@ S6 は上部に合格基準カードを持つ（owner の入力・確認・追�
   - **見積もりと対象外**: Derived values 節はエクスポートする定数とし、planRun は同じ条件でその長さを入力見積もりに加える。計算を許す項目 1 件の entity インスタンス見積もりごとに、全要素に付く `"derivation": null, ` の文字数と、計算値になる割合の期待値 5% ぶんの計算値 1 件の全文字数（式・固定キー 500 文字 + 3 入力 ×〔引用 300 + ラベル等 150 文字〕、端数切り上げ）を出力見積もりに加える。全要素が計算値になる前提にしないのは、出力上限によるバッチ分割が増え、プロンプト版数 17 との比較に分割の違いが混ざるのを避けるため。experiments/ のベンチマーク用プロンプト・schema builder の追従、S12 の表示変更、既存の JSON モード fallback の object 包み応答対応は後続作業。ベンチマークの既存ビルド・テストの通過は維持する。
   - **旧版との互換性の制約**: ストア版 v0.36.2 など計算値に対応する前の版の拡張で表の版を確定し直すと、SchemaFields の `allow_derivation` 列が書かれない。空欄は false と読むため（`src/features/schema/schemaRepository.ts`）、ON にした項目が OFF に戻る。また旧版は計算セルを警告なしで表示する。
 
-初回の draft-schema は `{ fields: [...], outcomes: [...] }` を返し、項目とともにアウトカムの一覧の案もエディタに入れる（プロンプト版数 5）。
+初回の draft-schema は `{ fields: [...], outcomes: [...], include_missing_data_fields: true | false }` を返し、項目とともにアウトカムの一覧の案もエディタに入れる（プロンプト版数 5）。
+`include_missing_data_fields` が true なら、欠測の 2 項目を定数から足す（プロンプト版数 6。§3.3）。
 一覧の単位と空配列にする条件は §3.3 に従い、主な時点は `|` 区切りの参考値として時点を固定しない。
 
 - 1 API 呼び出し = 1 study ×（スキーマ全項目 or section 単位分割 ※トークン量で判断。複数文書の連結で入力が肥大しやすいため、分割閾値は study の全文書合計トークンで評価する）

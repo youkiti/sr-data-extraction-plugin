@@ -13,7 +13,10 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ## 未リリース / Unreleased
 
-（まだありません / Nothing yet）
+### AI の結果に影響する変更 / Changes that affect AI output
+
+- 表のデザインの初回の AI ドラフトで、群ごとの結果を抽出するレビューには、「欠測への対応」（完全例のみ・LOCF・多重代入などの選択肢）と「欠測の人数（群ごと）」の 2 項目を、アウトカムの項目の最後に自動で入れるようにしました。抽出した値がどの対応の解析から出たものかを引用つきで残し、感度分析に使えます。要らなければ、確定する前に削除できます。再ドラフトでは足さず、消した 2 項目も戻しません。項目が増えるため、1 アウトカムあたり 4 欄（2 項目 × 2 群）ぶん、抽出の量が増えます。確定済みの表の抽出は変わりません。表のデザインのドラフトのプロンプトは版数 6 になりました。抽出のプロンプトは版数 19 のままです（2026-12-24、PR #651）。  
+  The first AI draft of the table design now adds two fields after the outcome fields when a review extracts results per group. “欠測への対応” records how missing data were handled (complete case, LOCF, multiple imputation and other choices), and “欠測の人数（群ごと）” records the number of participants with missing data per arm. They keep, with quotes, which kind of analysis each extracted value came from, for use in sensitivity analyses. Delete them before confirming the version if you do not need them. A redraft does not add them or bring back deleted ones. Extraction grows by 4 cells per outcome (2 fields × 2 groups). Extraction for confirmed tables is unchanged. The prompt for drafting the table design is now version 6. The extraction prompt stays at version 19 (2026-12-24, PR #651).
 
 ## v0.41.1（2026-12-23）
 

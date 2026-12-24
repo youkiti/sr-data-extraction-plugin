@@ -1,3 +1,4 @@
+import { MISSING_DATA_FIELDS } from '../../../../src/features/schema/presets/missingDataFields';
 import { emptyPilotMatrix } from '../../../../src/app/services/pilotMatrixService';
 import { importSchemaFile } from '../../../../src/app/services/schemaTransferService';
 import { serializeSchemaExport } from '../../../../src/features/schema/schemaTransfer';
@@ -426,6 +427,44 @@ describe('toggleSampleDocument / setDraftModel', () => {
 });
 
 describe('runDraftSchema', () => {
+  async function draftOutcome(flag: boolean | undefined, currentFields: SchemaField[] | null) {
+    const store = makeStore();
+    seedForDraft(store);
+    store.setState({ schema: { ...store.getState().schema, currentFields } });
+    const { deps, chatMock } = makeDeps();
+    chatMock.mockResolvedValueOnce({
+      text: JSON.stringify({
+        fields: [{ ...DRAFTED_ITEM, entity_level: 'outcome_result' }],
+        outcomes: [],
+        include_missing_data_fields: flag,
+      }),
+      tokensIn: 1, tokensOut: 1, cachedTokensIn: null, raw: {},
+    });
+    await runDraftSchema(store, deps);
+    return store.getState().schema;
+  }
+
+  test.each([true, false, undefined])('初回の欠測項目の指定（%p）を反映し、AI 由来を保つ', async (flag) => {
+    const schema = await draftOutcome(flag, flag ? [] : null);
+    expect(toastTexts().some((text) => text.includes(flag ? '3 項目をドラフト' : '1 項目をドラフト'))).toBe(true);
+    expect(schema.editorOrigin).toBe('ai_draft');
+    expect(schema.editorRows).toEqual([
+      expect.objectContaining({ fieldName: DRAFTED_ITEM.field_name }),
+      ...(flag ? MISSING_DATA_FIELDS.map((row) => ({ ...row, section: DRAFTED_ITEM.section })) : []),
+    ]);
+  });
+
+  test.each([true, false])('再ドラフトは追加指定があっても現行の欠測項目だけを保つ（保持あり %p）', async (keep) => {
+    const current = keep ? MISSING_DATA_FIELDS.map((row, fieldIndex) => makeField({
+      ...row, fieldId: row.fieldName, fieldIndex, multiSelect: null, fieldLabel: '編集済み',
+    })) : [makeField()];
+    const { redraft } = await draftOutcome(true, current);
+    expect(redraft?.diff.added.map(({ row }) => row.fieldName)).toEqual([DRAFTED_ITEM.field_name]);
+    expect(redraft?.diff.changed).toEqual([]);
+    expect(redraft?.diff.unchanged).toEqual(keep ? current : []);
+    expect(redraft?.diff.removed.map(({ current }) => current)).toEqual(keep ? [] : current);
+  });
+
   test('初回の一覧の案を編集し、AI 由来の経路を保ったまま最初の版を確定する', async () => {
     const store = makeStore();
     seedForDraft(store);

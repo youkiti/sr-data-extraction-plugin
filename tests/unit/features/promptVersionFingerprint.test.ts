@@ -267,8 +267,8 @@ const EXPECTED = {
     actual: () => ({ version: EXTRACT_DATA_PROMPT_VERSION, hash: extractDataFingerprint() }),
   },
   'draft-schema（DRAFT_SCHEMA_PROMPT_VERSION）': {
-    version: 5,
-    hash: '6e5cd9c9ececac5fcc2ee55cd95b92cc',
+    version: 6,
+    hash: '11d887ed124e3257d0ac94e88dde6933',
     actual: () => ({ version: DRAFT_SCHEMA_PROMPT_VERSION, hash: draftSchemaFingerprint() }),
   },
   'relocate-quote（RELOCATE_QUOTE_PROMPT_VERSION）': {

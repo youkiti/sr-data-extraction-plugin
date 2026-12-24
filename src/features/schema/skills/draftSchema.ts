@@ -12,7 +12,7 @@ import type { SchemaEditorRow, SchemaOutcomeEditorRow } from '../types';
 export const DRAFT_SCHEMA_SKILL_NAME = 'draft-schema';
 
 /** プロンプト版数。プロンプト文言・スキーマを変えたら必ずインクリメントする */
-export const DRAFT_SCHEMA_PROMPT_VERSION = 5;
+export const DRAFT_SCHEMA_PROMPT_VERSION = 6;
 
 /** サンプル論文 1 本ぶんのページ別本文（extracted_texts/{id}.txt 由来） */
 export interface DraftSchemaSamplePaper {
@@ -47,13 +47,15 @@ export interface DraftSchemaPromptInput {
  *
  * 版数 5: 初回ドラフトに、プロトコルに基づくアウトカムの一覧の案を追加する。
  *
+ * 版数 6: 群別の結果に欠測項目を追加するかを尋ねる。
+ *
  * 末尾の "Propose 10-40 fields" は AI が一度に提案する項目数の目安であり、
  * スキーマ全体の項目数上限ではない（issue #80）。ユーザーは表形式エディタで項目を
  * 自由に追加・編集でき、SchemaFields タブ・CSV エクスポートのいずれも項目数を制限しない
  */
 export const DRAFT_SCHEMA_SYSTEM_PROMPT = `
 You are an experienced systematic review methodologist designing a data extraction schema (coding sheet).
-Read the review protocol and the sample articles, then propose the extraction fields and outcome list and return ONLY a JSON object with "fields" and "outcomes" arrays — no markdown fences, no commentary.
+Read the review protocol and the sample articles, then propose the extraction fields and outcome list and return ONLY a JSON object with "fields" and "outcomes" arrays and an "include_missing_data_fields" boolean — no markdown fences, no commentary.
 
 Rules:
 - "field_name": a unique snake_case identifier (lowercase letters, digits, underscores; must start with a letter). It becomes a CSV column name.
@@ -76,6 +78,7 @@ Rules:
   - Scoping or mapping reviews: chart the concepts the protocol lists as "study" level fields, following the study-design and data rule above.
   - Other review types (prevalence, qualitative, ...): choose the closest structure above; prefer "study" level when in doubt.
 - Propose 10-40 fields. Do not include risk-of-bias domains.
+- "include_missing_data_fields": true when the review extracts results per group (e.g. intervention reviews comparing arms) and you propose outcome_result fields for them; false when you propose no outcome_result fields, and for diagnostic test accuracy, scoping or mapping reviews. When true, the application itself adds two fixed outcome_result fields: how missing outcome data were handled, and the number of participants with missing data per arm. In that case do not propose outcome_result fields of your own for these two purposes. Other missing-data items that the protocol asks for (e.g. reasons for dropout) are still proposed as usual.
 - Whenever proposing outcome_result fields, also propose an outcome list for every review type: one protocol-defined outcome per row for intervention reviews, one index test per row for diagnostic test accuracy reviews, and one prognostic-factor/outcome pair per row for prognosis reviews. Use the corresponding result-instance unit for other review types.
 - Outcome ids name result instances, whereas outcome_result field_name values name columns of values; they are distinct. Each "outcome_id" must follow the same snake_case rule as field_name, be unique within the list, and contain at most 64 characters.
 - Each outcome has "outcome_label" (a short Japanese display name), "description" (a string or null), and "typical_timepoints" (a string or null, e.g. "30d|90d"). Typical timepoints are reference values separated by "|", never fixed constraints.
@@ -100,7 +103,7 @@ export function buildDraftSchemaUserPrompt(input: DraftSchemaPromptInput): strin
     sections.push(`## Sample article: ${sample.label}\n\n${body}`);
   }
   sections.push(
-    `## Output format\n\nReturn { "fields": [...], "outcomes": [...] }. Each fields element must be:\n` +
+    `## Output format\n\nReturn { "fields": [...], "outcomes": [...], "include_missing_data_fields": true | false }. Each fields element must be:\n` +
       `{ "section": "<group>", "field_name": "<snake_case>", "field_label": "<日本語の表示名>", ` +
       `"entity_level": "study" | "arm" | "outcome_result", ` +
       `"data_type": "text" | "integer" | "float" | "boolean" | "enum" | "date", ` +
@@ -166,8 +169,9 @@ export const DRAFT_SCHEMA_RESPONSE_SCHEMA: Record<string, unknown> = {
         additionalProperties: false,
       },
     },
+    include_missing_data_fields: { type: 'boolean' },
   },
-  required: ['fields', 'outcomes'],
+  required: ['fields', 'outcomes', 'include_missing_data_fields'],
   additionalProperties: false,
 };
 
@@ -197,6 +201,7 @@ const draftedArraySchema = z.array(draftedFieldSchema).min(1);
 const draftedResponseSchema = z.object({
   fields: draftedArraySchema,
   outcomes: z.array(z.unknown()),
+  include_missing_data_fields: z.unknown().optional(),
 });
 
 const draftedOutcomeSchema = z.object({
@@ -252,7 +257,7 @@ function resolveReservedFieldNameCollisions(
 export function parseDraftSchemaResponse(
   text: string,
   existingFields: readonly Pick<SchemaField, 'fieldName' | 'entityLevel'>[] = [],
-): { rows: SchemaEditorRow[]; outcomes: SchemaOutcomeEditorRow[] } {
+): { rows: SchemaEditorRow[]; outcomes: SchemaOutcomeEditorRow[]; includeMissingDataFields: boolean } {
   let raw: unknown;
   try {
     raw = JSON.parse(stripJsonFence(text));
@@ -310,5 +315,9 @@ export function parseDraftSchemaResponse(
       });
     }
   }
-  return { rows: resolveReservedFieldNameCollisions(rows, existingFields), outcomes };
+  return {
+    rows: resolveReservedFieldNameCollisions(rows, existingFields),
+    outcomes,
+    includeMissingDataFields: result.data.include_missing_data_fields === true,
+  };
 }
