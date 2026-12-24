@@ -450,7 +450,7 @@ describe('runDraftSchema', () => {
     expect(schema.editorOrigin).toBe('ai_draft');
     expect(schema.editorRows).toEqual([
       expect.objectContaining({ fieldName: DRAFTED_ITEM.field_name }),
-      ...(flag ? MISSING_DATA_FIELDS : []),
+      ...(flag ? MISSING_DATA_FIELDS.map((row) => ({ ...row, section: DRAFTED_ITEM.section })) : []),
     ]);
   });
 

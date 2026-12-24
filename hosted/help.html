@@ -1349,8 +1349,8 @@
             </li>
           </ul>
           <p>
-            <span class="ja" lang="ja">論文に書いていなければ「未報告」になります。「ITT 解析」と書いてあるだけでは、欠測への対応は分かりません。同じアウトカムに感度分析が載っているときは、AI が別の解析の対応を書いていないかを引用で確かめてください。</span>
-            <span class="en" lang="en">If the paper does not report it, the value is “Not reported”. The words “intention-to-treat analysis” alone do not tell you how missing data were handled. When the paper also reports a sensitivity analysis of the same outcome, use the quote to check that AI did not record the method of the other analysis.</span>
+            <span class="ja" lang="ja">抽出する項目を選ぶときは、この 2 項目だけでなく、アウトカムの結果の項目も一緒に選んでください。AI が同じ行の値を手がかりに、どの解析の対応かを判断するためです。論文に書いていなければ「未報告」になります。「ITT 解析」と書いてあるだけでは、欠測への対応は分かりません。同じアウトカムに感度分析が載っているときは、AI が別の解析の対応を書いていないかを引用で確かめてください。</span>
+            <span class="en" lang="en">When you choose fields to extract, select the outcome result fields together with these two, because AI uses the values in the same row to tell which analysis to look at. If the paper does not report it, the value is “Not reported”. The words “intention-to-treat analysis” alone do not tell you how missing data were handled. When the paper also reports a sensitivity analysis of the same outcome, use the quote to check that AI did not record the method of the other analysis.</span>
           </p>
           <p>
             <span class="ja" lang="ja">感度分析では、R セットの <code>ma.csv</code> の <code>outcome_missing_handling</code> の列で行を絞ります（例: <code>complete_case</code> と <code>locf</code> の行を除いて統合し直す）。1 つの比較の片方の群だけが残らないように、比較ごとに除いてください。未報告と <code>unclear</code> の行をどう扱うかも、先に決めておきます。</span>

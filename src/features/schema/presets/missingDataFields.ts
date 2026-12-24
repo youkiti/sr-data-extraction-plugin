@@ -26,7 +26,7 @@ export const MISSING_DATA_FIELDS: readonly SchemaEditorRow[] = [
     dataType: 'enum',
     allowedValues: 'complete_case|locf|bocf|multiple_imputation|other_imputation|likelihood_no_imputation|missing_as_event|missing_as_non_event|no_missing|other|unclear',
     extractionInstruction: [
-      'How missing outcome data were handled in the analysis that produced the result values extracted in this same row (same outcome, arm and timepoint). Look in the statistical methods, the results, and table or figure footnotes.',
+      'How missing outcome data were handled in the analysis that produced the result values extracted in this same row (same outcome, arm and timepoint). Look in the statistical methods, the results, and table or figure footnotes. A statement in this study\'s Methods that covers this analysis is sufficient support, even if the results do not repeat it.',
       'Choose one: complete_case = only participants with observed data were analysed, without imputation; locf = last observation carried forward; bocf = baseline observation carried forward; multiple_imputation = multiple imputation; other_imputation = any other imputation (e.g. mean or regression imputation); likelihood_no_imputation = a likelihood-based method without explicit imputation (e.g. a mixed model for repeated measures); missing_as_event = participants with missing data were counted as having the event; missing_as_non_event = participants with missing data were counted as not having the event; no_missing = the article states that no data were missing for this result; other = a stated method not listed here; unclear = the article describes how missing data were handled, but which method applies to this result cannot be determined.',
       'If the article does not state how missing data were handled for this result, mark it not_reported. Never infer the method from the words "intention-to-treat" or "full analysis set" alone, or from the numbers of participants.',
       'Do not report a method that was used only in another analysis of the same outcome, such as a sensitivity analysis.',
@@ -58,7 +58,9 @@ export function addMissingDataFields(rows: readonly SchemaEditorRow[], include: 
   const result = rows.filter((row) => !isMissingDataField(row));
   const last = result.map((row) => row.entityLevel).lastIndexOf('outcome_result');
   if (last === -1) return [...rows];
-  result.splice(last + 1, 0, ...MISSING_DATA_FIELDS.map((row) => ({ ...row })));
+  // 抽出はセクション単位でも依頼が分かれるため、結果の項目と同じ依頼に入るようセクションをそろえる。
+  const { section } = result[last]!;
+  result.splice(last + 1, 0, ...MISSING_DATA_FIELDS.map((row) => ({ ...row, section })));
   return result;
 }
 

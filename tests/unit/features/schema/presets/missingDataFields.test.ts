@@ -24,6 +24,8 @@ test('欠測項目の定義と抽出時の制約', () => {
   expect(handling.allowedValues).toBe('complete_case|locf|bocf|multiple_imputation|other_imputation|likelihood_no_imputation|missing_as_event|missing_as_non_event|no_missing|other|unclear');
   expect(handling.extractionInstruction).toContain('intention-to-treat');
   expect(handling.extractionInstruction).toContain('sensitivity analysis');
+  // 抽出プロンプトの「結果に裏付けが無ければ not_reported」の規則で、Methods だけの記載が落ちるのを防ぐ
+  expect(handling.extractionInstruction).toContain("A statement in this study's Methods that covers this analysis is sufficient support");
   expect(MISSING_DATA_FIELDS[1]!.extractionInstruction).toContain('Never calculate');
   for (const row of MISSING_DATA_FIELDS) {
     expect(row.extractionInstruction).toContain('not_reported');
@@ -40,6 +42,11 @@ test('初回は同名の提案を除き、最後の結果の直後に固定項�
   expect(result[3]).not.toBe(MISSING_DATA_FIELDS[0]);
   expect(result[4]).not.toBe(MISSING_DATA_FIELDS[1]);
   expect(rows).toEqual(before);
+});
+
+test('追加する項目のセクションを、直前の結果の項目にそろえる', () => {
+  const result = addMissingDataFields([events, { ...total, section: 'results' }, arm], true);
+  expect(result.slice(2, 4).map((row) => row.section)).toEqual(['results', 'results']);
 });
 
 test('追加指定がないか、欠測以外の結果がなければ元の行を保つ', () => {
