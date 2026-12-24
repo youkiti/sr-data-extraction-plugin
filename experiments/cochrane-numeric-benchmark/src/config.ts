@@ -32,6 +32,7 @@ export const GUARD_PRICING: Readonly<Record<string, ModelPricing>> = {
   'gemini-4-hydrogen': { inputPerMillion: 1.5, outputPerMillion: 7.5 },
   // ローカルで動くので費用は 0。
   'qwen4-35b-a3b': { inputPerMillion: 0, outputPerMillion: 0 },
+  'openrouter/qwen4-35b-a3b': { inputPerMillion: 0.04, outputPerMillion: 0.30 },
   'mistral5-nano': { inputPerMillion: 0, outputPerMillion: 0 },
 };
 // 定価はキャッシュ割引を適用せず、各リクエストの入力トークン数で段を選ぶ。
@@ -53,6 +54,7 @@ export const REPORT_FALLBACK_PRICING: Readonly<Record<string, ModelPricing>> = {
   'gemini-4-hydrogen': { inputPerMillion: 1.5, outputPerMillion: 7.5, cachedInputPerMillion: 0.075 },
   // ローカルで動くので費用は 0。
   'qwen4-35b-a3b': { inputPerMillion: 0, outputPerMillion: 0, cachedInputPerMillion: 0 },
+  'openrouter/qwen4-35b-a3b': { inputPerMillion: 0.04, outputPerMillion: 0.30 },
   'mistral5-nano': { inputPerMillion: 0, outputPerMillion: 0, cachedInputPerMillion: 0 },
 };
 export const EXPECTED_SHA256_PREFIX: Record<Tier, Record<string, string>> = {
@@ -93,9 +95,9 @@ export function codexConcurrency(env: NodeJS.ProcessEnv = process.env): number {
   if (!Number.isInteger(value) || value < 1 || value > 4) throw new Error('BENCH_CODEX_CONCURRENCY は 1〜4 の整数で指定してください');
   return value;
 }
-export function apiConcurrency(env: NodeJS.ProcessEnv = process.env): number {
+export function apiConcurrency(env: NodeJS.ProcessEnv = process.env, max = 4): number {
   const value = env.BENCH_API_CONCURRENCY === undefined ? 1 : Number(env.BENCH_API_CONCURRENCY);
-  if (!Number.isInteger(value) || value < 1 || value > 4) throw new Error('BENCH_API_CONCURRENCY は 1〜4 の整数で指定してください');
+  if (!Number.isInteger(value) || value < 1 || value > max) throw new Error(`BENCH_API_CONCURRENCY は 1〜${max} の整数で指定してください`);
   return value;
 }
 export function codexTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {

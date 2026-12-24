@@ -54,7 +54,7 @@ export function resolveContext(contexts: (ReviewContext | null | undefined)[]): 
 }
 export function protocolContext(context: ReviewContext | null): string | null {
   const parts = [context?.timing_rules?.length ? `Timing rules from the review:\n${context.timing_rules.join('\n')}` : '',
-    context?.outcome_definitions?.trim() ? `Outcome definitions from the review:\n${context.outcome_definitions}` : ''];
+    context?.outcome_definitions?.trim() ? `Outcome definitions from the review:\n${context.outcome_definitions}` : '', context?.rules_text?.trim()];
   return parts.filter(Boolean).join('\n') || null;
 }
 export function schemaInput(study: Study, candidates = false) {
