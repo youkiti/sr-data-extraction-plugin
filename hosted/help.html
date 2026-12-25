@@ -2050,6 +2050,10 @@
                 <span class="en" lang="en">I want to know what was checked in a row with no warnings</span>
               </li>
               <li>
+                <span class="ja" lang="ja">⚠ が付いた値を直すべきか分からない</span>
+                <span class="en" lang="en">I am not sure whether to change a value that has a ⚠ badge</span>
+              </li>
+              <li>
                 <span class="ja" lang="ja">アウトカムの表が対象外と表示された・独自の項目名の表をチェックしたい</span>
                 <span class="en" lang="en">My outcome table is marked as outside the scope of the check, or I want my own field names checked</span>
               </li>
@@ -2058,6 +2062,10 @@
           <p>
             <span class="ja" lang="ja">AI を使わず、イベント数が総数を超えていないかなどを決まった規則で確認します。矛盾が見つかると該当するセルに ⚠ が付きます。追加の判定は不要で、警告があっても保存できます。</span>
             <span class="en" lang="en">Fixed rules check numeric values without AI. For example, the event count cannot exceed the total. A ⚠ badge marks cells with conflicting values. You can save even with a warning, and no extra decision is required.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">⚠ は、AI の抽出の誤りとは限りません。論文に載っている数値どうしが、もともと矛盾していることもあります。⚠ が付いたら、警告に出ている値をそれぞれ PDF で確かめてください。PDF と違う値は、PDF の値に修正します。PDF のとおりなら、そのまま承認してください。<strong>警告を消すために、計算し直した値や、つじつまの合う値に書き換えないでください。</strong>論文の側の矛盾と思われるときは、値を確定してから「要相談」の印を付け、メモに理由を残すと、後で共同研究者と相談できます。</span>
+            <span class="en" lang="en">A ⚠ badge does not always mean that the AI made an extraction error. The numbers printed in the paper may themselves conflict. Check each value named in the warning against the PDF. If a value differs from the PDF, edit it to match the PDF. If it matches the PDF, accept it as it is. <strong>Do not replace it with a recalculated or more consistent number just to clear the warning.</strong> If the conflict seems to be in the paper, decide the value first, then add the “Needs discussion” mark with a note explaining why, so that you can discuss it with your co-reviewers later.</span>
           </p>
           <p>
             <span class="ja" lang="ja">チェックは、表のデザインで<a href="#schema">「整合性チェックの役割」</a>を選んだ整数・小数の項目を使います。役割を選んでいない項目でも、項目名が次のいずれかと完全に一致すれば、その名前の役割でチェックします。<code>outcome_events</code>、<code>outcome_total</code>、<code>outcome_mean</code>、<code>outcome_sd</code>、<code>outcome_se</code>、<code>outcome_ci_lower</code>、<code>outcome_ci_upper</code>、<code>outcome_ci_level</code>、<code>outcome_median</code>、<code>outcome_q1</code>、<code>outcome_q3</code>、<code>outcome_min</code>、<code>outcome_max</code>、<code>outcome_n</code>（<code>outcome_total</code> と <code>outcome_n</code> はどちらも「解析対象数」）。アウトカムのプリセットから作った表は、これらの項目名を使います。それ以外の名前で役割の無い項目はチェックしません。役割に「群 1」「群 2」を付けた項目は、群ごとに分けてチェックします（群をまたいだ比較はしません）。</span>
