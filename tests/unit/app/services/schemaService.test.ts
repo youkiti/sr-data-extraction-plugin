@@ -1866,6 +1866,26 @@ describe('前の版の内容に戻す（issue #318）', () => {
       await startRevertFromVersion(store, makeDeps().deps, 1);
     }
 
+    test('現行版にない戻し元の予約名をそのまま確定できる', async () => {
+      const store = makeStore();
+      seedConfirmed(store);
+      const fields = ['outcome_id', 'timepoint'].map((fieldName) =>
+        makeField({ fieldId: `f-${fieldName}`, fieldName, entityLevel: 'outcome_result' }));
+      getFieldsMock.mockResolvedValue(fields);
+      await startRevertFromVersion(store, makeDeps().deps, 1);
+      applyRedraft(store);
+      expect(store.getState().schema.editorSourceFields).toEqual(fields);
+      expect(store.getState().schema.editorErrors).toEqual([]);
+      store.setState({ protocol: { ...store.getState().protocol, records: [makeProtocol({ version: 2 })] } });
+      saveVersionMock.mockResolvedValue({ version: makeVersion(4), fields, outcomes: [] });
+      await confirmSchema(store, makeDeps().deps, '');
+      expect(saveVersionMock).toHaveBeenCalledWith(
+        expect.objectContaining({ existingFields: [...latestFields, ...fields] }), expect.anything(),
+      );
+      expect(store.getState().schema.editorRows).toBeNull();
+      expect(store.getState().schema.editorSourceFields).toBeNull();
+    });
+
     test('反映すると戻し元の並び順でエディタを開き、確定時の派生元を戻し元にする', async () => {
       const store = makeStore();
       await openRevert(store);
@@ -1894,19 +1914,22 @@ describe('前の版の内容に戻す（issue #318）', () => {
       applyRedraft(store);
       cancelEditor(store);
       expect(store.getState().schema.editorParentVersion).toBeNull();
+      expect(store.getState().schema.editorSourceFields).toBeNull();
 
       await openRevert(store);
       applyRedraft(store);
       startEditorFromCurrent(store);
       expect(store.getState().schema.editorParentVersion).toBeNull();
+      expect(store.getState().schema.editorSourceFields).toBeNull();
 
-      store.setState({ schema: { ...store.getState().schema, editorParentVersion: 1 } });
+      store.setState({ schema: { ...store.getState().schema, editorParentVersion: 1, editorSourceFields: sourceFields } });
       const diff = buildRedraftDiff(latestFields, [makeEditorRow({ fieldName: 'keep_me' })]);
       store.setState({
         schema: { ...store.getState().schema, redraft: { diff, selection: defaultRedraftSelection(diff) } },
       });
       applyRedraft(store);
       expect(store.getState().schema.editorParentVersion).toBeNull();
+      expect(store.getState().schema.editorSourceFields).toBeNull();
     });
   });
 });

@@ -4,6 +4,7 @@
 // フォーム検証・エディタ操作・確定フローの配線と各状態の描画を検証する
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { batchValues } from './helpers/sheetsStore';
 import { SHEET_HEADERS } from '../../src/domain/sheetsSchema';
 import { serializeSchemaExport } from '../../src/features/schema/schemaTransfer';
 
@@ -328,7 +329,7 @@ test('数値型だけに既定 OFF の計算許可を出し、明示した ON �
     const title = Object.keys(tables).find((key) => url.includes(key));
     if (request.method() === 'GET') {
       if (url.includes('batchGet')) {
-        await route.fulfill({ json: { valueRanges: [{ values: title ? tables[title]!.slice(0, 1) : [] }] } });
+        await route.fulfill({ json: batchValues(request, tables) });
       } else {
         await route.fulfill({ json: { values: title ? tables[title] : [] } });
       }
@@ -632,7 +633,9 @@ test('版として確定が SchemaVersions + SchemaFields の追記まで到達�
     const url = route.request().url();
     if (route.request().method() === 'GET') {
       if (url.includes('batchGet') && url.includes('SchemaFields')) {
-        await route.fulfill({ json: { valueRanges: [{ values: [[...SHEET_HEADERS.SchemaFields]] }] } });
+        await route.fulfill({ json: batchValues(route.request(), {
+          SchemaVersions: [SCHEMA_VERSIONS_HEADERS], SchemaFields: [SHEET_HEADERS.SchemaFields],
+        }) });
         return;
       }
       if (url.includes('Protocol')) {
@@ -831,19 +834,19 @@ test('確定済み: 前の版の内容に戻す → 差分を確認 → 戻し�
       await route.fulfill({ json: {} });
       return;
     }
+    const fields = [
+      SHEET_HEADERS.SchemaFields,
+      fieldRow(1, 'f-1', 'study_design', 'Old instruction.'),
+      fieldRow(2, 'f-1', 'study_design', 'New instruction.'),
+      fieldRow(2, 'f-2', 'age', 'Report age.'),
+    ];
     if (url.includes('batchGet') && url.includes('SchemaFields')) {
-      await route.fulfill({ json: { valueRanges: [{ values: [[...SHEET_HEADERS.SchemaFields]] }] } });
+      await route.fulfill({ json: batchValues(route.request(), {
+        SchemaVersions: [SCHEMA_VERSIONS_HEADERS, versionRow(1, ''), versionRow(2, '1')],
+        SchemaFields: fields,
+      }) });
     } else if (url.includes('SchemaFields')) {
-      await route.fulfill({
-        json: {
-          values: [
-            [...SHEET_HEADERS.SchemaFields],
-            fieldRow(1, 'f-1', 'study_design', 'Old instruction.'),
-            fieldRow(2, 'f-1', 'study_design', 'New instruction.'),
-            fieldRow(2, 'f-2', 'age', 'Report age.'),
-          ],
-        },
-      });
+      await route.fulfill({ json: { values: fields } });
     } else if (url.includes('Protocol')) {
       await route.fulfill({ json: { values: [PROTOCOL_HEADERS, PROTOCOL_ROW] } });
     } else {
@@ -971,7 +974,9 @@ test('スキーマのファイル: 版が無いプロジェクトはエディタ
     const url = route.request().url();
     if (route.request().method() === 'GET') {
       if (url.includes('batchGet') && url.includes('SchemaFields')) {
-        await route.fulfill({ json: { valueRanges: [{ values: [[...SHEET_HEADERS.SchemaFields]] }] } });
+        await route.fulfill({ json: batchValues(route.request(), {
+          SchemaVersions: [SCHEMA_VERSIONS_HEADERS], SchemaFields: [SHEET_HEADERS.SchemaFields],
+        }) });
       } else if (url.includes('Protocol')) {
         await route.fulfill({ json: { values: [PROTOCOL_HEADERS, PROTOCOL_ROW] } });
       } else {

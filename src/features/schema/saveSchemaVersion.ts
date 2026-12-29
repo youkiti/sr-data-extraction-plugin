@@ -1,5 +1,5 @@
 // 「版として確定」パイプライン（S5）: エディタ行を検証し、
-// SchemaVersions（1 行）→ SchemaFields（N 行）→ SchemaOutcomes（M 行）を新しい schema_version で追記する。
+// SchemaFields（N 行）→ SchemaVersions（1 行）→ SchemaOutcomes（M 行）を新しい schema_version で追記する。
 // 追記型のため過去版は常に保持される（requirements.md §3.1）
 import { splitPipeList } from '../../domain/multiSelect';
 import type { SchemaField } from '../../domain/schemaField';
@@ -121,8 +121,21 @@ export async function saveSchemaVersion(
     } : null,
   }));
 
-  await appendSchemaVersion(params.spreadsheetId, version, deps.google);
-  await appendSchemaFields(params.spreadsheetId, fields, deps.google);
+  // 項目が空の版を現行版にしないため、項目の保存後に版を記録する。
+  try {
+    await appendSchemaFields(params.spreadsheetId, fields, deps.google);
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    throw new Error(`表のデザインの項目の保存に失敗しました。現行の版は変わっていません。もう一度確定してください（${message}）`, { cause });
+  }
+  try {
+    await appendSchemaVersion(params.spreadsheetId, version, deps.google);
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    throw new Error(`版 ${schemaVersion} の記録の保存に失敗しました。ページを読み込み直して現行の版を確かめてから、もう一度確定してください（${message}）`, { cause });
+  }
+  // isOutcomeListMode は全版のアウトカム行の有無だけを見る。版のない行で
+  // 論文単位モードが一覧モードに変わらないよう、アウトカムは版の記録後に書く。
   const outcomes: SchemaOutcome[] = params.outcomes.map((row, index) => ({
     schemaVersion,
     outcomeIndex: index + 1,

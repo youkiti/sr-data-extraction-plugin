@@ -5,7 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { SHEET_HEADERS } from '../../src/domain/sheetsSchema';
-import { createSheetsDataStore } from './helpers/sheetsStore';
+import { batchValues, createSheetsDataStore } from './helpers/sheetsStore';
 
 const QUOTE = 'Mortality was 12 percent';
 
@@ -506,6 +506,12 @@ async function setupRoutes(
     const url = decodeURIComponent(req.url());
     const method = req.method();
     const schemaTable = Object.keys(schemaTables).find((title) => url.includes(`/values/${title}`));
+    if (method === 'GET' && url.includes('values:batchGet') && url.includes('SchemaVersions')) {
+      const tables = options.persistSchemaWrites || options.outcomeRows !== undefined
+        ? schemaTables : { SchemaFields: schemaTables.SchemaFields! };
+      await route.fulfill({ json: batchValues(req, tables) });
+      return;
+    }
     if (options.persistSchemaWrites && method === 'GET' && url.includes('values:batchGet')) {
       // 追記の前の見出しの確認（例: appendSchemaFields の SchemaFields!1:1）には見出し行を返す
       const headerTable = Object.keys(schemaTables).find((title) => url.includes(`${title}!1:1`));

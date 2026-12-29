@@ -231,8 +231,8 @@ test('アウトカムの全行を同じ版で項目の後に追記し、文字�
     { schemaVersion: 2, aliases: [], outcomeIndex: 2, outcomeId: 'pain', outcomeLabel: '疼痛', description: null, typicalTimepoints: null, addedVia: 'schema_editor', note: null },
   ]);
   expect(appendSchemaOutcomes).toHaveBeenCalledWith('s', result.outcomes, google);
-  expect(jest.mocked(appendSchemaOutcomes).mock.invocationCallOrder[0]).toBeGreaterThan(appendFieldsMock.mock.invocationCallOrder[0]!);
-  expect(appendFieldsMock.mock.invocationCallOrder[0]).toBeGreaterThan(appendVersionMock.mock.invocationCallOrder[0]!);
+  expect(jest.mocked(appendSchemaOutcomes).mock.invocationCallOrder[0]).toBeGreaterThan(appendVersionMock.mock.invocationCallOrder[0]!);
+  expect(appendVersionMock.mock.invocationCallOrder[0]).toBeGreaterThan(appendFieldsMock.mock.invocationCallOrder[0]!);
   const cause = new Error('failed');
   jest.mocked(appendSchemaOutcomes).mockRejectedValueOnce(cause);
   const failedSave = saveSchemaVersion(params, { google });
@@ -283,4 +283,35 @@ test('役割は数値型だけに保存し、他の型へ変更したら消す',
     parentVersion: 1, protocolVersion: 1, createdByType: 'user_edit', createdBy: '', note: null,
   }, { google });
   expect(result.fields.map((field) => field.consistencyRole)).toEqual([consistencyRole, consistencyRole, null]);
+});
+
+describe('途中で保存に失敗したとき', () => {
+  const params = {
+    spreadsheetId: 's', rows: [makeRow()], listModeBefore: false,
+    parentVersion: 1, protocolVersion: 1, createdByType: 'user_edit' as const, createdBy: 'a', note: null,
+    outcomes: [{
+      aliases: [], outcomeId: 'pain', outcomeLabel: '疼痛', description: null, typicalTimepoints: null,
+      addedVia: 'schema_editor' as const, note: null, idLocked: false, idEdited: false,
+    }],
+  };
+
+  test.each([new Error('429'), '429'])('項目の失敗で版とアウトカムを書かない（%p）', async (cause) => {
+    appendFieldsMock.mockRejectedValueOnce(cause);
+    await expect(saveSchemaVersion(params, { google })).rejects.toMatchObject({
+      message: '表のデザインの項目の保存に失敗しました。現行の版は変わっていません。もう一度確定してください（429）',
+      cause,
+    });
+    expect(appendVersionMock).not.toHaveBeenCalled();
+    expect(appendSchemaOutcomes).not.toHaveBeenCalled();
+  });
+
+  test.each([new Error('切断'), '切断'])('版の失敗でアウトカムを書かず再読込を促す（%p）', async (cause) => {
+    appendVersionMock.mockRejectedValueOnce(cause);
+    await expect(saveSchemaVersion(params, { google })).rejects.toMatchObject({
+      message: '版 2 の記録の保存に失敗しました。ページを読み込み直して現行の版を確かめてから、もう一度確定してください（切断）',
+      cause,
+    });
+    expect(appendFieldsMock).toHaveBeenCalledTimes(1);
+    expect(appendSchemaOutcomes).not.toHaveBeenCalled();
+  });
 });

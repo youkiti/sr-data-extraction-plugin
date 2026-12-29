@@ -196,6 +196,7 @@ export async function importSchemaFile(
           editorErrors: validateEditorRows(rows, { existingFields: currentFields }),
           editorOrigin: 'user_edit',
           editorParentVersion: null,
+          editorSourceFields: null,
           editorOutcomesPerRequest: outcomesPerRequest,
           editorNoteDefault: importNoteDefault(source),
         },

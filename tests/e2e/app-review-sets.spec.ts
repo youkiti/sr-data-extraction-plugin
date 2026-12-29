@@ -1,6 +1,7 @@
 // 担当セットの分割・検証対象の制限・裁定ペアを、ローカルの Sheets スタブで確認する。
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { batchValues } from './helpers/sheetsStore';
 import { SHEET_HEADERS } from '../../src/domain/sheetsSchema';
 import { STUDY_ENTITY_KEY } from '../../src/utils/entityKey';
 
@@ -163,16 +164,7 @@ async function setup(
     const url = decodeURIComponent(request.url());
     if (request.method() === 'GET') {
       if (url.includes('/values:batchGet')) {
-        const ranges = new URL(request.url()).searchParams.getAll('ranges');
-        await route.fulfill({
-          json: {
-            valueRanges: ranges.map((range) => {
-              const [tab, cells] = range.split('!');
-              const values = tabs[tab!] ?? [];
-              return { values: cells === '1:1' ? values.slice(0, 1) : values };
-            }),
-          },
-        });
+        await route.fulfill({ json: batchValues(request, tabs) });
       } else if (url.includes('fields=sheets.properties.title')) {
         await route.fulfill({
           json: { sheets: Object.keys(tabs).map((title) => ({ properties: { title } })) },

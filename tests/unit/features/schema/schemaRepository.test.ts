@@ -101,16 +101,18 @@ beforeEach(() => {
 
 describe('getNextSchemaVersion', () => {
   test('ヘッダーのみなら 1、既存があれば最大 + 1（壊れた行は無視）', async () => {
-    getSheetValuesMock.mockResolvedValue([VERSIONS_HEADER]);
+    jest.mocked(getBatchValues).mockResolvedValue([[], []]);
     await expect(getNextSchemaVersion('sheet-1', deps)).resolves.toBe(1);
 
-    getSheetValuesMock.mockResolvedValue([
-      VERSIONS_HEADER,
-      versionRow({ schema_version: '2' }),
-      versionRow({ schema_version: 'x' }),
-      [],
-    ]);
+    jest.mocked(getBatchValues).mockResolvedValue([[['2'], ['x'], []], [['1']]]);
     await expect(getNextSchemaVersion('sheet-1', deps)).resolves.toBe(3);
+  });
+
+  test('項目だけが残った版の番号を再利用しない', async () => {
+    jest.mocked(getBatchValues).mockResolvedValue([[['1']], [['1'], ['3']]]);
+    await expect(getNextSchemaVersion('sheet-1', deps)).resolves.toBe(4);
+    expect(getBatchValues).toHaveBeenCalledTimes(1);
+    expect(getBatchValues).toHaveBeenCalledWith('sheet-1', ['SchemaVersions!A2:A', 'SchemaFields!A2:A'], deps);
   });
 });
 
@@ -196,12 +198,12 @@ describe('appendSchemaVersion / appendSchemaFields', () => {
 
 describe('listSchemaVersions', () => {
   test('データ行が無ければ []', async () => {
-    getSheetValuesMock.mockResolvedValue([VERSIONS_HEADER]);
+    jest.mocked(getBatchValues).mockResolvedValue([[VERSIONS_HEADER], []]);
     await expect(listSchemaVersions('sheet-1', deps)).resolves.toEqual([]);
   });
 
   test('全行を SchemaVersion へ変換し降順で返す（空 parent は null・未知 type はフォールバック）', async () => {
-    getSheetValuesMock.mockResolvedValue([
+    jest.mocked(getBatchValues).mockResolvedValue([[
       VERSIONS_HEADER,
       versionRow({ schema_version: '1', created_by_type: 'pilot_revision' }),
       versionRow({
@@ -210,7 +212,7 @@ describe('listSchemaVersions', () => {
         created_by_type: 'unknown',
         note: '改訂',
       }),
-    ]);
+    ], [['1'], ['2']]]);
     const versions = await listSchemaVersions('sheet-1', deps);
     expect(versions.map((v) => v.schemaVersion)).toEqual([2, 1]);
     expect(versions[1]?.createdByType).toBe('pilot_revision');
@@ -227,10 +229,20 @@ describe('listSchemaVersions', () => {
     expect(versions[1]?.parentVersion).toBeNull();
   });
 
-  test('壊れた行（数値でない version・欠損セル）は 0 に倒す', async () => {
-    getSheetValuesMock.mockResolvedValue([VERSIONS_HEADER, ['x']]);
+  test('数値でない版の行は外し、版番号以外の欠損セルは補う', async () => {
+    jest.mocked(getBatchValues).mockResolvedValue([[VERSIONS_HEADER, ['x'], [], ['1']], [['x'], [], ['01']]]);
     const versions = await listSchemaVersions('sheet-1', deps);
-    expect(versions[0]).toMatchObject({ schemaVersion: 0, protocolVersion: 0, note: null });
+    expect(versions).toHaveLength(1);
+    expect(versions[0]).toMatchObject({ schemaVersion: 1, protocolVersion: 0, note: null });
+  });
+
+  test('項目のない最新版を読み飛ばし、版と項目を一度に読む', async () => {
+    jest.mocked(getBatchValues).mockResolvedValue([[VERSIONS_HEADER, versionRow(), versionRow({ schema_version: '2' })], [['1']]]);
+    const versions = await listSchemaVersions('sheet-1', deps);
+    expect(versions.map((version) => version.schemaVersion)).toEqual([1]);
+    expect(getBatchValues).toHaveBeenCalledTimes(1);
+    expect(getBatchValues).toHaveBeenCalledWith('sheet-1', ['SchemaVersions', 'SchemaFields!A2:A'], deps);
+    expect(getSheetValuesMock).not.toHaveBeenCalled();
   });
 });
 
@@ -443,11 +455,11 @@ describe('版ごとのアウトカムの小分け設定', () => {
   });
 
   test.each([{ extra: [] }, { extra: ['other'] }])('8 列目の見出しが欠落か不一致なら全版で無視する（$extra）', async ({ extra }) => {
-    getSheetValuesMock.mockResolvedValue([
+    jest.mocked(getBatchValues).mockResolvedValue([[
       [...VERSIONS_HEADER.slice(0, 7), ...extra],
       versionRow({ schema_version: '1', outcomes_per_request: '2' }),
       versionRow({ schema_version: '2', outcomes_per_request: '5' }),
-    ]);
+    ], [['1'], ['2']]]);
     expect((await listSchemaVersions('s', deps)).map((row) => row.outcomesPerRequest)).toEqual([null, null]);
   });
 
@@ -469,7 +481,7 @@ describe('版ごとのアウトカムの小分け設定', () => {
 
   test.each([['auto', 'auto'], ['AUTO', null], ['0', null], ['2', 2], ['1', 1], ['', null], ['2x', null], ['1.5', null], ['-1', null]] as const)(
     '設定セル %s の読み込み', async (cell, size) => {
-      getSheetValuesMock.mockResolvedValue([VERSIONS_HEADER, versionRow({ outcomes_per_request: cell })]);
+      jest.mocked(getBatchValues).mockResolvedValue([[VERSIONS_HEADER, versionRow({ outcomes_per_request: cell })], [['1']]]);
       expect((await listSchemaVersions('s', deps))[0]?.outcomesPerRequest).toBe(size);
     },
   );

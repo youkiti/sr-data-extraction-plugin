@@ -4,6 +4,7 @@
 // および未検証セル残存時の警告ダイアログ（中止 / 続行）まで実弾で通す
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { batchValues } from './helpers/sheetsStore';
 import { SHEET_HEADERS } from '../../src/domain/sheetsSchema';
 
 // v0.10: Documents は study_id + document_role を持ち、study_label は Studies へ移設
@@ -126,6 +127,11 @@ async function setupRoutes(page: Page, options: { unverifiedStudy?: boolean; aiS
         await route.fulfill({ json: { values: [DECISIONS_HEADERS, DECISION_ROW] } });
       } else if (url.includes('/values/ExtractionRuns')) {
         await route.fulfill({ json: { values: [RUNS_HEADERS, RUN_ROW] } });
+      } else if (url.includes('values:batchGet') && url.includes('SchemaVersions')) {
+        await route.fulfill({ json: batchValues(route.request(), {
+          SchemaVersions: [SCHEMA_VERSIONS_HEADERS, SCHEMA_VERSION_ROW],
+          SchemaFields: [SCHEMA_FIELDS_HEADERS, STUDY_FIELD_ROW, ARM_FIELD_ROW],
+        }) });
       } else if (url.includes('/values/SchemaVersions')) {
         await route.fulfill({ json: { values: [SCHEMA_VERSIONS_HEADERS, SCHEMA_VERSION_ROW] } });
       } else if (url.includes('/values/SchemaFields')) {

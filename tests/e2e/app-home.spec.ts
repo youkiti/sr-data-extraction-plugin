@@ -4,7 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-/** batchGet 応答（progressCounts の 7 範囲順） */
+/** batchGet 応答（progressCounts の 8 範囲順） */
 const BATCH_VALUE_RANGES = [
   { values: [['doc-1'], ['doc-2'], ['doc-3']] }, // Documents
   { values: [['1']] }, // Protocol
@@ -19,6 +19,7 @@ const BATCH_VALUE_RANGES = [
   { values: [['ev-1'], ['ev-2'], ['ev-3'], ['ev-4']] }, // Evidence
   { values: [['doc-1']] }, // StudyData
   { values: [['r-1'], ['r-2']] }, // ResultsData
+  { values: [['1']] }, // SchemaFields
 ];
 
 interface RouteCounters {

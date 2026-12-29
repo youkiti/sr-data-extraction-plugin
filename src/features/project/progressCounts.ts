@@ -3,6 +3,7 @@
 // values:batchGet 1 呼び出しでまとめて読む（docs/ui-states.md §3 `#/home`）
 import { getBatchValues } from '../../lib/google/sheets';
 import type { GoogleApiDeps } from '../../lib/google/types';
+import { versionsWithFields } from '../schema/schemaRepository';
 
 /** ガード判定・進捗サマリに使う各タブの行数サマリ（ui-flow.md §4） */
 export interface ProgressCounts {
@@ -32,6 +33,7 @@ const COUNT_RANGES = [
   'Evidence!A2:A',
   'StudyData!A2:A',
   'ResultsData!A2:A',
+  'SchemaFields!A2:A',
 ] as const;
 
 /** キー列が空でない行だけを数える（末尾のゴミ空行を件数に含めない） */
@@ -48,15 +50,15 @@ export async function readProgressCounts(
   spreadsheetId: string,
   deps: GoogleApiDeps,
 ): Promise<ProgressCounts> {
-  // getBatchValues は ranges と同順・同数を保証する（空範囲は []）ため 7 要素タプルとして扱える
-  const [documents, protocol, schemaVersions, runRows, evidence, studyData, resultsData] =
+  // getBatchValues は ranges と同順・同数を保証する（空範囲は []）ため 8 要素タプルとして扱える
+  const [documents, protocol, schemaVersions, runRows, evidence, studyData, resultsData, schemaFields] =
     (await getBatchValues(spreadsheetId, COUNT_RANGES, deps)) as [
-      string[][], string[][], string[][], string[][], string[][], string[][], string[][],
+      string[][], string[][], string[][], string[][], string[][], string[][], string[][], string[][],
     ];
   return {
     documents: countRows(documents),
     protocolVersions: countRows(protocol),
-    schemaVersions: countRows(schemaVersions),
+    schemaVersions: versionsWithFields(schemaVersions, schemaFields).length,
     // row は B 列起点: row[0] = run_type, row[7] = status
     pilotRuns: runRows.filter(
       (row) =>

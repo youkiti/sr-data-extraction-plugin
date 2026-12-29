@@ -10,6 +10,7 @@
 // 3 名以上のレビュアーのペア選択 → 裁定開始も本 spec で検証する
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { batchValues } from './helpers/sheetsStore';
 import { SHEET_HEADERS, SHEET_TABS } from '../../src/domain/sheetsSchema';
 
 const PROJECT = {
@@ -192,6 +193,11 @@ async function setupRoutes(page: Page, options: SetupRoutesOptions = {}): Promis
     if (method === 'GET') {
       if (url.includes('fields=sheets.properties.title')) {
         await route.fulfill({ json: { sheets: SHEET_TABS.map((title) => ({ properties: { title } })) } });
+      } else if (url.includes('values:batchGet') && url.includes('SchemaVersions')) {
+        await route.fulfill({ json: batchValues(route.request(), {
+          SchemaVersions: [SCHEMA_VERSIONS_HEADERS, SCHEMA_VERSION_ROW],
+          SchemaFields: [SCHEMA_FIELDS_HEADERS, ...(options.schemaRows ?? [FIELD_MORTALITY, FIELD_AGE, FIELD_ARM])],
+        }) });
       } else if (url.includes('/values/SchemaVersions')) {
         await route.fulfill({ json: { values: [SCHEMA_VERSIONS_HEADERS, SCHEMA_VERSION_ROW] } });
       } else if (url.includes('/values/SchemaFields')) {

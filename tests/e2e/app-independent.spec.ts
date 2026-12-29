@@ -9,7 +9,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { SHEET_HEADERS } from '../../src/domain/sheetsSchema';
-import { createSheetsDataStore } from './helpers/sheetsStore';
+import { batchValues, createSheetsDataStore } from './helpers/sheetsStore';
 
 const PROJECT = {
   projectId: 'e2e-project',
@@ -97,6 +97,11 @@ async function setupRoutes(
         // ArmStructures タブなし（v0.7 より前の既存プロジェクト）→ 未確定（空）として読める
         const titles = ['Meta', 'Documents', 'Studies', 'SchemaVersions', 'SchemaFields', 'Decisions'];
         await route.fulfill({ json: { sheets: titles.map((title) => ({ properties: { title } })) } });
+      } else if (url.includes('values:batchGet') && url.includes('SchemaVersions')) {
+        await route.fulfill({ json: batchValues(route.request(), {
+          SchemaVersions: [SCHEMA_VERSIONS_HEADERS, SCHEMA_VERSION_ROW],
+          SchemaFields: [SCHEMA_FIELDS_HEADERS, ...(options.schemaRows ?? [STUDY_FIELD_ROW])],
+        }) });
       } else if (url.includes('/values/SchemaVersions')) {
         await route.fulfill({ json: { values: [SCHEMA_VERSIONS_HEADERS, SCHEMA_VERSION_ROW] } });
       } else if (url.includes('/values/SchemaFields')) {
@@ -335,6 +340,10 @@ test('独立入力モード: 確定済みスキーマが無ければ AI 抽出�
       if (url.includes('fields=sheets.properties.title')) {
         const titles = ['Meta', 'Documents', 'Studies', 'SchemaVersions', 'SchemaFields'];
         await route.fulfill({ json: { sheets: titles.map((title) => ({ properties: { title } })) } });
+        return;
+      }
+      if (url.includes('values:batchGet') && url.includes('SchemaVersions')) {
+        await route.fulfill({ json: batchValues(route.request(), { SchemaVersions: [SCHEMA_VERSIONS_HEADERS] }) });
         return;
       }
       if (url.includes('/values/SchemaVersions')) {

@@ -297,12 +297,23 @@ const DOC_ROW = [
 /** Studies タブ 1 行分（SHEET_HEADERS.Studies の列順。v0.10 新設） */
 const STUDY_ROW = ['study-1', 'Smith 2020', '', '2026-07-02T00:00:00Z', 'tester@example.com', ''];
 
+function schemaBatch(url: string, tabs: Record<string, string[][]>) {
+  return { valueRanges: new URL(url).searchParams.getAll('ranges').map((range) => {
+    const [name, cells] = range.split('!');
+    const rows = tabs[name!] ?? [];
+    if (cells === 'A2:A') return { values: rows.slice(1).map((row) => row.slice(0, 1)) };
+    return { values: cells === '1:1' ? rows.slice(0, 1) : rows };
+  }) };
+}
+
 /** Sheets API を values 応答で偽装した AppDeps（Picker / PDF は使う直前で失敗させる） */
 function createFakeDeps(values: string[][]): { deps: AppDeps; fetchMock: jest.Mock } {
   const fetchMock = jest.fn(async (input: RequestInfo | URL) => ({
     ok: true,
     json: async () => String(input).includes('values:batchGet') && decodeURIComponent(String(input)).includes('Decisions!1:1')
-      ? { valueRanges: [{ values: [SHEET_HEADERS.Decisions] }] } : { values },
+      ? { valueRanges: [{ values: [SHEET_HEADERS.Decisions] }] }
+      : String(input).includes('values:batchGet') && String(input).includes('SchemaVersions')
+        ? schemaBatch(String(input), { SchemaVersions: values }) : { values },
     text: async () => '',
   }));
   const deps: AppDeps = {
@@ -350,6 +361,8 @@ function createTabRoutingDeps(tabValues: Record<string, string[][]>): {
     let json: unknown = {};
     if (method === 'GET' && url.includes('values:batchGet') && url.includes('Decisions!1:1')) {
       json = { valueRanges: [{ values: [SHEET_HEADERS.Decisions] }] };
+    } else if (method === 'GET' && url.includes('values:batchGet') && url.includes('SchemaVersions')) {
+      json = schemaBatch(url, tabValues);
     } else if (method === 'GET' && url.includes('/values/')) {
       const tab = Object.keys(tabValues).find((name) => url.includes(`/values/${name}`));
       json = { values: tab === undefined ? [] : tabValues[tab] };
@@ -2136,7 +2149,7 @@ describe('bootstrapApp: 進捗カウントの起動時読込', () => {
     document.body.innerHTML = APP_TEMPLATE;
   });
 
-  /** batchGet 応答（7 範囲）。failFirst = true なら 1 回目だけ HTTP 500 を返す */
+  /** batchGet 応答（8 範囲）。failFirst = true なら 1 回目だけ HTTP 500 を返す */
   function createCountsDeps(options: { failFirst?: boolean } = {}): {
     deps: AppDeps;
     fetchMock: jest.Mock;
@@ -2161,6 +2174,7 @@ describe('bootstrapApp: 進捗カウントの起動時読込', () => {
             { values: [['ev-1'], ['ev-2'], ['ev-3']] }, // Evidence
             { values: [['doc-1']] }, // StudyData
             { values: [['r-1']] }, // ResultsData
+            { values: [['1']] }, // SchemaFields
           ],
         };
       }
@@ -3360,6 +3374,8 @@ describe('bootstrapApp: #/verify・#/dashboard', () => {
         };
       } else if (method === 'GET' && url.includes('values:batchGet') && url.includes('Decisions!1:1')) {
         json = { valueRanges: [{ values: [SHEET_HEADERS.Decisions] }] };
+      } else if (method === 'GET' && url.includes('values:batchGet') && url.includes('SchemaVersions')) {
+        json = schemaBatch(url, tabValues);
       } else if (method === 'GET' && url.includes('/values/')) {
         const tab = Object.keys(tabValues).find((name) => url.includes(`/values/${name}`));
         json = { values: tab === undefined ? [] : tabValues[tab] };
