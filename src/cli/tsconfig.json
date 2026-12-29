@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "moduleResolution": "Bundler",
+    "noEmit": false,
+    "rootDir": "../..",
+    "outDir": "../../.tmp/cli",
+    "types": ["node", "chrome"]
+  },
+  "include": ["./**/*.ts"],
+  "exclude": []
+}

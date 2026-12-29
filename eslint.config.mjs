@@ -100,7 +100,16 @@ export default [
       ],
     },
   },
+  {
+    files: ['src/cli/**/*.ts'],
+    languageOptions: { globals: globals.node },
+  },
   ...[
+    {
+      layer: 'cli',
+      allowed: ['cli', 'features', 'lib', 'domain', 'utils'],
+      message: 'cli は UI レイヤに依存できません（architecture.md §2.1）',
+    },
     {
       layer: 'utils',
       allowed: ['utils'],
