@@ -4,8 +4,12 @@ import { parsePageRange, readPageRangeNote, type PageRange, type PageRangeError 
 export const RESPECIFY_SOURCE = 'ページを指定し直したため';
 export const RESPECIFY_LEFTOVER = 'ページを指定し直す処理の途中';
 
+export function respecifyLeftoverNote(documentId: string): string {
+  return `${RESPECIFY_LEFTOVER}（元の文書: ${documentId}）`;
+}
+
 export function isRespecifyLeftover(doc: DocumentRecord): boolean {
-  return doc.excluded && doc.exclusionNote === RESPECIFY_LEFTOVER;
+  return doc.excluded && doc.exclusionNote?.startsWith(RESPECIFY_LEFTOVER) === true;
 }
 
 export function isRespecifySource(doc: DocumentRecord): boolean {

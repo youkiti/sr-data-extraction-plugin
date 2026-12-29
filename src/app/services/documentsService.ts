@@ -598,6 +598,24 @@ export function findDocument(store: Store, documentId: string): DocumentRecord |
   return store.getState().documents.records?.find((doc) => doc.documentId === documentId) ?? null;
 }
 
+const pendingSaves = new WeakMap<Store, Set<Promise<void>>>();
+
+async function trackSave(store: Store, save: Promise<void>): Promise<void> {
+  const saves = pendingSaves.get(store) ?? new Set<Promise<void>>();
+  pendingSaves.set(store, saves);
+  saves.add(save);
+  try {
+    await save;
+  } finally {
+    saves.delete(save);
+  }
+}
+
+export async function waitForDocumentSaves(store: Store): Promise<void> {
+  // 失敗の通知は個々の保存処理に任せる。
+  await Promise.allSettled(pendingSaves.get(store) ?? []);
+}
+
 /**
  * study_label のインライン編集を保存する（Studies 行の上書き。§3.1）。
  * 空文字は保存せず案内し、失敗時は再描画で元の値へ戻す
@@ -660,7 +678,7 @@ async function saveStudyField(
   label: string,
 ): Promise<void> {
   try {
-    await updateStudy(spreadsheetId, updated, deps.google);
+    await trackSave(store, updateStudy(spreadsheetId, updated, deps.google));
     // 呼び出し側で対象 study を検出済みのため studies は非 null
     const studies = store.getState().documents.studies as StudyRecord[];
     patchDocuments(store, {
@@ -690,7 +708,7 @@ export async function saveDocumentRole(
   }
   const updated: DocumentRecord = { ...record, documentRole: role };
   try {
-    await updateDocument(project.spreadsheetId, updated, deps.google);
+    await trackSave(store, updateDocument(project.spreadsheetId, updated, deps.google));
     // 呼び出し側で対象 document を検出済みのため records は非 null
     const records = store.getState().documents.records as DocumentRecord[];
     patchDocuments(store, {
@@ -992,7 +1010,7 @@ async function restoreDocs(
 ): Promise<void> {
   const updated: DocumentRecord[] = targets.map((doc) => ({ ...doc, excluded: false }));
   try {
-    await updateDocuments(spreadsheetId, updated, deps.google);
+    await trackSave(store, updateDocuments(spreadsheetId, updated, deps.google));
     const byId = new Map(updated.map((doc) => [doc.documentId, doc]));
     const latest = store.getState().documents.records ?? [];
     patchDocuments(store, { records: latest.map((doc) => byId.get(doc.documentId) ?? doc) });

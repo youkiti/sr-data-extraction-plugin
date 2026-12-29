@@ -1,16 +1,17 @@
 import { createInitialState, createStore, type RespecifyPagesAction, type Store } from '../../../../src/app/store';
 import {
-  openExcludeDocument, openExcludeStudy, openMergeCandidate, patchDocuments, type DocumentsServiceDeps,
+  openExcludeDocument, openExcludeStudy, openMergeCandidate, patchDocuments, restoreDocument,
+  saveDocumentRole, saveRegistrationId, saveStudyLabel, type DocumentsServiceDeps,
 } from '../../../../src/app/services/documentsService';
 import { respecifyPages } from '../../../../src/app/services/respecifyPagesService';
 import { showToast } from '../../../../src/app/ui/toast';
 import type { DocumentRecord } from '../../../../src/domain/document';
 import {
-  appendDocuments, ensureDocumentExclusionColumns, readDocuments, updateDocuments,
+  appendDocuments, ensureDocumentExclusionColumns, readDocuments, updateDocument, updateDocuments,
 } from '../../../../src/features/documents/documentRepository';
 import { extractTextLayer } from '../../../../src/features/documents/extractTextLayer';
 import {
-  appendStudies, ensureStudyReviewSetColumn, readStudies,
+  appendStudies, ensureStudyReviewSetColumn, readStudies, updateStudy,
 } from '../../../../src/features/documents/studyRepository';
 import { readRunStudyCoverage } from '../../../../src/features/extraction/runRepository';
 import { appendReviewSetRows, readReviewSetRows } from '../../../../src/features/project/reviewSetRepository';
@@ -29,7 +30,7 @@ jest.mock('../../../../src/features/documents/documentRepository');
 jest.mock('../../../../src/features/documents/extractTextLayer');
 jest.mock('../../../../src/features/documents/studyRepository', () => ({
   ...jest.requireActual('../../../../src/features/documents/studyRepository'),
-  readStudies: jest.fn(), appendStudies: jest.fn(), ensureStudyReviewSetColumn: jest.fn(),
+  readStudies: jest.fn(), updateStudy: jest.fn(), appendStudies: jest.fn(), ensureStudyReviewSetColumn: jest.fn(),
 }));
 jest.mock('../../../../src/features/project/reviewSetRepository', () => ({
   ...jest.requireActual('../../../../src/features/project/reviewSetRepository'),
@@ -53,7 +54,10 @@ const old = study({ registrationId: 'NCT12345678', note: '引き継ぐ' });
 const other = study({ studyId: 'other' });
 const bytes = new ArrayBuffer(4);
 const duplicate = { ...doc, documentId: 'existing', driveFileId: 'match', filename: 'existing.pdf' };
-const pending = { ...duplicate, excluded: true, exclusionNote: 'ページを指定し直す処理の途中' };
+const pending = {
+  ...duplicate, note: 'pdf_pages=3-4/21',
+  excluded: true, exclusionNote: 'ページを指定し直す処理の途中（元の文書: d）',
+};
 const match = { id: 'match', name: 'existing.pdf', md5Checksum: md5Hex(bytes) };
 let store: Store;
 let deps: DocumentsServiceDeps;
@@ -150,7 +154,7 @@ test('最新の行から同じ試験の全文書を付け替え、担当セッ�
   };
   const exclusion = { excluded: true, exclusionReason: 'other', excludedAt: 'now' };
   expect(appendDocuments).toHaveBeenCalledWith('sheet', [{
-    ...replacement, studyId: 's1', ...exclusion, exclusionNote: 'ページを指定し直す処理の途中',
+    ...replacement, studyId: 's1', ...exclusion, exclusionNote: 'ページを指定し直す処理の途中（元の文書: d）',
   }], deps.google);
   const source = { ...latest, studyId: 'id2', ...exclusion, exclusionNote: 'ページを指定し直したため' };
   const moved = { ...sibling, studyId: 'id2' };
@@ -243,7 +247,7 @@ test.each(['切り出し', 'ページ数', 'アップロード', '抽出', 'テ�
     }));
     expect(showToast).toHaveBeenCalledWith(state().respecifyDialog?.error);
     expect(appendStudies).not.toHaveBeenCalled();
-    expect(readRunStudyCoverage).toHaveBeenCalledTimes(['担当セット読込', '一覧再取得'].includes(stage) ? 1 : 0);
+    expect(readRunStudyCoverage).toHaveBeenCalledTimes(['担当セット読込', '一覧再取得'].includes(stage) ? 2 : 1);
     store.setState({ reviewSets: { ...store.getState().reviewSets, sets: [], error: null } });
     await confirm();
     expect(updateDocuments).toHaveBeenCalledTimes(1);
@@ -257,13 +261,14 @@ test.each(['Studies', 'Documents', '一括更新'])('%s の失敗は再読込後
   if (stage === 'Documents') jest.mocked(appendDocuments).mockRejectedValueOnce(error);
   if (stage === '一括更新') {
     jest.mocked(updateDocuments).mockImplementationOnce(async () => {
+      jest.mocked(deps.extractPdfPages).mockResolvedValueOnce(new ArrayBuffer(8));
       jest.mocked(readDocuments).mockResolvedValue([doc, pending]);
       jest.mocked(listFolderPdfs).mockResolvedValue([match]);
       throw error;
     });
   }
   await confirm();
-  expect(readRunStudyCoverage).toHaveBeenCalledTimes(1);
+  expect(readRunStudyCoverage).toHaveBeenCalledTimes(2);
   expect(state().respecifyDialog?.error).toBe(t('documents.respecifyWriteFailed', { reason: error.message }));
   expect(state().respecifying).toBe(false);
   expect(state().tiabImport.plan).toBeNull();
@@ -271,15 +276,22 @@ test.each(['Studies', 'Documents', '一括更新'])('%s の失敗は再読込後
   expect(state().respecifyDialog).toBeUndefined();
   expect(state().records?.[0]?.excluded).toBe(true);
   expect(uploadBinaryFile).toHaveBeenCalledTimes(stage === '一括更新' ? 1 : 2);
+  if (stage === '一括更新') {
+    expect(appendDocuments).toHaveBeenCalledTimes(1);
+    expect(state().records?.[1]?.documentId).toBe('existing');
+  }
 });
 
 test('担当セットの更新だけ失敗したときは再作成を勧めず割り当ての確認を案内する', async () => {
   assign();
+  store.setState({ verify: { ...store.getState().verify, selectedStudyId: 's1' } });
   jest.mocked(appendReviewSetRows).mockImplementationOnce(async () => {
+    expect(store.getState().verify.selectedStudyId).toBeNull();
     jest.mocked(readDocuments).mockResolvedValue([{ ...doc, excluded: true }]);
     throw new Error('失敗');
   });
   await confirm();
+  expect(store.getState().verify.selectedStudyId).toBeNull();
   expect(state().respecifyDialog).toBeUndefined();
   expect(state().tiabImport.plan).toBeNull();
   expect(showToast).toHaveBeenCalledWith(t('documents.respecifyCheckNeeded', { reason: '失敗', label: old.studyLabel }));
@@ -309,7 +321,7 @@ test.each(['画面', '初回', '直前', '試験なし', '途中の行が解除�
   }
   await confirm();
   expect(ensureDocumentExclusionColumns).not.toHaveBeenCalled();
-  expect(readRunStudyCoverage).toHaveBeenCalledTimes(1);
+  expect(readRunStudyCoverage).toHaveBeenCalledTimes(2);
   expect(showToast).toHaveBeenCalledWith(t('documents.respecifyStale'));
   expect(state().respecifyDialog).toBeUndefined();
 });
@@ -393,4 +405,109 @@ test.each(['切り出し中', '抽出中', '書込前', '書込中', '再読込�
     expect(updateDocuments).toHaveBeenCalledWith('sheet', expect.any(Array), deps.google);
     expect(appendReviewSetRows).toHaveBeenCalledWith('sheet', expect.any(Array), deps.google);
   }
+});
+
+test.each([
+  { exclusionNote: 'ページを指定し直す処理の途中（元の文書: different）' },
+  { note: 'pdf_pages=5-6/21' },
+  { studyId: 'other' },
+  { driveFileId: 'missing' },
+])('途中の行の条件が違えば再利用しない %j', async (change) => {
+  jest.mocked(readDocuments).mockResolvedValue([doc, { ...pending, ...change }]);
+  jest.mocked(listFolderPdfs).mockResolvedValue([match]);
+  await confirm();
+  expect(uploadBinaryFile).toHaveBeenCalledTimes(1);
+  expect(appendDocuments).toHaveBeenCalledTimes(1);
+});
+
+test.each([true, false])('MD5 が違っても同じ試験・原本・ページ・名前の行を優先する（除外 %s）', async (excluded) => {
+  const normal = {
+    ...duplicate, documentId: 'normal', driveFileId: 'normal-pdf', note: pending.note,
+    filename: 'a (p. 3-4).pdf', excluded,
+  };
+  jest.mocked(readDocuments).mockResolvedValue([doc, pending, normal]);
+  jest.mocked(listFolderPdfs).mockResolvedValue([match, { id: 'normal-pdf', name: normal.filename, md5Checksum: 'other' }]);
+  await confirm();
+  expect(state().respecifyDialog?.error).toBe(t(excluded
+    ? 'documents.respecifyDuplicateExcluded' : 'documents.respecifyDuplicate', { filename: normal.filename }));
+  expect(uploadBinaryFile).not.toHaveBeenCalled();
+  expect(updateDocuments).not.toHaveBeenCalled();
+});
+
+test('オーナーでも担当セットを読めなければ書き込まず、次の確定で読み直す', async () => {
+  store.setState({ role: { ...store.getState().role, role: 'owner' } });
+  jest.mocked(readReviewSetRows).mockRejectedValueOnce(new Error('読込失敗')).mockResolvedValue([]);
+  await confirm();
+  expect(state().respecifyDialog).toMatchObject({
+    input: '3-4', error: t('documents.respecifyFailed', { reason: '読込失敗' }),
+  });
+  expect(ensureChildFolder).not.toHaveBeenCalled();
+  expect(appendStudies).not.toHaveBeenCalled();
+  await confirm();
+  expect(readReviewSetRows).toHaveBeenCalledTimes(2);
+  expect(updateDocuments).toHaveBeenCalledTimes(1);
+});
+
+test('担当セットを初めて読んだ後に止まっても、試験の一覧を保つ', async () => {
+  store.setState({ role: { ...store.getState().role, role: 'owner' } });
+  jest.mocked(readReviewSetRows).mockResolvedValue([]);
+  jest.mocked(uploadBinaryFile).mockRejectedValueOnce(new Error('失敗'));
+  await confirm();
+  expect(state().respecifyDialog?.error).toBe(t('documents.respecifyFailed', { reason: '失敗' }));
+  expect(state().studies).toEqual([old]);
+});
+
+test('担当セットの読み込み中で結果もエラーもなければ書き込まない', async () => {
+  store.setState({
+    role: { ...store.getState().role, role: 'owner' },
+    reviewSets: { ...store.getState().reviewSets, loading: true },
+  });
+  await confirm();
+  expect(state().respecifyDialog?.error).toBe(t('documents.respecifyFailed', { reason: t('reviewSets.notLoaded') }));
+  expect(uploadBinaryFile).not.toHaveBeenCalled();
+});
+
+test.each(['成功', '失敗', '切替'])('確認欄をすぐに開き、抽出済みの警告を更新する（%s）', async (stage) => {
+  await act('cancel');
+  patchDocuments(store, { extractedStudyIds: ['old'] });
+  const read = jest.mocked(readRunStudyCoverage).mockClear();
+  if (stage === '失敗') read.mockRejectedValueOnce(new Error('通信失敗'));
+  else read.mockResolvedValueOnce({
+    extracted: new Set(['s1']), interrupted: new Set(), latestCompletedRunByStudy: new Map(),
+  });
+  const opening = act({ open: 'd' });
+  expect(state().respecifyDialog?.documentId).toBe('d');
+  expect(state().extractedStudyIds).toEqual(['old']);
+  if (stage === '切替') switchProject();
+  await opening;
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(state().extractedStudyIds).toEqual(stage === '成功' ? ['s1'] : stage === '失敗' ? ['old'] : []);
+  expect(showToast).not.toHaveBeenCalled();
+});
+
+test.each(['役割', '試験名', '登録番号', '除外解除'])('%s の保存が終わるまで確定後の読み込みを待つ', async (field) => {
+  let resolve!: () => void;
+  let reject!: (error: Error) => void;
+  const saving = new Promise<void>((done, fail) => { resolve = done; reject = fail; });
+  let saved: Promise<void>;
+  if (field === '役割') {
+    jest.mocked(updateDocument).mockReturnValueOnce(saving);
+    saved = saveDocumentRole(store, deps, 'd', 'article');
+  } else if (field === '除外解除') {
+    patchDocuments(store, { records: [doc, pending] });
+    jest.mocked(updateDocuments).mockReturnValueOnce(saving);
+    saved = restoreDocument(store, deps, 'existing');
+  } else {
+    jest.mocked(updateStudy).mockReturnValueOnce(saving);
+    saved = field === '試験名' ? saveStudyLabel(store, deps, 's1', '変更') : saveRegistrationId(store, deps, 's1', '変更');
+  }
+  const done = confirm();
+  await new Promise<void>((resume) => setTimeout(resume, 0));
+  expect(state().respecifying).toBe(true);
+  expect(getFileBinary).not.toHaveBeenCalled();
+  if (field === '登録番号') reject(new Error('保存失敗'));
+  else resolve();
+  await Promise.all([saved, done]);
+  expect(getFileBinary).toHaveBeenCalledTimes(1);
+  expect(state().respecifyDialog).toBeUndefined();
 });

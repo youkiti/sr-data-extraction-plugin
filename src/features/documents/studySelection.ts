@@ -3,6 +3,7 @@
 // ビュー層（選択リスト表示）で共有する。並びは Studies の作成順、study 内は role 固定順 → 取り込み順。
 import { DOCUMENT_ROLE_ORDER, type DocumentRecord } from '../../domain/document';
 import type { StudyRecord } from '../../domain/study';
+import { isRespecifyLeftover, isRespecifySource } from './respecifyPages';
 import { resolveActiveStudies } from './studyRepository';
 
 /** 選択リスト 1 行 = 1 study（配下文書つき） */
@@ -35,7 +36,8 @@ export function buildStudySelection(
   records: readonly DocumentRecord[],
 ): StudySelectionItem[] {
   const byStudy = new Map<string, { doc: DocumentRecord; order: number }[]>();
-  records.forEach((doc, order) => {
+  const visible = records.filter((doc) => !isRespecifySource(doc) && !isRespecifyLeftover(doc));
+  visible.forEach((doc, order) => {
     const group = byStudy.get(doc.studyId);
     if (group === undefined) {
       byStudy.set(doc.studyId, [{ doc, order }]);
@@ -43,7 +45,7 @@ export function buildStudySelection(
       group.push({ doc, order });
     }
   });
-  return resolveActiveStudies(studies, records).map((study) => {
+  return resolveActiveStudies(studies, visible).map((study) => {
     // アクティブ study は必ず 1 件以上の文書から参照されている（resolveActiveStudies の定義）
     const entries = byStudy.get(study.studyId) as { doc: DocumentRecord; order: number }[];
     const documents = orderDocuments(entries);
@@ -69,7 +71,7 @@ export function documentsForStudies(
 /**
  * 除外文書（excluded=true）を除いた抽出候補の study 選択モデルを返す（issue #181）。
  * 全文書が除外された study は候補から外れ、一部除外の study は残り文書で候補になる。
- * buildStudySelection 自体は変更しない（S3 表示・検証・エクスポートは除外済みも見せるため）
+ * buildStudySelection はページ指定の差し替え元と途中の行以外の除外文書も返す。
  */
 export function buildExtractionCandidates(
   studies: readonly StudyRecord[],

@@ -852,7 +852,7 @@ test('凍結コピーから最終ページを外し、新しい試験に付け�
   expect(appended).toHaveLength(1);
   const row = appended[0]!;
   expect(row[1]).toBe('study-1');
-  expect(row.slice(14)).toEqual(['pdf_pages=1-2/3', true, 'other', 'ページを指定し直す処理の途中', expect.any(String)]);
+  expect(row.slice(14)).toEqual(['pdf_pages=1-2/3', true, 'other', 'ページを指定し直す処理の途中（元の文書: doc-1）', expect.any(String)]);
   expect(writes.filter((url) => url.includes('values:batchUpdate'))).toHaveLength(1);
   expect(updates.map((entry) => entry.range)).toEqual(['Documents!A2', 'Documents!A3']);
   const source = updates[0]!.values[0]!;
