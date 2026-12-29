@@ -34,18 +34,18 @@ Google 側の許可も取り消す場合は Google アカウントの接続管�
 ## 使い方
 
 ```sh
-npm run cli -- --help
-npm run cli -- create --title "睡眠の研究" --pdf ./papers --protocol plan.docx --schema fields.csv --dry-run
-npm run cli -- create --title "睡眠の研究" --pdf ./papers --protocol plan.docx --schema fields.csv
-npm run cli -- import "$SHEET_URL" --pdf ./additional
-npm run cli -- status "$SHEET_URL"
-node tools/cli/run.mjs status "$SHEET_URL" --json
+node tools/cli/run.mjs --help
+node tools/cli/run.mjs create --title "睡眠の研究" --pdf ./papers --protocol plan.docx --schema fields.csv --dry-run
+node tools/cli/run.mjs create --title "睡眠の研究" --pdf ./papers --protocol plan.docx --schema fields.csv
+node tools/cli/run.mjs import "<ID または URL>" --pdf ./additional
+node tools/cli/run.mjs status "<ID または URL>"
+node tools/cli/run.mjs status "<ID または URL>" --json
 ```
 
-`SHEET_URL` には作成結果の `url` または `spreadsheet_id` を指定します。
-どのコマンドも `node tools/cli/run.mjs` から実行できます。
+`<ID または URL>` には作成結果の `url` または `spreadsheet_id` を指定します。
+`npm run cli -- <コマンド>` でも同じことができます。
 別のフォルダにいるときは run.mjs のパスを指定します。入力の相対パスは起動した場所から解決します。
-JSON だけを受け取るには Node で直接実行するか、`npm run --silent cli -- status "$SHEET_URL" --json` を使います。
+JSON だけを受け取るには Node で直接実行するか、`npm run --silent cli -- status "<ID または URL>" --json` を使います。
 
 - `create` は `--title` が必須です。Google ドライブの SR Data Extraction 配下にプロジェクトのフォルダを作り、スプレッドシートと各サブフォルダを用意します。出力の `url` を拡張のプロジェクトを開く欄に貼れます。
 - `--protocol` は UTF-8 の Markdown（.md、.markdown）または .docx です。本文を raw_protocols に保存し、版を記録します。`--schema` には画面から書き出した CSV または JSON を指定します。プロトコルが必要です。読み込んだ表のデザインはそのまま確定します。

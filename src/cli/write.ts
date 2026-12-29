@@ -13,6 +13,8 @@ import type { Inputs } from './inputs';
 import { extractPdfPages, loadPdf } from './nodePdf';
 import { sheetUrl } from './status';
 
+const stageLabels = { copy: 'コピー', extract: '本文の抽出', save: '一覧への追記' };
+
 interface Context {
   google: GoogleApiDeps;
   email: string;
@@ -104,7 +106,7 @@ export async function writeProject(args: WriteArgs, inputs: Inputs, ctx: Context
       for (const key of duplicateKeys) done.push(`${key}: ${DUPLICATE_REASON_LABELS.same_content}`);
       for (const item of failures) {
         const reason = reasons.get(item.stage === 'save' ? 'save' : item.key) ?? describe(new Error(item.detail));
-        done.push(`${item.filename} (${item.stage}): ${reason}`);
+        done.push(`${item.filename} (${stageLabels[item.stage]}): ${reason}`);
       }
       // 一括追記の失敗時は、どこまで書き込まれたか判断できない。
       if (failures.some(item => item.stage === 'save')) throw new Error('文献の一括追記に失敗しました。');

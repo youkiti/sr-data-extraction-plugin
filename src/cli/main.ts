@@ -44,13 +44,14 @@ export async function main(
   env = process.env,
 ): Promise<number> {
   const args = parseArgs(argv);
-  if (!args) {
-    stderr(usage);
-    return 2;
-  }
   if (args === 'help') {
     stdout(usage);
     return 0;
+  }
+  if ('error' in args) {
+    stderr(args.error.replace(/[\r\n]+/g, ' '));
+    stderr(usage);
+    return 2;
   }
   let inputs;
   if (args.command !== 'status') {

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { usage } from '../../../src/cli/args';
 import { main, openBrowser } from '../../../src/cli/main';
 import { offline } from '../../../src/cli/inputs';
 import { extractPdfPages } from '../../../src/cli/nodePdf';
@@ -22,7 +23,9 @@ jest.mock('node:child_process', () => ({ spawn: jest.fn() }));
 jest.mock('../../../src/app/ui/toast', () => ({ showToast: jest.fn() }));
 jest.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   getDocument: ({ data }: { data: Uint8Array }) => ({
-    promise: data[0] === 0 ? Promise.reject(new Error('暗号化')) : Promise.resolve({
+    promise: data[0] === 0
+      ? Promise.reject(Object.assign(new Error('Password required'), { name: 'PasswordException' }))
+      : data[0] === 255 ? Promise.reject(new Error('Invalid PDF structure.')) : Promise.resolve({
       numPages: data[0],
       getPage: async () => ({
         getViewport: () => ({ width: 100, height: 200 }),
@@ -77,20 +80,41 @@ async function run(args: string[], environment = env) {
   return { code, out: out.join('\n'), err: err.join('\n') };
 }
 
-test('引数の誤りは使い方だけを標準エラーへ出す', async () => {
-  for (const args of [
-    [], ['export'], ['create'], ['create', '--title', ' '], ['create', '--title'], ['create', '--title', '--pdf'],
-    [...create, '--pdf', ''], [...create, 'extra'], [...create, '--title', 'Y'], [...create, '--json'],
-    [...create, '--schema', 'x'], [...create, '--pdf=x'], [...create, '--dry-run', '--dry-run'],
-    ['import', 'sheet'], ['import', '--pdf', 'p'], ['import', 's', '--json'], ['import', '?', '--pdf', 'p', '--dry-run'],
-    ['status'], ['status', 's', '-x'], ['status', 's', '--dry-run'], ['status', 's', 't'], ['status', 'a/b'],
-  ]) {
-    expect(await run(args)).toEqual({ code: 2, out: '', err: expect.stringContaining('使い方') });
+test('引数の誤りは理由を 1 行、続けて使い方を標準エラーへ出す', async () => {
+  const cases: [string[], string][] = [
+    [[], 'コマンドがありません'],
+    [['export'], '知らないコマンドです: export'],
+    [['create'], '--title が要ります'],
+    [['create', '--title', ' '], '--title が要ります'],
+    [['create', '--title'], '--title に値がありません'],
+    [['create', '--title', '--pdf'], '--title に値がありません'],
+    [[...create, '--pdf', ''], '--pdf に値がありません'],
+    [[...create, 'extra'], '余分な引数です: extra'],
+    [[...create, '--title', 'Y'], '--title が 2 回あります'],
+    [[...create, '--json'], '知らないオプションです: --json'],
+    [[...create, '--schema', 'x'], '--schema には --protocol が要ります'],
+    [[...create, '--pdf=x'], '知らないオプションです: --pdf=x'],
+    [[...create, '--dry-run', '--dry-run'], '--dry-run が 2 回あります'],
+    [['import', 'sheet'], '--pdf が要ります'],
+    [['import', '--pdf', 'p'], 'ID または URL が要ります'],
+    [['import', 's', '--json'], '知らないオプションです: --json'],
+    [['import', '?', '--pdf', 'p', '--dry-run'], 'スプレッドシートの ID または URL の形ではありません: ?'],
+    [['status'], 'ID または URL が要ります'],
+    [['status', 's', '-x'], '知らないオプションです: -x'],
+    [['status', 's', '--dry-run'], '知らないオプションです: --dry-run'],
+    [['status', 's', 't'], '余分な引数です: t'],
+    [['status', 'a/b'], 'スプレッドシートの ID または URL の形ではありません: a/b'],
+    [['status', 'a\r\nb'], 'スプレッドシートの ID または URL の形ではありません: a b'],
+  ];
+  for (const [args, reason] of cases) {
+    expect(await run(args)).toEqual({ code: 2, out: '', err: `${reason}\n${usage}` });
   }
   expect(fetch).not.toHaveBeenCalled();
 });
 
 test('ヘルプ、手元の検査、環境変数不足では認証しない', async () => {
+  expect(usage.split('\n')[0]).toBe('使い方: node tools/cli/run.mjs <コマンド>');
+  expect(usage).toContain('npm run cli -- <コマンド> でも同じことができます。');
   const auth = jest.spyOn(oauth, 'createTokenProvider');
   const read = jest.spyOn(fs, 'readFile');
   for (const args of [['--help'], ['unknown', '-h'], ['status', 's', '--help']]) {
@@ -124,26 +148,43 @@ test('ヘルプ、手元の検査、環境変数不足では認証しない', as
 test('全ファイルの問題をまとめて表示し、予約名も作成前に拒否する', async () => {
   await fs.writeFile(file('empty.pdf'), '');
   await fs.writeFile(file('locked.pdf'), Buffer.of(0));
+  await fs.writeFile(file('broken.pdf'), Buffer.of(255));
   await fs.writeFile(file('bad.md'), Buffer.of(255));
   await fs.writeFile(file('table.json'), schema('n_documents'));
   const result = await run([...create, '--pdf', dir, '--protocol', file('bad.md'), '--schema', file('table.json')]);
   expect(result.code).toBe(1);
-  for (const text of ['empty.pdf', '空の PDF', 'locked.pdf', '暗号化', 'bad.md', 'table.json', 'tab1.csv']) {
+  for (const text of [
+    'empty.pdf: 空の PDF です。', 'locked.pdf: パスワードで保護された PDF です。',
+    'broken.pdf: PDF を開けません（Invalid PDF structure.）。', 'bad.md: UTF-8 として読めません。',
+    'table.json', 'tab1.csv',
+  ]) {
     expect(result.err).toContain(text);
   }
+  expect(await run([...create, '--pdf', file('missing')])).toEqual({
+    code: 1, out: '', err: `${file('missing')}: 見つかりません。`,
+  });
   await fs.mkdir(file('empty'));
   await fs.writeFile(file('blank.markdown'), '  ');
   await fs.writeFile(file('empty.csv'), csv.split('\n')[0]!);
   await fs.writeFile(file('empty.json'), JSON.stringify({ ...JSON.parse(schema()), fields: [] }));
   await fs.writeFile(file('large.csv'), Buffer.alloc(SCHEMA_IMPORT_MAX_BYTES + 1));
   for (const args of [
-    ['--pdf', file('empty')], ['--pdf', file('plan.md')], ['--pdf', file('missing')],
+    ['--pdf', file('empty')], ['--pdf', file('plan.md')],
     ['--protocol', file('blank.markdown')], ['--protocol', file('plan.md'), '--schema', file('large.csv')],
     ['--protocol', file('plan.md'), '--schema', file('plan.md')],
     ['--protocol', file('plan.md'), '--schema', file('empty.csv')],
     ['--protocol', file('plan.md'), '--schema', file('empty.json')],
   ]) expect((await run([...create, ...args])).code).toBe(1);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+test('プロトコルだけを指定して作成すると表のデザインは保存しない', async () => {
+  const result = await run([...create, '--protocol', file('plan.md')]);
+  expect(result.code).toBe(0);
+  expect(result.out).toContain('プロトコル v1');
+  expect(result.out).not.toContain('表のデザイン');
+  expect(fake.state.tabs.Protocol).toHaveLength(2);
+  expect(fake.state.tabs.SchemaVersions).toHaveLength(1);
 });
 
 test.each(['csv', 'json'])('画面と CLI の保存行が一致する (%s)', async format => {
@@ -206,6 +247,9 @@ test('状況の取得では token 以外は GET だけを使う', async () => {
     title: '調査', documents: 0, protocol: { versions: 0, latestVersion: null, sourceFilename: null },
     schema: { versions: 0, fields: 0, latestVersion: null, protocolVersion: null },
   });
+  const text = await run(['status', 'sheet']);
+  expect(text.out).toContain('プロトコル 0 版、最新 v-、ファイル -');
+  expect(text.out).toContain('表のデザイン 0 版、最新 v-、項目 0 件、プロトコル v-');
   expect(fake.state.calls.some(call => call.endsWith('/values/SchemaFields'))).toBe(false);
   expect(fake.state.calls.every(call => call === 'POST /token' || call.startsWith('GET '))).toBe(true);
   fake = fakeGoogle();
@@ -268,6 +312,7 @@ test.each([
     expect(result.err).toContain('SR Data Extraction');
     expect(result.err).not.toContain('spreadsheet_id');
   }
+  if (key === 'Documents!A1:append') expect(result.err).toContain('a.pdf (一覧への追記):');
   if (key.startsWith('SchemaFields')) {
     expect(result.err).toContain('プロトコル v1');
     expect(result.err).toContain('取り込み 1 件');
@@ -288,10 +333,20 @@ test('一部の PDF の失敗でも残りとプロトコル、表のデザイン
   failOnce(route => route.includes('/upload/'), failure());
   const result = await run([...create, '--pdf', dir, ...plan()]);
   expect(result.code).toBe(1);
-  expect(result.out).toContain('a.pdf (copy): Google API HTTP 400: 拒否');
+  expect(result.out).toContain('a.pdf (コピー): Google API HTTP 400: 拒否');
   expect(result.out).not.toMatch(/fake-|private/);
   expect(result.out).toContain('取り込み 1 件、スキップ 0 件、失敗 1 件');
   for (const tab of ['Documents', 'Protocol', 'SchemaVersions']) expect(fake.state.tabs[tab]).toHaveLength(2);
+});
+
+test('本文の抽出で失敗したファイルに段階と理由を表示する', async () => {
+  jest.spyOn(documents, 'importDocuments').mockResolvedValue({
+    imported: [], importedStudies: [], duplicateKeys: [], previewFilenames: [],
+    failures: [{ key: file('a.pdf'), filename: 'a.pdf', stage: 'extract', detail: '読み取り失敗' }],
+  });
+  const result = await run([...create, '--pdf', file('a.pdf')]);
+  expect(result.code).toBe(1);
+  expect(result.out).toContain('a.pdf (本文の抽出): 読み取り失敗');
 });
 
 test('取り込みの通信エラーの文面も秘匿する', async () => {

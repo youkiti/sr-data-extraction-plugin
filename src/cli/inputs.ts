@@ -31,13 +31,33 @@ async function pdfPaths(input: string) {
   return files;
 }
 
+async function openLocalPdf(data: ArrayBuffer) {
+  try {
+    return await loadPdf(data);
+  } catch (error) {
+    const { name, message } = error as Error;
+    throw new Error(name === 'PasswordException'
+      ? 'パスワードで保護された PDF です。'
+      : `PDF を開けません（${message}）。`);
+  }
+}
+
 async function readProtocol(input: string) {
   const name = path.basename(input);
   const data = new Uint8Array(await readFile(input));
   const parsed = /\.docx$/i.test(name)
     ? await parseDocxFile(new File([data], name), buffer =>
       extractDocxText(buffer, bytes => ({ buffer: Buffer.from(bytes) })))
-    : await parseMarkdownFile({ name, text: async () => new TextDecoder('utf-8', { fatal: true }).decode(data) });
+    : await parseMarkdownFile({
+      name,
+      async text() {
+        try {
+          return new TextDecoder('utf-8', { fatal: true }).decode(data);
+        } catch {
+          throw new Error('UTF-8 として読めません。');
+        }
+      },
+    });
   if (!parsed.plainText.trim()) throw new Error('プロトコルの本文が空です。');
   return parsed;
 }
@@ -64,7 +84,8 @@ export async function readInputs(args: WriteArgs, print: (line: string) => void)
     try {
       return await read(input);
     } catch (error) {
-      errors.push(`${input}: ${(error as Error).message}`);
+      const { code, message } = error as NodeJS.ErrnoException;
+      errors.push(`${input}: ${code === 'ENOENT' ? '見つかりません。' : message}`);
       return undefined;
     }
   }
@@ -77,7 +98,7 @@ export async function readInputs(args: WriteArgs, print: (line: string) => void)
         const data = new Uint8Array(await readFile(filename)).buffer;
         if (!data.byteLength) throw new Error('空の PDF です。');
         // PDF.js がバッファを転送するため、検査にはコピーを渡す。
-        const pages = await countPages(data.slice(0), { google: { fetch: offline, getAccessToken: offline }, loadPdf });
+        const pages = await countPages(data.slice(0), { google: { fetch: offline, getAccessToken: offline }, loadPdf: openLocalPdf });
         print(`${filename}: ${pages} ページ`);
         if (pages > LONG_PDF_PAGE_THRESHOLD) {
           print('全ページを取り込みます。画面の文献一覧の「ページを指定し直す」でページを選び直せます。');

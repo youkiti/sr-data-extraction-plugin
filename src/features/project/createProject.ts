@@ -59,6 +59,7 @@ export interface CreateProjectResult {
  * 純粋でない関数はここから注入する。
  */
 export interface CreateProjectHelpers {
+  /** 途中で失敗しても呼び出し側が作成済みの ID を控えられるよう、プロジェクトフォルダとスプレッドシートの各作成直後に呼ぶ。 */
   onCreated?: (created: { kind: 'folder' | 'spreadsheet'; id: string; url: string }) => void;
   /** ルート `SR Data Extraction/` フォルダの ID を取得（無ければ作る）。null でマイドライブ直下にする */
   ensureRootFolder?: (deps: GoogleApiDeps) => Promise<string | null>;
