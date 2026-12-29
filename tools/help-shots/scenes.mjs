@@ -158,6 +158,15 @@ export const scenes = [
                 const pane = node.closest('.verify__pane--form');
                 if (pane !== null) pane.scrollTop += node.getBoundingClientRect().top - pane.getBoundingClientRect().top;
             });
+            // フォントで行の高さが変わっても、選択中の根拠（青）と判定・メモの欄が図に収まる位置へ送る
+            await shot.page.locator('.pdf-viewer__hl--active').last().evaluate((node) => {
+                window.scrollTo(0, node.closest('.verify__pane--pdf').getBoundingClientRect().top + window.scrollY - 86);
+                const form = document.querySelector('.verify__pane--form');
+                const height = `${window.innerHeight - form.getBoundingClientRect().top - 8}px`;
+                Object.assign(form.style, { height, maxHeight: height });
+                const scroller = node.closest('.pdf-viewer__scroller');
+                scroller.scrollTop += node.getBoundingClientRect().bottom - Math.min(scroller.getBoundingClientRect().bottom, window.innerHeight) + 40;
+            });
             await shot.page.waitForTimeout(200);
             await shot.snap();
         },
