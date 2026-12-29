@@ -8,6 +8,7 @@ import {
   type ImportSelection,
 } from '../../../../src/features/documents/importDocuments';
 import { copyFile, getFileBinary, uploadBinaryFile, uploadTextFile } from '../../../../src/lib/google/drive';
+import { md5Hex } from '../../../../src/utils/md5';
 import { GoogleApiError, type GoogleApiDeps } from '../../../../src/lib/google/types';
 
 jest.mock('../../../../src/features/documents/documentRepository');
@@ -388,6 +389,45 @@ describe('ページ指定の取り込み', () => {
       });
     },
   );
+
+  test.each([driveSelection('src-1', 'a.pdf'), localSelection('a.pdf')])(
+    '切り出し結果が既存の凍結コピーと同じならアップロードしない（$key）',
+    async (selection) => {
+      const output = new ArrayBuffer(3);
+      const result = await importDocuments(
+        { ...baseParams([{ ...selection, pageRange }]), knownMd5: new Set([md5Hex(output)]) },
+        makeDeps({
+          extractPdfPages: jest.fn().mockResolvedValue(output),
+          loadPdf: jest.fn().mockResolvedValue({ numPages: 3, destroy: jest.fn() }),
+        }),
+      );
+      expect(result.duplicateKeys).toEqual([selection.key]);
+      expect(result.failures).toEqual([]);
+      expect(mockedUploadBinary).not.toHaveBeenCalled();
+      expect(mockedAppend).not.toHaveBeenCalled();
+    },
+  );
+
+  test('同じ回で切り出し結果が重なる分だけをスキップし、別ページは取り込む', async () => {
+    const duplicate = localSelection('b.pdf');
+    const result = await importDocuments(
+      baseParams([
+        { ...driveSelection('src-1', 'a.pdf'), pageRange },
+        { ...duplicate, pageRange },
+        { ...localSelection('c.pdf'), pageRange: { ...pageRange, label: '6-8', includePages: [[5, 7]] } },
+      ]),
+      makeDeps({
+        extractPdfPages: jest.fn()
+          .mockResolvedValueOnce(new ArrayBuffer(3))
+          .mockResolvedValueOnce(new ArrayBuffer(3))
+          .mockResolvedValueOnce(new Uint8Array([1, 2, 3]).buffer),
+        loadPdf: jest.fn().mockResolvedValue({ numPages: 3, destroy: jest.fn() }),
+      }),
+    );
+    expect(result.duplicateKeys).toEqual([duplicate.key]);
+    expect(result.imported.map((doc) => doc.note)).toEqual(['pdf_pages=1-2,5/21', 'pdf_pages=6-8/21']);
+    expect(mockedUploadBinary).toHaveBeenCalledTimes(2);
+  });
 
   test('ページ数が一致しなければ extract 失敗として保存前に止める', async () => {
     const deps = makeDeps({

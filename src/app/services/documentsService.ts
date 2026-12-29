@@ -163,6 +163,9 @@ function finalizeImportRows(rows: ImportRow[], result: ImportDocumentsResult): I
     if (row.status === 'skipped') {
       return row;
     }
+    if (result.duplicateKeys.includes(row.key)) {
+      return { ...row, status: 'skipped', detail: DUPLICATE_REASON_LABELS.same_content };
+    }
     const failure = result.failures.find((f) => f.key === row.key);
     if (failure) {
       return {
@@ -374,7 +377,7 @@ async function runImportSelections(
       });
     }
 
-    let result: ImportDocumentsResult = { importedStudies: [], imported: [], failures: [], previewFilenames: [] };
+    let result: ImportDocumentsResult = { importedStudies: [], imported: [], failures: [], duplicateKeys: [], previewFilenames: [] };
     if (selections.length > 0) {
       const documentsFolderId = folderId ?? (await ensureChildFolder('documents', project.driveFolderId, deps.google)).id;
       const extractedTextsFolder = await ensureChildFolder('extracted_texts', project.driveFolderId, deps.google);
@@ -385,6 +388,7 @@ async function runImportSelections(
           documentsFolderId,
           extractedTextsFolderId: extractedTextsFolder.id,
           selections,
+          knownMd5: dedup.knownMd5,
           importedBy,
         },
         {
@@ -418,7 +422,7 @@ async function runImportSelections(
     showToast(
       importResultToast(
         result.imported.length,
-        dedup.skipped.length,
+        dedup.skipped.length + result.duplicateKeys.length,
         result.failures.length,
         dedup.accepted.length - selections.length,
       ),
@@ -569,6 +573,10 @@ export async function importFromFiles(
     })),
   );
 
+  if (store.getState().documents.importing) {
+    showToast(t('documents.toastImportBusy'));
+    return;
+  }
   await runImportSelections(store, deps, project, fileSelections);
 }
 

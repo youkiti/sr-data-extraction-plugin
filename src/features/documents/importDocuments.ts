@@ -9,6 +9,7 @@ import { copyFile, getFileBinary, uploadBinaryFile, uploadTextFile } from '../..
 import { GoogleApiError, googleApiErrorReasons, type GoogleApiDeps } from '../../lib/google/types';
 import { t } from '../../lib/i18n';
 import { nowIso8601 } from '../../utils/iso8601';
+import { md5Hex } from '../../utils/md5';
 import { generateUuid } from '../../utils/uuid';
 import { countPages, readSource } from './findLongPdfs';
 import { pageRangeNote, type PageRange } from './pageRange';
@@ -63,6 +64,8 @@ export interface ImportDocumentsParams {
   /** プロジェクトの extracted_texts/ フォルダ ID */
   extractedTextsFolderId: string;
   selections: readonly ImportSelection[];
+  /** 既存の凍結コピーの MD5（ページ指定時の照合用） */
+  knownMd5?: ReadonlySet<string>;
   /** Documents.imported_by（ログイン中ユーザーの email） */
   importedBy: string;
 }
@@ -85,6 +88,8 @@ export interface ImportDocumentsResult {
   /** Documents タブへ追記済みのレコード（取り込み順） */
   imported: DocumentRecord[];
   failures: ImportFailure[];
+  /** 切り出した PDF が重複していた選択のキー */
+  duplicateKeys: string[];
 }
 
 /** study_label の初期値はファイル名（拡張子抜き）。AI 提案（suggest_study_label）は後続対応 */
@@ -113,6 +118,8 @@ export async function importDocuments(
   // imported と同じ添字で進捗キーを持つ（DocumentRecord は key を持たないため段階 3 の失敗記録に使う）
   const importedKeys: string[] = [];
   const failures: ImportFailure[] = [];
+  const duplicateKeys: string[] = [];
+  const knownMd5 = new Set(params.knownMd5);
 
   for (const [fileIndex, selection] of params.selections.entries()) {
     const range = selection.pageRange;
@@ -142,6 +149,7 @@ export async function importDocuments(
     notify('copy');
     let driveFileId: string;
     let pdfData: ArrayBuffer;
+    let rangeMd5: string | undefined;
     let stage: ImportStage = 'copy';
     try {
       if (!range && selection.source.kind === 'drive') {
@@ -160,6 +168,11 @@ export async function importDocuments(
           // アップロード前に出力を開き直す。検査用のコピーだけを worker へ渡す。
           if ((await countPages(pdfData.slice(0), deps)) !== range.count) {
             throw new Error(t('documents.pageMismatch'));
+          }
+          rangeMd5 = md5Hex(pdfData);
+          if (knownMd5.has(rangeMd5)) {
+            duplicateKeys.push(selection.key);
+            continue;
           }
           stage = 'copy';
         } else {
@@ -241,6 +254,8 @@ export async function importDocuments(
       exclusionNote: null,
       excludedAt: null,
     });
+    // 先行分が失敗した場合は後続の同じ内容を取り込めるようにする。
+    if (rangeMd5 !== undefined) knownMd5.add(rangeMd5);
     importedKeys.push(selection.key);
     if (preview) {
       previewFilenames.push(filename);
@@ -264,9 +279,9 @@ export async function importDocuments(
           detail: toDetail(err),
         });
       });
-      return { importedStudies: [], imported: [], failures, previewFilenames: [] };
+      return { importedStudies: [], imported: [], failures, duplicateKeys, previewFilenames: [] };
     }
   }
 
-  return { importedStudies, imported, failures, previewFilenames };
+  return { importedStudies, imported, failures, duplicateKeys, previewFilenames };
 }

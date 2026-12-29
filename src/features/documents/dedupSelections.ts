@@ -37,6 +37,8 @@ export interface DedupSelectionsResult {
   accepted: ImportSelection[];
   /** 重複のためスキップした選択 */
   skipped: SkippedSelection[];
+  /** 切り出し後の照合用。今回選択された原本は含めない */
+  knownMd5: ReadonlySet<string>;
 }
 
 export interface DedupSelectionsParams {
@@ -79,7 +81,7 @@ export async function dedupSelections(
     }
   }
   if (contentCandidates.length === 0) {
-    return { accepted, skipped };
+    return { accepted, skipped, knownMd5: new Set<string>() };
   }
 
   // ② 内容同一（md5）。既存の凍結コピーの md5 集合を 1 回の files.list で取得する
@@ -94,6 +96,7 @@ export async function dedupSelections(
       }
     }
   }
+  const frozenMd5 = new Set(knownMd5);
   for (const selection of contentCandidates) {
     const md5 =
       selection.source.kind === 'drive'
@@ -109,5 +112,5 @@ export async function dedupSelections(
     }
     accepted.push(selection);
   }
-  return { accepted, skipped };
+  return { accepted, skipped, knownMd5: frozenMd5 };
 }

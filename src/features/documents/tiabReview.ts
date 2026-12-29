@@ -6,6 +6,7 @@
 // 反映プラン（Studies 上書き + Documents 転記）の計算までを I/O なしで行う
 import type { DocumentRecord } from '../../domain/document';
 import type { StudyRecord } from '../../domain/study';
+import { readPageRangeNote } from './pageRange';
 
 /** tiab-review References タブの 1 行（取り込みに使う列のみ） */
 export interface TiabReference {
@@ -513,9 +514,25 @@ function doiEquals(a: string, b: string): boolean {
   return stripDoiUrlPrefix(a).toLowerCase() === stripDoiUrlPrefix(b).toLowerCase();
 }
 
+function countFileIds(ids: readonly (string | null)[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const id of ids) {
+    if (id !== null) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
+}
+
 /** ref と document の突き合わせ（(1) fulltext の Drive ID (2) ファイル名タグ (3) DOI / PMID） */
-function matchesReference(ref: TiabReference, doc: DocumentRecord, fulltextFileId: string | null): boolean {
-  if (fulltextFileId !== null && doc.sourceFileId === fulltextFileId) {
+function matchesReference(
+  ref: TiabReference,
+  doc: DocumentRecord,
+  fulltextFileId: string | null,
+  oneToOne: boolean,
+): boolean {
+  if (
+    fulltextFileId !== null && doc.sourceFileId === fulltextFileId &&
+    (oneToOne || readPageRangeNote(doc.note) === null)
+  ) {
     return true;
   }
   if (doc.filename.includes(`[${ref.refId.slice(0, 8)}]`)) {
@@ -551,11 +568,19 @@ export function planTiabImport(params: {
   const scheduledDocs = new Map<string, DocumentRecord>();
   const items: TiabPlanItem[] = [];
 
-  for (const ref of adopted.includes) {
+  // 先にタグなどで対応が決まった文書も含め、原本が一対一かを判定する。
+  const references = adopted.includes.map((ref) => ({
+    ref,
+    fulltextFileId: ref.fulltextUrl === null ? null : extractDriveFileId(ref.fulltextUrl),
+  }));
+  const refCounts = countFileIds(references.map(({ fulltextFileId }) => fulltextFileId));
+  const docCounts = countFileIds(documents.map((doc) => doc.sourceFileId));
+
+  for (const { ref, fulltextFileId } of references) {
     const studyLabel = buildTiabStudyLabel(ref);
-    const fulltextFileId = ref.fulltextUrl === null ? null : extractDriveFileId(ref.fulltextUrl);
+    const oneToOne = fulltextFileId !== null && refCounts.get(fulltextFileId) === 1 && docCounts.get(fulltextFileId) === 1;
     const matched = documents.filter(
-      (doc) => !claimed.has(doc.documentId) && matchesReference(ref, doc, fulltextFileId),
+      (doc) => !claimed.has(doc.documentId) && matchesReference(ref, doc, fulltextFileId, oneToOne),
     );
     const firstMatched = matched[0];
     if (firstMatched === undefined) {

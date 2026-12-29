@@ -100,6 +100,7 @@ describe('dedupSelections', () => {
       { google: GOOGLE },
     );
 
+    expect(result.knownMd5).toEqual(new Set(['M1']));
     expect(mockListFolderPdfs).toHaveBeenCalledWith('docs-folder', GOOGLE);
     expect(result.skipped).toEqual([
       { key: 'src-2', filename: 'a-copy.pdf', reason: 'same_content' },

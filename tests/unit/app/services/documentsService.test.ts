@@ -201,6 +201,7 @@ beforeEach(() => {
   });
   // 既定は素通し（重複なし）。重複スキップのシナリオは各テストで差し替える
   mockDedupSelections.mockImplementation(async ({ selections }) => ({
+    knownMd5: new Set<string>(),
     accepted: [...selections],
     skipped: [],
   }));
@@ -360,7 +361,7 @@ describe('importPickedSelections（Picker 確定後の共通取り込み処理�
   test('選択を取り込みパイプラインへ渡す（importFromPicker と同じ挙動）。処理に入ったら true を返す', async () => {
     const store = makeStore();
     mockImportDocuments.mockResolvedValue({
-      previewFilenames: [],
+      duplicateKeys: [], previewFilenames: [],
       importedStudies: [makeStudy({ studyId: 'study-1' })],
       imported: [makeDoc({ documentId: 'doc-1', studyId: 'study-1' })],
       failures: [],
@@ -448,7 +449,7 @@ describe('importFromPicker', () => {
     mockImportDocuments.mockImplementation(async (_params, deps) => {
       deps.onProgress?.({ key: 'src-1', fileIndex: 0, totalFiles: 1, filename: 'a.pdf', stage: 'copy' });
       return {
-        previewFilenames: [],
+        duplicateKeys: [], previewFilenames: [],
         importedStudies: [makeStudy({ studyId: 'study-1' })],
         imported: [makeDoc({ documentId: 'doc-1', studyId: 'study-1' })],
         failures: [],
@@ -475,7 +476,7 @@ describe('importFromPicker', () => {
       // key='src-1' の進捗通知で、2 行のうち 1 行目のみ差し替え（他行は据え置きの分岐）
       deps.onProgress?.({ key: 'src-1', fileIndex: 0, totalFiles: 2, filename: 'a.pdf', stage: 'copy' });
       return {
-        previewFilenames: [],
+        duplicateKeys: [], previewFilenames: [],
         importedStudies: [makeStudy({ studyId: 'study-1' })],
         imported: [makeDoc({ documentId: 'doc-1', studyId: 'study-1' })],
         failures: [{ key: 'src-2', filename: 'b.pdf', stage: 'extract', detail: 'parse' }],
@@ -508,7 +509,7 @@ describe('importFromPicker', () => {
       { id: 'src-1', name: 'a.pdf' },
       { id: 'src-2', name: 'b.pdf' },
     ]);
-    mockImportDocuments.mockResolvedValue({ previewFilenames: [], importedStudies: [], imported: [], failures: [] });
+    mockImportDocuments.mockResolvedValue({ duplicateKeys: [], previewFilenames: [], importedStudies: [], imported: [], failures: [] });
 
     await importFromPicker(store, makeDeps());
 
@@ -531,7 +532,7 @@ describe('importFromPicker', () => {
       { id: 'src-1', name: 'a.pdf' },
       { id: 'src-3', name: 'c.pdf' },
     ]);
-    mockImportDocuments.mockResolvedValue({ previewFilenames: [], importedStudies: [], imported: [], failures: [] });
+    mockImportDocuments.mockResolvedValue({ duplicateKeys: [], previewFilenames: [], importedStudies: [], imported: [], failures: [] });
 
     await importFromPicker(store, makeDeps());
 
@@ -579,6 +580,7 @@ describe('重複スキップ（issue #102）', () => {
       { sourceFileId: 'src-2', filename: 'b.pdf' },
     ]);
     mockDedupSelections.mockResolvedValue({
+      knownMd5: new Set<string>(),
       accepted: [
         {
           key: 'src-2',
@@ -590,7 +592,7 @@ describe('重複スキップ（issue #102）', () => {
       skipped: [{ key: 'src-1', filename: 'a.pdf', reason: 'same_source' }],
     });
     mockImportDocuments.mockResolvedValue({
-      previewFilenames: [],
+      duplicateKeys: [], previewFilenames: [],
       importedStudies: [makeStudy({ studyId: 'study-2' })],
       imported: [makeDoc({ documentId: 'doc-2', studyId: 'study-2', sourceFileId: 'src-2' })],
       failures: [],
@@ -623,6 +625,7 @@ describe('重複スキップ（issue #102）', () => {
       { sourceFileId: 'src-3', filename: 'b.pdf' },
     ]);
     mockDedupSelections.mockResolvedValue({
+      knownMd5: new Set<string>(),
       accepted: [],
       skipped: [
         { key: 'src-2', filename: 'a.pdf', reason: 'same_source' },
@@ -649,11 +652,12 @@ describe('重複スキップ（issue #102）', () => {
     const store = makeStore();
     setDocs(store, { records: [], studies: [] });
     mockDedupSelections.mockImplementation(async ({ selections }) => ({
+      knownMd5: new Set<string>(),
       accepted: selections.filter((s) => s.key !== 'local:dup.pdf:10'),
       skipped: [{ key: 'local:dup.pdf:10', filename: 'dup.pdf', reason: 'same_content' }],
     }));
     mockImportDocuments.mockResolvedValue({
-      previewFilenames: [],
+      duplicateKeys: [], previewFilenames: [],
       importedStudies: [makeStudy({ studyId: 'study-1' })],
       imported: [makeDoc({ sourceFileId: null })],
       failures: [{ key: 'local:c.pdf:10', filename: 'c.pdf', stage: 'copy', detail: 'quota' }],
@@ -674,7 +678,7 @@ describe('重複スキップ（issue #102）', () => {
     const store = makeStore();
     mockOpenPdfPicker.mockResolvedValue([{ sourceFileId: 'src-9', filename: 'z.pdf' }]);
     mockReadDocuments.mockResolvedValue([makeDoc()]);
-    mockImportDocuments.mockResolvedValue({ previewFilenames: [], importedStudies: [], imported: [], failures: [] });
+    mockImportDocuments.mockResolvedValue({ duplicateKeys: [], previewFilenames: [], importedStudies: [], imported: [], failures: [] });
 
     await importFromPicker(store, makeDeps());
 
@@ -720,9 +724,24 @@ describe('importFromFiles', () => {
     expect(mockImportDocuments).not.toHaveBeenCalled();
   });
 
+  test('最初のローカル PDF を読み込み中に開始した 2 件目だけを断る', async () => {
+    const store = makeStore();
+    const deps = makeDeps();
+    mockImportDocuments.mockResolvedValue({
+      imported: [makeDoc()], importedStudies: [makeStudy()], failures: [], duplicateKeys: [], previewFilenames: [],
+    });
+    const first = importFromFiles(store, deps, [makeFakeFile('a.pdf', 10)]);
+    expect(store.getState().documents.importing).toBe(false);
+    const second = importFromFiles(store, deps, [makeFakeFile('b.pdf', 10)]);
+    await Promise.all([first, second]);
+    expect(mockImportDocuments).toHaveBeenCalledTimes(1);
+    expect(mockImportDocuments.mock.calls[0]?.[0].selections.map((file) => file.filename)).toEqual(['a.pdf']);
+    expect(toastTexts()).toContain('別の取り込みが実行中のため、選択したファイルを取り込めませんでした。完了後にもう一度お試しください');
+  });
+
   test('PDF 以外を除外してトースト、残りは source.kind=local で取り込む', async () => {
     const store = makeStore();
-    mockImportDocuments.mockResolvedValue({ previewFilenames: [], importedStudies: [], imported: [], failures: [] });
+    mockImportDocuments.mockResolvedValue({ duplicateKeys: [], previewFilenames: [], importedStudies: [], imported: [], failures: [] });
     const pdf = makeFakeFile('a.pdf', 10);
     const txt = makeFakeFile('notes.txt', 5, 'text/plain');
 
@@ -743,14 +762,14 @@ describe('importFromFiles', () => {
 
   test('MIME 未設定でも .pdf 拡張子なら PDF 扱いする', async () => {
     const store = makeStore();
-    mockImportDocuments.mockResolvedValue({ previewFilenames: [], importedStudies: [], imported: [], failures: [] });
+    mockImportDocuments.mockResolvedValue({ duplicateKeys: [], previewFilenames: [], importedStudies: [], imported: [], failures: [] });
     await importFromFiles(store, makeDeps(), [makeFakeFile('scan.pdf', 10, '')]);
     expect(mockImportDocuments).toHaveBeenCalledTimes(1);
   });
 
   test('filename + size が同一のファイルはバッチ内で重複排除する（サイズ違いは別物）', async () => {
     const store = makeStore();
-    mockImportDocuments.mockResolvedValue({ previewFilenames: [], importedStudies: [], imported: [], failures: [] });
+    mockImportDocuments.mockResolvedValue({ duplicateKeys: [], previewFilenames: [], importedStudies: [], imported: [], failures: [] });
     const a = makeFakeFile('a.pdf', 10);
     const aDup = makeFakeFile('a.pdf', 10);
     const aOtherSize = makeFakeFile('a.pdf', 20);
@@ -781,7 +800,7 @@ describe('importFromFiles', () => {
     mockImportDocuments.mockImplementation(async (_params, deps) => {
       deps.onProgress?.({ key: 'local:a.pdf:10', fileIndex: 0, totalFiles: 1, filename: 'a.pdf', stage: 'copy' });
       return {
-        previewFilenames: [],
+        duplicateKeys: [], previewFilenames: [],
         importedStudies: [makeStudy({ studyId: 'study-1' })],
         imported: [makeDoc({ documentId: 'doc-1', studyId: 'study-1', sourceFileId: null })],
         failures: [],
@@ -799,7 +818,7 @@ describe('importFromFiles', () => {
   test('失敗混在は key 突き合わせで failed 進捗行になる', async () => {
     const store = makeStore();
     mockImportDocuments.mockResolvedValue({
-      previewFilenames: [],
+      duplicateKeys: [], previewFilenames: [],
       importedStudies: [],
       imported: [],
       failures: [{ key: 'local:a.pdf:10', filename: 'a.pdf', stage: 'copy', detail: 'quota' }],
@@ -1746,7 +1765,7 @@ describe('取り込み前のページ確認', () => {
 
   test('一括で確認し、入力をすべて直すまで保存しない。全ページは原本を使う', async () => {
     mockImportDocuments.mockResolvedValue({
-      imported: [makeDoc()], importedStudies: [makeStudy()], failures: [], previewFilenames: [],
+      imported: [makeDoc()], importedStudies: [makeStudy()], failures: [], duplicateKeys: [], previewFilenames: [],
     });
     const { store, done } = await start([20, 21, 22, 23, 24]);
     const state = () => store.getState().documents;
@@ -1773,6 +1792,24 @@ describe('取り込み前のページ確認', () => {
     expect(toastTexts()).toContain('1 件取り込み、1 件スキップしました');
   });
 
+  test('切り出し後の重複も進捗行と完了トーストでスキップに数える', async () => {
+    mockDedupSelections.mockImplementationOnce(async ({ selections }) => ({
+      accepted: [...selections], skipped: [], knownMd5: new Set(['M1']),
+    }));
+    mockImportDocuments.mockResolvedValue({
+      imported: [], importedStudies: [], failures: [], duplicateKeys: ['0'], previewFilenames: [],
+    });
+    const { store, done } = await start([21]);
+    updatePageRangeDialog(store, { key: '0', patch: { mode: 'pages', input: '2' } });
+    updatePageRangeDialog(store, 'confirm');
+    await done;
+    expect(mockImportDocuments.mock.calls[0]?.[0].knownMd5).toEqual(new Set(['M1']));
+    expect(store.getState().documents.importRows[0]).toMatchObject({
+      status: 'skipped', detail: '内容が同一の PDF が取り込み済みのためスキップ',
+    });
+    expect(toastTexts()).toContain('取り込み済みのため 1 件をスキップしました');
+  });
+
   test('全件取り込まない場合も重複扱いにしない', async () => {
     const { store, done } = await start([21]);
     updatePageRangeDialog(store, { key: '0', patch: { mode: 'skip' } });
@@ -1785,6 +1822,7 @@ describe('取り込み前のページ確認', () => {
 
   test('キャンセルは短い PDF にも適用し、重複理由を残す', async () => {
     mockDedupSelections.mockImplementationOnce(async ({ selections }) => ({
+      knownMd5: new Set<string>(),
       accepted: selections.slice(0, 2),
       skipped: [{ key: '2', filename: '2.pdf', reason: 'same_source' }],
     }));
