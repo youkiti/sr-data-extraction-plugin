@@ -743,7 +743,7 @@ function renderRespecifyDialog(data: RespecifyDialog, state: AppState, ctx: View
   const running = state.documents.respecifying === true;
   const dialog = el('div', {
     id: 'respecify-dialog',
-    className: 'documents__merge-dialog',
+    className: 'documents__merge-dialog documents__respecify-dialog',
     attributes: { role: 'alertdialog', 'aria-labelledby': 'respecify-title' },
   }, [
     el('h3', { id: 'respecify-title', text: t('documents.respecifyButton') }),

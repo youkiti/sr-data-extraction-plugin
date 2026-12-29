@@ -703,7 +703,7 @@
   white-space: nowrap;
 }
 
-#respecify-dialog p {
+.documents__respecify-dialog p {
   margin: 0;
 }
 
