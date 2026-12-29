@@ -968,6 +968,23 @@ describe('bootstrapApp', () => {
     ).toBe('Smith 2020a');
   });
 
+  test('一覧からページ指定を開くと入力にフォーカスし、キャンセルで閉じる', async () => {
+    const stub = createWindowStub({ currentProject: PROJECT, home: COUNTS_LOADED });
+    const { deps } = createTabRoutingDeps({
+      Documents: [[...SHEET_HEADERS.Documents], DOC_ROW.map((value, i) => i === 10 ? '3' : value)],
+      Studies: [[...SHEET_HEADERS.Studies], STUDY_ROW],
+      ExtractionRuns: [[...SHEET_HEADERS.ExtractionRuns]],
+    });
+    await bootstrapApp(asWindow(stub), deps);
+    stub.location.hash = '#/documents';
+    stub.fireHashChange();
+    await flush();
+    document.querySelector<HTMLButtonElement>('.documents__respecify-doc')!.click();
+    expect(document.activeElement?.id).toBe('respecify-input');
+    document.querySelector<HTMLButtonElement>('#respecify-cancel')!.click();
+    expect(document.getElementById('respecify-dialog')).toBeNull();
+  });
+
   test('#/documents のグルーピング操作（role / registration / 統合 / 候補）が配線されている', async () => {
     const study1 = { studyId: 'study-1', reviewSet: null, studyLabel: 'Smith 2020', registrationId: 'NCT01234567', createdAt: 't', createdBy: 'e', note: null };
     const study2 = { studyId: 'study-2', reviewSet: null, studyLabel: 'Jones 2021', registrationId: 'NCT01234567', createdAt: 't', createdBy: 'e', note: null };

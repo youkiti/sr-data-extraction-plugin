@@ -779,3 +779,97 @@ test('tiab-review のキー未開封は採用リストと件数を表示しな�
   await expect(page.locator('#tiab-key-closed')).toHaveAttribute('role', 'status');
   await expect(page.locator('#tiab-summary, #tiab-or-summary, #tiab-plan, #tiab-apply, #tiab-adjudication-warning, #tiab-not-candidate-warning')).toHaveCount(0);
 });
+
+async function openRespecifyDialog(page: Page) {
+  const writes: string[] = [];
+  const studies: unknown[][] = [];
+  const appended: unknown[][] = [];
+  const updates: { range: string; values: unknown[][] }[] = [];
+  const original = [
+    'doc-1', 'study-1', 'article', 'drive-doc-1', 'src-doc-1', 'smith2020.pdf',
+    '', '', 'text', 'ok', '3', '6000', '2026-07-02T00:00:00Z', 'e2e@example.com', '', 'FALSE', '', '', '',
+  ];
+  await page.route('https://www.googleapis.com/**', async (route) => {
+    const request = route.request();
+    if (['POST', 'PUT', 'PATCH'].includes(request.method())) {
+      writes.push(request.url());
+      await route.fulfill({ json: { id: 'created', webViewLink: 'https://drive/created' } });
+    } else if (request.url().includes('/drive-doc-1?alt=media')) {
+      await route.fulfill({
+        contentType: 'application/pdf',
+        body: minimalPdf('A three page study with two pages of results and one page of references.', 3),
+      });
+    } else {
+      await route.fulfill({ json: { files: [] } });
+    }
+  });
+  await page.route('https://sheets.googleapis.com/**', async (route) => {
+    const request = route.request();
+    const url = decodeURIComponent(request.url());
+    if (['POST', 'PUT', 'PATCH'].includes(request.method())) {
+      writes.push(url);
+      if (url.includes('Studies!A1:append')) studies.push(...request.postDataJSON().values);
+      if (url.includes('Documents!A1:append')) appended.push(...request.postDataJSON().values);
+      if (url.includes('values:batchUpdate')) updates.push(...request.postDataJSON().data);
+      await route.fulfill({ json: {} });
+    } else if (url.includes('values:batchGet')) {
+      await route.fulfill({ json: { valueRanges: [{ values: [SHEET_HEADERS.Documents] }] } });
+    } else if (url.includes('/values/Documents')) {
+      await route.fulfill({ json: { values: [SHEET_HEADERS.Documents, original,
+        ...appended.map((row) => row.map(String))] } });
+    } else if (url.includes('/values/Studies')) {
+      await route.fulfill({ json: { values: [SHEET_HEADERS.Studies,
+        ['study-1', 'Smith 2020', '', '2026-07-02T00:00:00Z', 'e2e@example.com', '', '']] } });
+    } else {
+      await route.fulfill({ json: { values: [] } });
+    }
+  });
+  await initApp(page, docsState({
+    records: [{ ...RECORDS[0], pageCount: 3 }], studies: [STUDIES[0]], extractedStudyIds: ['study-1'],
+  }));
+  await page.locator('.documents__respecify-doc').click();
+  await expect(page.locator('#respecify-input')).toBeFocused();
+  await expect(page.locator('#respecify-warning')).toBeVisible();
+  return { writes, studies, appended, updates };
+}
+
+test('凍結コピーから最終ページを外し、新しい試験に付け替えて原本を除外する', async ({ page }) => {
+  const { studies, appended, updates, writes } = await openRespecifyDialog(page);
+  await page.locator('#respecify-mode-drop').click();
+  await page.locator('#respecify-input').fill('3');
+  await expect(page.locator('#respecify-preview')).toContainText('1-2（2 ページ）');
+  await page.locator('#respecify-confirm').click();
+  await expect(page.locator('.documents__docs-table:not(.documents__docs-table--excluded) .documents__doc-filename'))
+    .toHaveText('smith2020 (p. 1-2).pdf', { timeout: 10000 });
+  await expect(page.locator('.documents__excluded summary')).toContainText('除外済み');
+  await page.locator('.documents__excluded summary').click();
+  await expect(page.locator('.documents__excluded .documents__doc-filename')).toHaveText('smith2020.pdf');
+  await expect(page.locator('.documents__excluded')).toContainText('ページを指定し直したため');
+  expect(studies).toHaveLength(1);
+  const studyId = studies[0]![0];
+  expect(studyId).toEqual(expect.any(String));
+  expect(studyId).not.toBe('study-1');
+  expect(appended).toHaveLength(1);
+  const row = appended[0]!;
+  expect(row[1]).toBe('study-1');
+  expect(row.slice(14)).toEqual(['pdf_pages=1-2/3', true, 'other', 'ページを指定し直す処理の途中（元の文書: doc-1）', expect.any(String)]);
+  expect(writes.filter((url) => url.includes('values:batchUpdate'))).toHaveLength(1);
+  expect(updates.map((entry) => entry.range)).toEqual(['Documents!A2', 'Documents!A3']);
+  const source = updates[0]!.values[0]!;
+  const rebuilt = updates[1]!.values[0]!;
+  expect(source.slice(0, 2)).toEqual(['doc-1', studyId]);
+  expect(source.slice(15)).toEqual([true, 'other', 'ページを指定し直したため', expect.any(String)]);
+  expect(rebuilt.slice(0, 2)).toEqual([row[0], studyId]);
+  expect(rebuilt[10]).toBe(2);
+  expect(rebuilt.slice(14)).toEqual(['pdf_pages=1-2/3', false, '', '', '']);
+});
+
+test('ページ指定の確認欄で axe 違反がなく、キャンセルすると書き込みがない', async ({ page }) => {
+  const { writes } = await openRespecifyDialog(page);
+  await page.locator('#respecify-input').pressSequentially('1-2');
+  await expect(page.locator('#respecify-preview')).toContainText('1-2');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.locator('#respecify-cancel').click();
+  await expect(page.locator('#respecify-dialog')).toHaveCount(0);
+  expect(writes).toEqual([]);
+});

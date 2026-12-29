@@ -152,6 +152,21 @@ export interface PageRangeRow extends LongPdf {
   error: PageRangeError | null;
 }
 
+export interface RespecifyDialog {
+  documentId: string;
+  filename: string;
+  total: number;
+  mode: 'keep' | 'drop';
+  input: string;
+  error: string | null;
+}
+
+export type RespecifyPagesAction =
+  | { open: string }
+  | { patch: Partial<Pick<RespecifyDialog, 'mode' | 'input'>> }
+  | 'confirm'
+  | 'cancel';
+
 export type PageRangeAction =
   | { key: string; patch: Partial<Pick<PageRangeRow, 'mode' | 'input'>> }
   | 'confirm'
@@ -245,6 +260,8 @@ export interface DocumentsState {
   /** 直近の取り込みの進捗行（次の取り込み開始まで残す） */
   importRows: ImportRow[];
   pageRangeDialog?: { rows: PageRangeRow[]; choices?: Map<string, PageRange | null> };
+  respecifyDialog?: RespecifyDialog;
+  respecifying?: boolean;
   /** 直近の取り込みでプレビュー版の疑いがあったファイル名。 */
   previewFilenames?: string[];
   /** 統合のために選択中の study_id（2 件以上でダイアログを開ける） */

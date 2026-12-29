@@ -70,6 +70,7 @@ function makeCtx(): { ctx: ViewContext; callbacks: jest.Mocked<ProtocolViewCallb
         onOpenMergeCandidate: jest.fn(),
         onIgnoreCandidate: jest.fn(),
         onPageRange: jest.fn(),
+        onRespecifyPages: jest.fn(),
         onUpdateMergeLabel: jest.fn(),
         onUpdateMergeRegistration: jest.fn(),
         onConfirmMerge: jest.fn(),

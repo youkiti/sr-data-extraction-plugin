@@ -990,3 +990,13 @@ test('割当済み study が全て除外されても担当絞り込みを維持�
   await loadDashboard(result, deps);
   expect(result.getState().dashboard.reviewSetProgress).not.toBeNull();
 });
+
+test.each([true, false])('担当セットの読込中にプロジェクトを切り替えたら反映しない（失敗 %s）', async (fail) => {
+  const result = activeStore();
+  if (fail) jest.mocked(readReviewSetRows).mockRejectedValueOnce(new Error('失敗'));
+  const done = loadReviewSets(result, deps, { force: true });
+  result.setState({ ...createInitialState(), currentProject: null });
+  const before = result.getState();
+  await done;
+  expect(result.getState()).toBe(before);
+});

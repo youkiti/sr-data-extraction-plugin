@@ -44,6 +44,7 @@ import {
   updatePageRangeDialog,
   type DocumentsServiceDeps,
 } from './services/documentsService';
+import { respecifyPages } from './services/respecifyPagesService';
 import {
   applyTiabImport,
   closeTiabImport,
@@ -619,6 +620,10 @@ export async function bootstrapApp(
       },
       onIgnoreCandidate: (studyIds) => {
         void ignoreCandidate(store, deps, studyIds);
+      },
+      onRespecifyPages: (action) => {
+        void respecifyPages(store, deps, action);
+        if (typeof action === 'object' && 'open' in action) doc.getElementById('respecify-input')?.focus();
       },
       onPageRange: (action) => updatePageRangeDialog(store, action),
       onUpdateMergeLabel: (label) => {

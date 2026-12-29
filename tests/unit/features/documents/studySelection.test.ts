@@ -47,6 +47,21 @@ function makeStudy(studyId: string): StudyRecord {
 }
 
 describe('buildStudySelection', () => {
+  it('差し替え元と途中の文書だけを外し、通常の除外と解除済みの文書は残す', () => {
+    const source = makeDocument({ documentId: 'a', excluded: true, exclusionNote: 'ページを指定し直したため' });
+    const pending = makeDocument({
+      documentId: 'b', excluded: true, exclusionNote: 'ページを指定し直す処理の途中（元の文書: a）',
+    });
+    const excluded = makeDocument({ documentId: 'c', excluded: true });
+    const restored = { ...source, documentId: 'd', excluded: false };
+    const resumed = { ...pending, documentId: 'e', excluded: false };
+    const selection = buildStudySelection([makeStudy('s1'), makeStudy('s2')], [
+      source, pending, excluded, restored, resumed, { ...pending, studyId: 's2', documentId: 'f' },
+    ]);
+    expect(selection).toHaveLength(1);
+    expect(selection[0]?.documents).toEqual([excluded, restored, resumed]);
+  });
+
   it('アクティブ study を作成順で返し、配下文書を role 固定順 → 取り込み順で並べる', () => {
     const documents = [
       makeDocument({ documentId: 'reg', studyId: 's1', documentRole: 'registration' }),

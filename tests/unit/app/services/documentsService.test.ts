@@ -1855,3 +1855,53 @@ describe('取り込み前のページ確認', () => {
     expect(mockImportDocuments).not.toHaveBeenCalled();
   });
 });
+
+test('ページを作り直している間は取り込み・統合・除外・解除・編集を開始しない', async () => {
+  const store = makeStore();
+  const deps = makeDeps();
+  setDocs(store, {
+    records: [makeDoc(), makeDoc({ documentId: 'excluded', excluded: true })],
+    studies: [makeStudy(), makeStudy({ studyId: 'other' })],
+  });
+  openMergeCandidate(store, ['study-1', 'other']);
+  openExcludeDocument(store, 'doc-1');
+  setDocs(store, { respecifying: true });
+  const before = store.getState();
+  await confirmMerge(store, deps);
+  await confirmExclusion(store, deps);
+  openMergeCandidate(store, ['study-1', 'other']);
+  openExcludeStudy(store, 'study-1');
+  openExcludeDocument(store, 'doc-1');
+  await restoreStudy(store, deps, 'study-1');
+  await restoreDocument(store, deps, 'excluded');
+  await saveStudyLabel(store, deps, 'study-1', '変更');
+  await saveRegistrationId(store, deps, 'study-1', 'NCT12345678');
+  await saveDocumentRole(store, deps, 'doc-1', 'protocol');
+  await importFromPicker(store, deps);
+  await importFromFiles(store, deps, [new File([], 'x.pdf')]);
+  expect(await importPickedSelections(store, deps, [{ sourceFileId: 'src', filename: 'a.pdf' }])).toBe(false);
+  expect(store.getState()).toBe(before);
+  for (const fn of [mockOpenPdfPicker, mockImportDocuments, mockUpdateStudy, mockUpdateDocument,
+    mockUpdateDocuments, mockAppendStudies]) expect(fn).not.toHaveBeenCalled();
+});
+
+test('ローカルファイルの読み取り中にページの作り直しが始まれば取り込まない', async () => {
+  const store = makeStore();
+  const file = makeFakeFile('x.pdf', 1);
+  const done = importFromFiles(store, makeDeps(), [file]);
+  setDocs(store, { respecifying: true });
+  await done;
+  expect(mockImportDocuments).not.toHaveBeenCalled();
+  expect(toastTexts().join('')).toContain('別の取り込みが実行中');
+});
+
+test.each([true, false])('一覧の読み込み中にプロジェクトが変われば結果を反映しない（失敗 %s）', async (fail) => {
+  const store = makeStore();
+  mockReadStudies.mockResolvedValue([]);
+  if (fail) mockReadDocuments.mockRejectedValueOnce(new Error('失敗'));
+  const done = loadDocuments(store, makeDeps());
+  store.setState({ currentProject: null, documents: createInitialState().documents });
+  const before = store.getState();
+  await done;
+  expect(store.getState()).toBe(before);
+});

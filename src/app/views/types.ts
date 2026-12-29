@@ -16,7 +16,7 @@ import type { SchemaEditorRow, SchemaOutcomeEditorRow } from '../../features/sch
 import type { VerificationProgress } from '../../features/verification/progress';
 import type { SchemaFileFormat, SchemaImportFile } from '../services/schemaTransferService';
 import type { VerifyLayoutMode, VerifyPaneLayout } from '../../lib/storage/settingsStore';
-import type { ExclusionDialogState, PageRangeAction } from '../store';
+import type { ExclusionDialogState, PageRangeAction, RespecifyPagesAction } from '../store';
 import type { AskPaperParams } from '../services/askPaperService';
 import type { RelocateQuoteOutcome } from '../services/relocateQuoteService';
 
@@ -79,6 +79,7 @@ export interface DocumentsViewCallbacks {
   onOpenMergeCandidate(studyIds: readonly string[]): void;
   /** 統合候補を無視する（storage.local へ永続化） */
   onIgnoreCandidate(studyIds: readonly string[]): void;
+  onRespecifyPages(action: RespecifyPagesAction): void;
   onPageRange(action: PageRangeAction): void;
   /** 統合ダイアログの study_label 入力 */
   onUpdateMergeLabel(label: string): void;

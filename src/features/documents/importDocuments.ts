@@ -12,7 +12,7 @@ import { nowIso8601 } from '../../utils/iso8601';
 import { md5Hex } from '../../utils/md5';
 import { generateUuid } from '../../utils/uuid';
 import { countPages, readSource } from './findLongPdfs';
-import { pageRangeNote, type PageRange } from './pageRange';
+import { pageFilename, pageRangeNote, type PageRange } from './pageRange';
 import { detectRegistrationId } from './detectRegistrationId';
 import { detectPreviewWatermark } from './detectPreviewWatermark';
 import { appendDocuments } from './documentRepository';
@@ -105,6 +105,52 @@ function toDetail(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+export async function sliceAndCheckPdf(
+  original: ArrayBuffer,
+  range: PageRange,
+  deps: ImportDocumentsDeps,
+  checkProject?: () => void,
+) {
+  const pdfData = await deps.extractPdfPages(original, range.includePages);
+  checkProject?.();
+  // アップロード前に出力を開き直す。検査用のコピーだけを worker へ渡す。
+  if ((await countPages(pdfData.slice(0), deps)) !== range.count) {
+    throw new Error(t('documents.pageMismatch'));
+  }
+  const rangeMd5 = md5Hex(pdfData);
+  return { pdfData, rangeMd5 };
+}
+
+export async function extractAndSaveText(
+  pdfData: ArrayBuffer,
+  documentId: string,
+  extractedTextsFolderId: string,
+  deps: ImportDocumentsDeps,
+  checkProject?: () => void,
+) {
+  let textRef: string | null = null;
+  let registrationId: string | null = null;
+  const extracted = await extractTextLayer(pdfData, { loadPdf: deps.loadPdf });
+  checkProject?.();
+  const textStatus = extracted.textStatus;
+  const preview = textStatus !== 'no_text_layer' && detectPreviewWatermark(extracted.pages);
+  const pageCount = extracted.pageCount;
+  const charCount = extracted.charCount;
+  if (extracted.serializedText !== null) {
+    registrationId = detectRegistrationId(extracted.serializedText);
+    const uploaded = await uploadTextFile(
+      {
+        name: `${documentId}.txt`,
+        content: extracted.serializedText,
+        parentId: extractedTextsFolderId,
+      },
+      deps.google,
+    );
+    textRef = uploaded.webViewLink;
+  }
+  return { textRef, textStatus, pageCount, charCount, registrationId, preview };
+}
+
 export async function importDocuments(
   params: ImportDocumentsParams,
   deps: ImportDocumentsDeps,
@@ -123,9 +169,7 @@ export async function importDocuments(
 
   for (const [fileIndex, selection] of params.selections.entries()) {
     const range = selection.pageRange;
-    const filename = range
-      ? selection.filename.replace(/(\.pdf)?$/i, ` (p. ${range.label.replaceAll(',', ', ')})$1`)
-      : selection.filename;
+    const filename = range ? pageFilename(selection.filename, range) : selection.filename;
     const fail = (stage: ImportStage, err: unknown): void => {
       failures.push({
         key: selection.key,
@@ -164,12 +208,7 @@ export async function importDocuments(
         const original = await readSource(selection.source, deps);
         if (range) {
           stage = 'extract';
-          pdfData = await deps.extractPdfPages(original, range.includePages);
-          // アップロード前に出力を開き直す。検査用のコピーだけを worker へ渡す。
-          if ((await countPages(pdfData.slice(0), deps)) !== range.count) {
-            throw new Error(t('documents.pageMismatch'));
-          }
-          rangeMd5 = md5Hex(pdfData);
+          ({ pdfData, rangeMd5 } = await sliceAndCheckPdf(original, range, deps));
           if (knownMd5.has(rangeMd5)) {
             duplicateKeys.push(selection.key);
             continue;
@@ -192,36 +231,15 @@ export async function importDocuments(
     // 段階 2: テキスト層抽出 + extracted_texts/{document_id}.txt 保存
     notify('extract');
     const documentId = uuid();
-    let textRef: string | null = null;
-    let textStatus: DocumentRecord['textStatus'];
-    let pageCount: number;
-    let charCount: number;
-    // 試験登録番号を抽出テキストから検出し、自動生成 study の初期値にする（§4.5）
-    let registrationId: string | null = null;
-    let preview = false;
+    let result: Awaited<ReturnType<typeof extractAndSaveText>>;
     try {
-      const extracted = await extractTextLayer(pdfData, { loadPdf: deps.loadPdf });
-      textStatus = extracted.textStatus;
-      preview = textStatus !== 'no_text_layer' && detectPreviewWatermark(extracted.pages);
-      pageCount = extracted.pageCount;
-      charCount = extracted.charCount;
-      if (extracted.serializedText !== null) {
-        registrationId = detectRegistrationId(extracted.serializedText);
-        const uploaded = await uploadTextFile(
-          {
-            name: `${documentId}.txt`,
-            content: extracted.serializedText,
-            parentId: params.extractedTextsFolderId,
-          },
-          deps.google,
-        );
-        textRef = uploaded.webViewLink;
-      }
+      result = await extractAndSaveText(pdfData, documentId, params.extractedTextsFolderId, deps);
     } catch (err) {
       fail('extract', err);
       continue;
     }
 
+    const { textRef, textStatus, pageCount, charCount, registrationId, preview } = result;
     // 1 PDF = 1 study を自動生成する（§4.5。グルーピングは取り込み後の S3 で行う）
     const studyId = uuid();
     importedStudies.push({

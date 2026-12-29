@@ -12,6 +12,7 @@ import {
   type ExclusionReason,
   type TextStatus,
 } from '../../domain/document';
+import { resolveRespecifiedPages } from '../../features/documents/respecifyPages';
 import { LONG_PDF_PAGE_THRESHOLD } from '../../features/documents/pageRange';
 import type { StudyRecord } from '../../domain/study';
 import type {
@@ -22,7 +23,7 @@ import type {
 import { isReviewSetsActive, inheritReviewSet, reviewSetForStudy } from '../../features/review/reviewSets';
 import { resolveActiveStudies } from '../../features/documents/studyRepository';
 import { t, type MessageKey } from '../../lib/i18n';
-import { activeStudyGroups, visibleMergeCandidates } from '../services/documentsService';
+import { activeStudyGroups, isDocumentsBusy, visibleMergeCandidates } from '../services/documentsService';
 import { el } from '../ui/dom';
 import { headingWithHelp } from '../ui/helpButton';
 import type {
@@ -32,6 +33,7 @@ import type {
   ImportRowStatus,
   MergeDialogState,
   PageRangeRow,
+  RespecifyDialog,
   TiabHandoffState,
   TiabImportState,
 } from '../store';
@@ -94,6 +96,7 @@ function renderLocalImportControls(
     attributes: { type: 'file', accept: 'application/pdf', multiple: 'true' },
   }) as HTMLInputElement;
   input.hidden = true;
+  input.disabled = disabled;
   input.addEventListener('change', () => {
     const files = Array.from(input.files ?? []);
     input.value = ''; // 同じファイルを連続選択できるようリセット
@@ -239,7 +242,16 @@ function renderRoleSelect(doc: DocumentRecord, ctx: ViewContext): HTMLSelectElem
   return select;
 }
 
-function renderDocumentRow(doc: DocumentRecord, ctx: ViewContext): HTMLElement {
+function renderDocumentRow(doc: DocumentRecord, state: AppState, ctx: ViewContext): HTMLElement {
+  const change = el('button', {
+    className: 'documents__respecify-doc',
+    text: t('documents.respecifyButton'),
+    attributes: { type: 'button', 'aria-label': t('documents.respecifyAria', { filename: doc.filename }) },
+  });
+  const busy = isDocumentsBusy(state.documents);
+  const unavailable = doc.pageCount === null || doc.pageCount < 2;
+  change.disabled = busy || unavailable;
+  change.addEventListener('click', () => ctx.documents.onRespecifyPages({ open: doc.documentId }));
   const exclude = el('button', {
     className: 'documents__exclude-doc',
     text: t('documents.excludeDocumentButton'),
@@ -249,12 +261,18 @@ function renderDocumentRow(doc: DocumentRecord, ctx: ViewContext): HTMLElement {
     },
   });
   exclude.addEventListener('click', () => ctx.documents.onOpenExcludeDocument(doc.documentId));
+  const actions = el('td', {}, [el('div', { className: 'documents__doc-actions' }, [change, exclude])]);
+  if (!busy && unavailable) {
+    actions.append(el('small', {
+      text: t(doc.pageCount === null ? 'documents.respecifyUnknownPages' : 'documents.respecifyOnePage'),
+    }));
+  }
   return el('tr', { className: 'documents__doc-row' }, [
     el('td', {}, [renderRoleSelect(doc, ctx)]),
     el('td', { className: 'documents__doc-filename', text: doc.filename }),
     el('td', {}, [renderStatusBadge(doc.textStatus)]),
     el('td', { text: doc.pageCount === null ? '–' : String(doc.pageCount) }),
-    el('td', {}, [exclude]),
+    actions,
   ]);
 }
 
@@ -381,7 +399,7 @@ function renderStudyGroup(
             el('th', { text: t('documents.headActions') }),
           ]),
         ]),
-        el('tbody', {}, activeDocs.map((doc) => renderDocumentRow(doc, ctx))),
+        el('tbody', {}, activeDocs.map((doc) => renderDocumentRow(doc, state, ctx))),
       ]),
     );
   } else {
@@ -421,7 +439,7 @@ function renderStudyGroup(
 }
 
 /** tiab プレビューの一覧テーブル + サマリ + 実行ボタン（ui-states.md §3「同・プレビュー」） */
-function renderTiabPlan(plan: TiabImportPlan, tiab: TiabImportState, ctx: ViewContext): HTMLElement[] {
+function renderTiabPlan(plan: TiabImportPlan, tiab: TiabImportState, ctx: ViewContext, respecifying: boolean): HTMLElement[] {
   const counts: Record<TiabPlanItemStatus, number> = { update: 0, already: 0, unmatched: 0 };
   for (const item of plan.items) {
     counts[item.status] += 1;
@@ -507,7 +525,7 @@ function renderTiabPlan(plan: TiabImportPlan, tiab: TiabImportState, ctx: ViewCo
     attributes: { type: 'button' },
   });
   apply.disabled =
-    tiab.applying || (plan.studyUpdates.length === 0 && plan.documentUpdates.length === 0);
+    respecifying || tiab.applying || (plan.studyUpdates.length === 0 && plan.documentUpdates.length === 0);
   apply.addEventListener('click', () => ctx.documents.onTiabApply());
   children.push(el('div', { className: 'documents__tiab-actions' }, [apply]));
   return children;
@@ -530,6 +548,7 @@ function renderTiabHandoffPanel(handoff: TiabHandoffState, state: AppState, ctx:
   // 揃える — ガードだけだと「押せるのに何も起きない」ボタンになる
   importButton.disabled =
     handoff.running ||
+    state.documents.respecifying === true ||
     state.documents.importing ||
     state.documents.tiabImport.loading ||
     state.documents.tiabImport.applying;
@@ -606,7 +625,7 @@ function renderTiabCard(state: AppState, ctx: ViewContext): HTMLElement {
     text: t('documents.tiabPreview'),
     attributes: { type: 'button' },
   });
-  preview.disabled = busy;
+  preview.disabled = busy || state.documents.respecifying === true;
   preview.addEventListener('click', () => ctx.documents.onTiabPreview(input.value));
 
   const close = el('button', {
@@ -657,7 +676,7 @@ function renderTiabCard(state: AppState, ctx: ViewContext): HTMLElement {
     }
   }
   if (!tiab.keyClosed && tiab.plan !== null) {
-    children.push(...renderTiabPlan(tiab.plan, tiab, ctx));
+    children.push(...renderTiabPlan(tiab.plan, tiab, ctx, state.documents.respecifying === true));
   }
   if (tiab.result !== null) {
     const suffix =
@@ -688,6 +707,7 @@ function renderCandidateBanners(state: AppState, ctx: ViewContext): HTMLElement[
       attributes: { type: 'button' },
       text: t('documents.merge'),
     });
+    mergeButton.disabled = state.documents.respecifying === true;
     mergeButton.addEventListener('click', () =>
       ctx.documents.onOpenMergeCandidate(candidate.studyIds),
     );
@@ -716,6 +736,75 @@ function renderCandidateBanners(state: AppState, ctx: ViewContext): HTMLElement[
       ],
     );
   });
+}
+
+function renderRespecifyDialog(data: RespecifyDialog, state: AppState, ctx: ViewContext): HTMLElement {
+  const { filename, total, mode, input, error } = data;
+  const running = state.documents.respecifying === true;
+  const dialog = el('div', {
+    id: 'respecify-dialog',
+    className: 'documents__merge-dialog documents__respecify-dialog',
+    attributes: { role: 'alertdialog', 'aria-labelledby': 'respecify-title' },
+  }, [
+    el('h3', { id: 'respecify-title', text: t('documents.respecifyButton') }),
+    el('p', { text: t('documents.pageFile', { filename, n: total }) }),
+  ]);
+  const group = el('fieldset', { className: 'documents__page-range' }, [
+    el('legend', { text: t('documents.respecifyMode') }),
+  ]);
+  for (const choice of ['keep', 'drop'] as const) {
+    const radio = el('input', {
+      id: `respecify-mode-${choice}`,
+      attributes: { type: 'radio', name: 'respecify-mode', value: choice },
+    });
+    radio.checked = choice === mode;
+    radio.disabled = running;
+    radio.addEventListener('change', () => ctx.documents.onRespecifyPages({ patch: { mode: choice } }));
+    group.append(el('label', {}, [radio, t(choice === 'keep' ? 'documents.respecifyKeep' : 'documents.respecifyDrop')]));
+  }
+  const field = el('input', {
+    id: 'respecify-input',
+    attributes: { type: 'text', 'aria-describedby': 'respecify-hint' },
+  });
+  field.value = input;
+  field.disabled = running;
+  field.addEventListener('input', () => ctx.documents.onRespecifyPages({ patch: { input: field.value } }));
+  const range = resolveRespecifiedPages(input, total, mode);
+  dialog.append(
+    group,
+    el('label', { attributes: { for: field.id }, text: t('documents.respecifyInput') }),
+    field,
+    el('p', { id: 'respecify-hint', text: t('documents.respecifyHint') }),
+    el('p', {
+      id: 'respecify-preview', attributes: { role: 'status' },
+      text: typeof range === 'string' ? '' : t('documents.respecifyPreview', {
+        pages: range.label.replaceAll(',', ', '), kept: range.count, dropped: total - range.count,
+      }),
+    }),
+  );
+  if (error) {
+    field.setAttribute('aria-invalid', 'true');
+    field.setAttribute('aria-describedby', 'respecify-hint respecify-error');
+    dialog.append(el('p', {
+      id: 'respecify-error', className: 'documents__error', attributes: { role: 'alert' }, text: error,
+    }));
+  }
+  const doc = state.documents.records?.find((row) => row.documentId === data.documentId);
+  if (doc && state.documents.extractedStudyIds.includes(doc.studyId)) {
+    dialog.append(el('p', {
+      id: 'respecify-warning', className: 'documents__respecify-warning', text: t('documents.respecifyWarning'),
+    }));
+  }
+  const confirm = el('button', {
+    id: 'respecify-confirm', attributes: { type: 'button' },
+    text: t(running ? 'documents.respecifyRunning' : 'documents.respecifyConfirm'),
+  });
+  const cancel = el('button', { id: 'respecify-cancel', attributes: { type: 'button' }, text: t('common.cancel') });
+  confirm.disabled = cancel.disabled = running;
+  confirm.addEventListener('click', () => ctx.documents.onRespecifyPages('confirm'));
+  cancel.addEventListener('click', () => ctx.documents.onRespecifyPages('cancel'));
+  dialog.append(el('div', { className: 'documents__merge-actions' }, [confirm, cancel]));
+  return dialog;
 }
 
 function renderPageRangeDialog(rows: PageRangeRow[], ctx: ViewContext): HTMLElement {
@@ -992,7 +1081,7 @@ export function renderDocumentsView(state: AppState, ctx: ViewContext): HTMLElem
   const { importing, importRows, mergeDialog, exclusionDialog } = state.documents;
   const hasProject = state.currentProject !== null;
 
-  const disabled = importing || !hasProject;
+  const disabled = importing || state.documents.respecifying === true || !hasProject;
 
   const importButton = el('button', {
     id: 'documents-import',
@@ -1053,7 +1142,16 @@ export function renderDocumentsView(state: AppState, ctx: ViewContext): HTMLElem
     if (exclusionDialog !== null) {
       children.push(renderExclusionDialog(exclusionDialog, state, ctx));
     }
-    children.push(renderList(state, ctx));
+    if (state.documents.respecifyDialog) {
+      children.push(renderRespecifyDialog(state.documents.respecifyDialog, state, ctx));
+    }
+    const list = renderList(state, ctx);
+    if (state.documents.respecifying) {
+      for (const control of list.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>('input, select, button')) {
+        control.disabled = true;
+      }
+    }
+    children.push(list);
   }
   return el('section', { className: 'view view--documents' }, children);
 }

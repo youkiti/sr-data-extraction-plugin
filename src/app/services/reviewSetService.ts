@@ -9,6 +9,7 @@ import { readCompletedRunMetas } from '../../features/extraction/runRepository';
 import { composeEvidenceByStudy } from '../../features/verification/composeEvidence';
 import type { DocumentRecord } from '../../domain/document';
 import { CALIBRATION_SET_ID, groupSetId, type ReviewSetRow } from '../../domain/reviewSet';
+import type { ProjectRef } from '../../domain/project';
 import type { StudyRecord } from '../../domain/study';
 import { readDocuments } from '../../features/documents/documentRepository';
 import {
@@ -82,6 +83,7 @@ export async function loadReviewSets(
         readReviewSetRows(project.spreadsheetId, deps.google),
         loadProjectMeta(project.spreadsheetId, deps.google),
       ]);
+      if (store.getState().currentProject?.projectId !== project.projectId) return;
       const folded = foldReviewSets(rows, meta.createdBy);
       // キャッシュ済みなら冒頭で終了する。実際に再取得した成功結果は派生値を更新する。
       invalidateAssignments(store);
@@ -91,6 +93,7 @@ export async function loadReviewSets(
       }
       patch(store, { ...folded, loading: false });
     } catch (error) {
+      if (store.getState().currentProject?.projectId !== project.projectId) return;
       invalidateAssignments(store);
       patch(store, { sets: null, loading: false, error: message(error) });
     }
@@ -430,9 +433,10 @@ export async function replaceReviewSetStudies(
   studyId: string,
   setId: string | null,
   email: string,
+  project?: ProjectRef,
 ): Promise<void> {
   const state = store.getState();
-  const spreadsheetId = state.currentProject!.spreadsheetId;
+  const spreadsheetId = (project ?? state.currentProject!).spreadsheetId;
   const [latestRows, meta] = await Promise.all([
     readReviewSetRows(spreadsheetId, deps.google),
     loadProjectMeta(spreadsheetId, deps.google),
@@ -452,6 +456,7 @@ export async function replaceReviewSetStudies(
       updatedAt: (deps.now ?? nowIso8601)(),
     }));
   await appendReviewSetRows(spreadsheetId, rows, deps.google);
+  if (project && store.getState().currentProject?.projectId !== project.projectId) return;
   patch(store, foldReviewSets([...latestRows, ...rows], meta.createdBy));
   invalidateAssignments(store);
 }
