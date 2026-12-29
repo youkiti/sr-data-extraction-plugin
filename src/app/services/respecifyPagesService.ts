@@ -2,7 +2,7 @@ import type { DocumentRecord } from '../../domain/document';
 import {
   appendDocuments, ensureDocumentExclusionColumns, readDocuments, updateDocuments,
 } from '../../features/documents/documentRepository';
-import { extractAndSaveText, sliceAndCheckPdf } from '../../features/documents/importDocuments';
+import { defaultStudyLabel, extractAndSaveText, sliceAndCheckPdf } from '../../features/documents/importDocuments';
 import { pageFilename, pageRangeNote } from '../../features/documents/pageRange';
 import {
   isRespecifyLeftover, originalPageRange, respecifyLeftoverNote, RESPECIFY_SOURCE, resolveRespecifiedPages,
@@ -168,11 +168,9 @@ export async function respecifyPages(
     if (leftover && !records.some((row) => row.documentId === leftover.documentId && isRespecifyLeftover(row))) {
       throw stale;
     }
-    label = study.studyLabel;
     const studyId = newUuid();
     const createdAt = now();
     const reviewSet = inheritReviewSet([study], undefined, sets);
-    const newStudy = { ...study, studyId, createdAt, createdBy, reviewSet };
     const range = originalPageRange(kept, doc);
     const replacement: DocumentRecord = {
       ...doc,
@@ -182,6 +180,9 @@ export async function respecifyPages(
       importedAt: createdAt, importedBy: createdBy,
       studyId, excluded: false, exclusionReason: null, exclusionNote: null, excludedAt: null,
     };
+    label = study.studyLabel === defaultStudyLabel(doc.filename)
+      ? defaultStudyLabel(replacement.filename) : study.studyLabel;
+    const newStudy = { ...study, studyId, studyLabel: label, createdAt, createdBy, reviewSet };
     const exclusion = { excluded: true, exclusionReason: 'other' as const, excludedAt: createdAt };
     const updated = records
       .filter((row) => row.studyId === study.studyId && row.documentId !== replacement.documentId)

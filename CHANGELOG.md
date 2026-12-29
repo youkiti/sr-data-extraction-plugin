@@ -24,6 +24,8 @@ This is the public changelog of this extension. Any change that can alter AI out
   For PDFs over 20 pages, you can now import the whole file, select pages or skip the file before saving. This lets you isolate a single paper from conference proceedings (2026-12-29, PR #654).
 - 取り込み済みの PDF から、要らないページを後から外せるようになりました。文献一覧の「ページを指定し直す」で残すページか外すページを指定すると、新しい文書を作り、元の文書を「除外済み」に移します。抽出済みの試験は未抽出に戻るため、抽出と検証をやり直してください（2026-12-29、PR #655）。
   You can now remove unneeded pages from a PDF after import. Click “Change pages” in the document list and enter the pages to keep or remove. This creates a new document and moves the original to “Excluded”. If the study was already extracted, it returns to the unextracted state, so run extraction and verification again (2026-12-29, PR #655).
+- 「ページを指定し直す」で文書を作り直したとき、試験の名前がファイル名のままなら、新しいファイル名に合わせて変わるようになりました。以前は古いページ番号が残っていました。自分で直した名前は変わりません（2026-12-29、PR #659）。  
+  When you rebuild a document with “Change pages”, the study name now changes to match the new file name if it still matched the old one. Previously, the old page numbers stayed in the name. A name you edited stays the same (2026-12-29, PR #659).
 
 - 使い方ガイドの「数値の整合性チェック」に、⚠ が付いた値への対処を足しました。警告は論文の側の矛盾のこともあるので、PDF のとおりなら承認し、警告を消すために値を書き換えないでください（2026-12-25、PR #652）。  
   The help section “Numeric consistency check” now explains what to do with a value that has a ⚠ badge. The conflict may be in the paper itself, so accept a value that matches the PDF and do not change it just to clear the warning (2026-12-25, PR #652).
