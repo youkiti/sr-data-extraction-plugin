@@ -3,7 +3,7 @@
      正典はこのファイル（master の hosted/）。デプロイ手順は hosted/README.md を参照。
      内容はワークフローレベルに留める（画面細部はアプリ内のリード文が担う。issue #214 §3）。
      文言は ja / en を両方持ち、表示は lang.js + CSS が片方だけに絞る（併記しない）。
-     version: 2026-12-23 -->
+     version: 2026-12-29 -->
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
@@ -53,8 +53,8 @@
           <span class="en" lang="en">User guide</span>
         </h1>
         <p class="last-updated">
-          <span class="ja" lang="ja">最終更新: 2026-12-23 / 対象バージョン: v0.41.1</span>
-          <span class="en" lang="en">Last updated: 2026-12-23 / Covers v0.41.1</span>
+          <span class="ja" lang="ja">最終更新: 2026-12-29 / 対象バージョン: v0.42.0</span>
+          <span class="en" lang="en">Last updated: 2026-12-29 / Covers v0.42.0</span>
         </p>
 
         <nav class="toc" aria-label="目次" data-en-aria-label="Table of contents">
@@ -977,6 +977,14 @@
             >
           </p>
           <p>
+            <span class="ja" lang="ja">20 ページを超える PDF は、保存前にファイルごとにそのまま取り込むか、ページを指定するか、取り込まないかを選べます。学会の抄録集では「ページを指定して取り込む」を選び、対象の論文のページだけを「1-2, 5」のように入力してください。元の PDF は変わりません。キャンセルすると、短い PDF も含めて今回の取り込み全体を中止します。</span>
+            <span class="en" lang="en">For each PDF over 20 pages, you can import the whole file, select pages or skip it before saving. For conference proceedings, choose “Import selected pages” and enter only the pages of the paper you need, such as “1-2, 5”. The original PDF stays unchanged. Cancel stops the entire batch, including shorter PDFs.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">取り込んだ後でも、文献一覧の「ページを指定し直す」で要らないページを外せます。残すページか外すページを「1-2, 5」のように入力してください。番号は誌面に印刷されたページ番号ではなく、PDF の先頭を 1 ページ目として数えた番号です。確定すると、残したページだけの新しい文書を作り、元の文書を「除外済み」に移します。試験の名前がファイル名のままなら、新しいファイル名に合わせて変わります。自分で直した名前は変わりません。元の PDF と過去の判定履歴は残りますが、抽出済みの試験は未抽出に戻るため、抽出と検証をやり直してください。1 ページの PDF と、ページ数が分からない文書では使えません。</span>
+            <span class="en" lang="en">You can also remove unneeded pages after import. Click “Change pages” in the document list and enter the pages to keep or remove, such as “1-2, 5”. Count from the first page of the PDF, not the page numbers printed in the publication. The extension creates a new document with only the remaining pages and moves the original to “Excluded”. If the study name still matches the file name, it changes to match the new file name. A name you edited stays the same. The original PDF and past decisions are kept, but an extracted study returns to the unextracted state, so run extraction and verification again. This is not available for one-page PDFs or documents with an unknown page count.</span>
+          </p>
+          <p>
             <span class="ja" lang="ja">プレビュー版の疑いがある PDF は、取り込み直後と抽出前にファイル名付きで警告します。警告は画面の表示言語に合わせて表示します。本文の確認中に対象文献を変えた場合は処理を止めるので、もう一度実行ボタンを押してください。各ページ末尾の PREVIEW・SAMPLE・EXCERPT の繰り返しを目印にするため、すべての不完全な PDF を検出できるわけではありません。結果の章が無いと AI は値を拾えません。全文の PDF に差し替えてください。パイロットで警告が出た場合、確認後にもう一度「実行」を押すと続行できます。</span>
             <span class="en" lang="en">Suspected preview PDFs are listed by filename after import and before extraction. Warnings use the selected display language. If you change the selected studies while document text is being checked, processing stops; press Run again. Detection looks for repeated PREVIEW, SAMPLE, or EXCERPT lines at page endings, so it cannot identify every incomplete PDF. AI cannot extract values if the results chapter is missing. Replace the file with a full-text PDF. If a warning appears before a pilot run, press Run again after checking it to continue.</span>
           </p>
@@ -1314,6 +1322,52 @@
               >
             </p>
           </div>
+          <h3 id="schema-missing-data">
+            <span class="ja" lang="ja">欠測への対応と欠測の人数</span>
+            <span class="en" lang="en">Missing data handling and counts</span>
+          </h3>
+          <div class="help-when">
+            <p class="help-when-label">
+              <span class="ja" lang="ja">こんなとき</span>
+              <span class="en" lang="en">When to read this</span>
+            </p>
+            <ul>
+              <li>
+                <span class="ja" lang="ja">AI のドラフトに「欠測への対応」「欠測の人数（群ごと）」が入っていた</span>
+                <span class="en" lang="en">The AI draft includes <code>outcome_missing_handling</code> and <code>outcome_missing_n</code></span>
+              </li>
+              <li>
+                <span class="ja" lang="ja">完全例のみや LOCF の値を除いた感度分析をしたい</span>
+                <span class="en" lang="en">I want a sensitivity analysis that excludes complete-case or LOCF values</span>
+              </li>
+            </ul>
+          </div>
+          <p>
+            <span class="ja" lang="ja">介入の比較のように群ごとの結果を抽出するレビューでは、初回の AI ドラフトが、アウトカムの項目の最後に次の 2 項目を入れます。どちらも引用つきで抽出します。要らなければ、版として確定する前に「削除」で外してください。再ドラフトでは足さず、外した項目も戻しません。</span>
+            <span class="en" lang="en">For reviews that extract results per group, such as comparisons of interventions, the first AI draft adds the two fields below after the outcome fields. Both are extracted with quotes. If you do not need them, use “Remove” before confirming the version. A redraft does not add them or bring back fields you removed.</span>
+          </p>
+          <ul>
+            <li>
+              <span class="ja" lang="ja"><strong>欠測への対応</strong>（<code>outcome_missing_handling</code>）: 同じ行に抽出した数値そのものが、欠測のある参加者をどう扱って出されたか。選択肢は、完全例のみ <code>complete_case</code>、LOCF <code>locf</code>、BOCF <code>bocf</code>、多重代入 <code>multiple_imputation</code>、そのほかの代入 <code>other_imputation</code>、混合モデルなど代入しない尤度に基づく方法 <code>likelihood_no_imputation</code>、欠測をイベントありと数えた <code>missing_as_event</code>、欠測をイベントなしと数えた <code>missing_as_non_event</code>、欠測なし <code>no_missing</code>、そのほか <code>other</code>、判断できない <code>unclear</code> です。</span>
+              <span class="en" lang="en"><strong>Missing data handling</strong> (<code>outcome_missing_handling</code>, labeled in Japanese): how participants with missing data were handled in the extracted numbers of the same row themselves. The choices are complete case <code>complete_case</code>, LOCF <code>locf</code>, BOCF <code>bocf</code>, multiple imputation <code>multiple_imputation</code>, any other imputation <code>other_imputation</code>, likelihood-based methods without imputation such as mixed models <code>likelihood_no_imputation</code>, missing counted as having the event <code>missing_as_event</code>, missing counted as not having the event <code>missing_as_non_event</code>, no missing data <code>no_missing</code>, <code>other</code>, and <code>unclear</code>.</span>
+            </li>
+            <li>
+              <span class="ja" lang="ja"><strong>欠測の人数（群ごと）</strong>（<code>outcome_missing_n</code>）: その群・そのアウトカム・その時点で欠測した人数。論文に数が書いてあるときだけ入り、引き算では求めません。</span>
+              <span class="en" lang="en"><strong>Missing participants per arm</strong> (<code>outcome_missing_n</code>, labeled in Japanese): the number of participants in that arm with missing data for that outcome and timepoint. It is filled in only when the paper states the number, and is never calculated by subtraction.</span>
+            </li>
+          </ul>
+          <p>
+            <span class="ja" lang="ja">抽出する項目を選ぶときは、この 2 項目だけでなく、アウトカムの結果の項目も一緒に選んでください。AI が同じ行の値を手がかりに、どの解析の対応かを判断するためです。論文に書いていなければ「未報告」になります。群間の比較に混合モデルを使った論文でも、抽出した平均が回答した人だけの値なら <code>complete_case</code> になります。「ITT 解析」と書いてあるだけでは、欠測への対応は分かりません。同じアウトカムに感度分析が載っているときは、AI が別の解析の対応を書いていないかを引用で確かめてください。</span>
+            <span class="en" lang="en">When you choose fields to extract, select the outcome result fields together with these two, because AI uses the values in the same row to tell which analysis to look at. If the paper does not report it, the value is “Not reported”. Even when a paper compared groups with a mixed model, the value is <code>complete_case</code> if the extracted mean covers only the participants who provided data. The words “intention-to-treat analysis” alone do not tell you how missing data were handled. When the paper also reports a sensitivity analysis of the same outcome, use the quote to check that AI did not record the method of the other analysis.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">感度分析では、R セットの <code>ma.csv</code> の <code>outcome_missing_handling</code> の列で行を絞ります（例: <code>complete_case</code> と <code>locf</code> の行を除いて統合し直す）。1 つの比較の片方の群だけが残らないように、比較ごとに除いてください。未報告と <code>unclear</code> の行をどう扱うかも、先に決めておきます。</span>
+            <span class="en" lang="en">For a sensitivity analysis, filter rows by the <code>outcome_missing_handling</code> column of <code>ma.csv</code> in the R set (for example, pool again without the <code>complete_case</code> and <code>locf</code> rows). Exclude whole comparisons so that no arm is left without its comparator. Decide in advance how to treat unreported and <code>unclear</code> rows.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">2 項目を残すと、1 アウトカムあたり 4 欄（2 項目 × 2 群）増え、抽出の費用と判定するセルも増えます。</span>
+            <span class="en" lang="en">Keeping both fields adds 4 cells per outcome (2 fields × 2 groups), which raises the extraction cost and the number of cells to verify.</span>
+          </p>
           <h3 id="schema-outcomes">
             <span class="ja" lang="ja">アウトカムの一覧</span>
             <span class="en" lang="en">Outcome list</span>
@@ -1620,6 +1674,10 @@
             >
           </p>
           <p>
+            <span class="ja" lang="ja">ハイライトの色は、青が選択中の項目、黄が未検証、橙が未検証のうち AI の確信度が低いもの、緑が検証済みです。検索で見つかった語は、青に破線の枠が付きます。複数の項目が同じ箇所を引用しているときは、選択中、検索、橙、黄、緑の順に優先した 1 色だけを表示します。緑なら、その箇所を引用した項目はすべて検証済みです。</span>
+            <span class="en" lang="en">Highlight colors: blue is the selected item, yellow is unverified, orange is unverified with low AI confidence, and green is verified. A search hit is blue with a dashed outline. When several items quote the same passage, only one color is shown, in this order of priority: selected, search hit, orange, yellow, green. Green therefore means that every item quoting that passage has been verified.</span>
+          </p>
+          <p>
             <span class="ja" lang="ja">RoB 2・ROBINS-I・QUADAS-3 の SQ の判定カードは、英語原文と条件を常に表示し、日本語表示では参考訳（公式の日本語版ではありません）も添えます。回答の y / py / pn / n / ni / na には意味を併記します。</span>
             <span class="en" lang="en">SQ verification cards always show the English question and any condition for RoB 2, ROBINS-I and QUADAS-3; Japanese UI also shows a reference translation, which is not an official Japanese version. Answers y / py / pn / n / ni / na are displayed with their meanings.</span>
           </p>
@@ -1631,8 +1689,8 @@
             <a href="screenshots/help-08-verify.png" target="_blank" rel="noopener noreferrer">
               <img
                 src="screenshots/help-08-verify.png"
-                alt="検証画面。左に PDF と根拠箇所の黄色いハイライト、右に抽出項目の一覧と、承認・修正・棄却・未報告の判定ボタン"
-                data-en-alt="Verify screen: the PDF with the yellow evidence highlight on the left; on the right the extracted items and the accept, edit, reject and not-reported buttons"
+                alt="検証画面。左に PDF と、検証済みの根拠（緑）・選択中の根拠（青）のハイライト、右に抽出項目の一覧と、承認・修正・棄却・未報告の判定ボタン"
+                data-en-alt="Verify screen: the PDF on the left with verified evidence in green and the selected evidence in blue; on the right the extracted items and the accept, edit, reject and not-reported buttons"
                 width="1280"
                 height="800"
                 loading="lazy"
@@ -2004,6 +2062,10 @@
                 <span class="en" lang="en">I want to know what was checked in a row with no warnings</span>
               </li>
               <li>
+                <span class="ja" lang="ja">⚠ が付いた値を直すべきか分からない</span>
+                <span class="en" lang="en">I am not sure whether to change a value that has a ⚠ badge</span>
+              </li>
+              <li>
                 <span class="ja" lang="ja">アウトカムの表が対象外と表示された・独自の項目名の表をチェックしたい</span>
                 <span class="en" lang="en">My outcome table is marked as outside the scope of the check, or I want my own field names checked</span>
               </li>
@@ -2012,6 +2074,10 @@
           <p>
             <span class="ja" lang="ja">AI を使わず、イベント数が総数を超えていないかなどを決まった規則で確認します。矛盾が見つかると該当するセルに ⚠ が付きます。追加の判定は不要で、警告があっても保存できます。</span>
             <span class="en" lang="en">Fixed rules check numeric values without AI. For example, the event count cannot exceed the total. A ⚠ badge marks cells with conflicting values. You can save even with a warning, and no extra decision is required.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">⚠ は、AI の抽出の誤りとは限りません。論文に載っている数値どうしが、もともと矛盾していることもあります。⚠ が付いたら、警告に出ている値をそれぞれ PDF で確かめてください。PDF と違う値は、PDF の値に修正します。PDF のとおりなら、そのまま承認してください。<strong>警告を消すために、計算し直した値や、つじつまの合う値に書き換えないでください。</strong>論文の側の矛盾と思われるときは、値を確定してから「要相談」の印を付け、メモに理由を残すと、後で共同研究者と相談できます。</span>
+            <span class="en" lang="en">A ⚠ badge does not always mean that the AI made an extraction error. The numbers printed in the paper may themselves conflict. Check each value named in the warning against the PDF. If a value differs from the PDF, edit it to match the PDF. If it matches the PDF, accept it as it is. <strong>Do not replace it with a recalculated or more consistent number just to clear the warning.</strong> If the conflict seems to be in the paper, decide the value first, then add the “Needs discussion” mark with a note explaining why, so that you can discuss it with your co-reviewers later.</span>
           </p>
           <p>
             <span class="ja" lang="ja">チェックは、表のデザインで<a href="#schema">「整合性チェックの役割」</a>を選んだ整数・小数の項目を使います。役割を選んでいない項目でも、項目名が次のいずれかと完全に一致すれば、その名前の役割でチェックします。<code>outcome_events</code>、<code>outcome_total</code>、<code>outcome_mean</code>、<code>outcome_sd</code>、<code>outcome_se</code>、<code>outcome_ci_lower</code>、<code>outcome_ci_upper</code>、<code>outcome_ci_level</code>、<code>outcome_median</code>、<code>outcome_q1</code>、<code>outcome_q3</code>、<code>outcome_min</code>、<code>outcome_max</code>、<code>outcome_n</code>（<code>outcome_total</code> と <code>outcome_n</code> はどちらも「解析対象数」）。アウトカムのプリセットから作った表は、これらの項目名を使います。それ以外の名前で役割の無い項目はチェックしません。役割に「群 1」「群 2」を付けた項目は、群ごとに分けてチェックします（群をまたいだ比較はしません）。</span>
