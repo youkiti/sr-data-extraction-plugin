@@ -13,7 +13,7 @@ import { assignedPairForStudy, isReviewSetsActive, reviewSetForStudy } from '../
 import type { OutcomeListContext } from '../schema/outcomeListContext';
 import { latestArmStructure, latestArmStructureNote } from '../verification/armStructureRepository';
 import { deriveCellStates, type CellState } from '../verification/cellState';
-import { parseArmKeyRemapNote, remapArmEntityKey } from './armMatch';
+import { armKeysInUse, escapeArmKeyRemapCollisions, parseArmKeyRemapNote, remapArmEntityKey } from './armMatch';
 import { buildAdjudicationCells, type AdjudicationCell } from './cellMatch';
 import { resolveAnnotatorPair } from './pairResolution';
 import { preDiscussionDecisions, type PreDiscussionInput } from './preDiscussion';
@@ -105,9 +105,16 @@ export function comparePair(
   const snapshot = preDiscussionDecisions(input, [annotatorA, annotatorB]);
   if (!snapshot) return null;
   const { fields, studyDecisions, outcomeList } = input;
+  const mapping = saved === null ? null : {
+    annotatorB: saved.annotatorB,
+    remap: escapeArmKeyRemapCollisions(saved.remap, armKeysInUse([
+      ...studyDecisions.filter((row) => row.annotator === saved.annotatorB).map((row) => row.entityKey),
+      ...input.evidence.map((row) => row.entityKey),
+    ])).remap,
+  };
   const mapped = (rows: Decision[], annotator: string) =>
-    saved !== null && saved.annotatorB === annotator
-      ? rows.map((row) => ({ ...row, entityKey: remapArmEntityKey(row.entityKey, saved.remap) }))
+    mapping?.annotatorB === annotator
+      ? rows.map((row) => ({ ...row, entityKey: remapArmEntityKey(row.entityKey, mapping.remap) }))
       : rows;
   const compare = (left: Decision[], right: Decision[]) => {
     const a = mapped(left, annotatorA);

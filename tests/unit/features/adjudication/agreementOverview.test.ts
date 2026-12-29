@@ -145,3 +145,16 @@ test('較正と全除外の研究はペアの合算にも入らない', () => {
   expect(result.totals).toMatchObject({ aiBefore: { decided: 2 }, aiAfter: { compared: 1 },
     humanBefore: { pairCount: 1 }, humanAfter: { same: 1 } });
 });
+
+test('群の裁定後に両者が判定を取り消しても裁定値を AI と比べる', () => {
+  const entityKey = 'arm:1';
+  const rows = [vote('a', 'f', 'X', { entityKey }), vote('b', 'f', 'Y', { entityKey })];
+  const result = overview({
+    ...source(['f'], rows),
+    fields: [field({ fieldId: 'f', entityLevel: 'arm' })],
+    evidenceByStudy: new Map([['s1', { evidence: [{ ...outcomeEvidence(), fieldId: 'f', entityKey, value: 'Y' }] }]]),
+    decisions: [...rows, vote('consensus', 'f', 'Y', { entityKey, decidedAt: 't1' }),
+      ...rows.map((row) => ({ ...row, action: 'undo' as const, decidedAt: 't2' }))],
+  });
+  expect(result.totals.aiAfter).toMatchObject({ compared: 1, same: 1, unresolved: 0 });
+});

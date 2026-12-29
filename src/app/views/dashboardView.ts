@@ -304,7 +304,8 @@ export function renderDashboardView(state: AppState, ctx: ViewContext): HTMLElem
   }
 
   const reviewSets = renderReviewSetProgress(state);
-  if (dashboard.data.rows.length === 0) {
+  const hasProgress = dashboard.data.rows.length > 0;
+  if (!hasProgress) {
     if (reviewSets !== null) children.push(reviewSets);
     children.push(
       el('div', { id: 'dashboard-empty', className: 'dashboard__empty' }, [
@@ -312,17 +313,16 @@ export function renderDashboardView(state: AppState, ctx: ViewContext): HTMLElem
         el('a', { text: t('dashboard.emptyLink'), attributes: { href: '#/extract' } }),
       ]),
     );
-    return finish();
+  } else {
+    children.push(fold('dashboard-progress', t('dashboard.progress'), createHelpButton('dashboardProgress'), [
+      ...(reviewSets === null ? [] : [reviewSets]),
+      renderSummary(dashboard.data),
+      scrollTable(renderMatrix(dashboard.data, state)),
+      renderConsults(dashboard.data),
+      renderWarnings(dashboard.data, state.role.role),
+    ], { 'data-tour': 'export-data-progress' }));
   }
-
-  children.push(fold('dashboard-progress', t('dashboard.progress'), createHelpButton('dashboardProgress'), [
-    ...(reviewSets === null ? [] : [reviewSets]),
-    renderSummary(dashboard.data),
-    scrollTable(renderMatrix(dashboard.data, state)),
-    renderConsults(dashboard.data),
-    renderWarnings(dashboard.data, state.role.role),
-  ], { 'data-tour': 'export-data-progress' }));
-  if (dashboard.agreement !== null) {
+  if (dashboard.agreement !== null && (hasProgress || dashboard.agreement.rows.length > 0)) {
     children.push(fold('dashboard-agreement', t('dashboard.agreement'), createHelpButton('dashboardAgreement'),
       renderDashboardAgreement(dashboard.agreement)));
   }

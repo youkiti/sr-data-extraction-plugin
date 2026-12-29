@@ -69,3 +69,19 @@ test('片方の完了待ちに行った訂正を採用し、完了後の訂正�
   expect(result?.byAnnotator.get(a)?.at(-1)?.value).toBe('訂正');
   expect(result?.completedAt).toBe('t3');
 });
+
+test('裁定後に既存項目の唯一の判定を取り消しても、追加項目がそろえば完了する', () => {
+  const first = decision();
+  const added = decision({ fieldId: 'new', decidedAt: 't3' });
+  const result = preDiscussionDecisions({
+    ...input, fields: [field(), field({ fieldId: 'new', fieldName: '追加' })],
+    studyDecisions: [
+      first, decision({ annotator: b, value: '米国' }),
+      decision({ annotator: 'consensus', annotatorType: 'consensus', decidedAt: 't1' }),
+      decision({ action: 'undo', decidedAt: 't2' }),
+      added, { ...added, annotator: b, decidedAt: 't4' },
+    ],
+  }, [a, b]);
+  expect(result?.completedAt).toBe('t4');
+  expect(result?.byAnnotator.get(a)).toEqual([first, added]);
+});

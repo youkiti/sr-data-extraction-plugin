@@ -592,7 +592,7 @@ S6 / S7 はテキスト層の無い文書を判定しない。本文の読み込
 | | 読み込み失敗 | `#dashboard-load-error`「進捗を読み込めませんでした: {理由}」（`role="alert"`）+ 再読み込み `#dashboard-reload` |
 | | 0 件 | `#dashboard-empty`「まだ抽出がありません。」+ `#/extract` への導線リンク（AI 抽出済み study が 0 件のとき。ガードなしで遷移できるルートのための空状態） |
 | | 通常 | 見出し・リード文 →「検証の進捗」→「AI と人、人と人の一致」→ 既存の抽出の比較 → 費用（権限に応じて表示）。進捗は担当セット表、`#dashboard-summary`（自分の判定済み / 総セル、anchor 失敗率、not_reported 率）、横スクロールの `#dashboard-matrix`（研究 × section、自分の判定済み / 総セルから `#/verify?study={study_id}&entity={entity_key}` へ。対象なしは「—」。行末は anchor 失敗率、not_reported 率、owner のみ検証済みの人数）、要相談、警告の順 |
-| | 折りたたみ | `#dashboard-progress` と `#dashboard-agreement` は既定で開き、再描画後も個別の開閉を維持する。永続化しない。ヘルプは summary の外。ツアーは進捗区画全体を指す。読み込み中・失敗・0 件では両区画なし。0 件でも担当セット表は残す |
+| | 折りたたみ | `#dashboard-progress` と `#dashboard-agreement` は既定で開き、再描画後も個別の開閉を維持する。永続化しない。ヘルプは summary の外。ツアーは進捗区画全体を指す。読み込み中・失敗では両区画なし。進捗が 0 件なら進捗区画を省き、担当セット表 → 0 件の案内 → 一致の区画（集計済みの研究がある場合のみ）の順に表示 |
 | | 一致 | agreement が null なら非表示。`#dashboard-agreement-table` に相談前の AI 無修正承認率と人同士の一致率・κ、相談後の AI と最終値の一致率と未解消数・裁定リンク・内訳の横棒を表示。分母 0 は「—」。注記、対象外の研究、研究別の表が続く。1 人なら最初の判定と今の値を比べ、人同士の数は出さない |
 | | 一致の対象 0 件 | 表と注記の代わりに `#dashboard-agreement-empty` で検証完了待ちを案内。対象外があれば `#dashboard-agreement-excluded` も表示 |
 | | 除外済み | 進捗と研究別の内訳で薄い文字と「除外済み・集計外」を表示。進捗は行の数を残し、合計に含めない。内訳では末尾に置き数値は「—」 |

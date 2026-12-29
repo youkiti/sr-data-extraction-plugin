@@ -649,10 +649,8 @@ describe('警告が残っている研究', () => {
   });
 });
 
-test('進捗と一致は既定で開き、個別に閉じた状態を再描画後も保つ', () => {
-  const data = makeData();
-  data.rows[1]!.excluded = true;
-  const state = makeState({ data, reviewSetProgress: [], agreement: {
+function emptyAgreement(): NonNullable<AppState['dashboard']['agreement']> {
+  return {
     mode: 'pair', rows: [], incompleteCount: 1, calibrationCount: 0, selectableCount: 0,
     excludedStudies: [], withAiStudyCount: 0,
     totals: {
@@ -660,7 +658,27 @@ test('進捗と一致は既定で開き、個別に閉じた状態を再描画�
       aiAfter: { same: 0, compared: 0, different: 0, notReported: 0, unresolved: 0 },
       humanBefore: null, humanAfter: null,
     },
-  } });
+  };
+}
+
+test('進捗が 0 件なら集計済みの研究がある場合だけ案内の後に一致を表示する', () => {
+  const agreement = emptyAgreement();
+  agreement.mode = 'single';
+  const state = makeState({ data: makeData({ rows: [], sections: [] }), reviewSetProgress: [], agreement });
+  const render = () => renderDashboardView(state, makeCtx().ctx);
+  expect(render().querySelector('#dashboard-agreement')).toBeNull();
+  agreement.rows.push({ ...agreement.totals, studyId: 's1', studyLabel: 'Smith 2020' });
+  const view = render();
+  expect(view.querySelector('#dashboard-progress')).toBeNull();
+  expect(view.querySelector('#dashboard-review-sets + #dashboard-empty + #dashboard-agreement + #dashboard-ai-compare'))
+    .not.toBeNull();
+  expect(view.querySelector('#dashboard-agreement-studies')?.textContent).toContain('Smith 2020');
+});
+
+test('進捗と一致は既定で開き、個別に閉じた状態を再描画後も保つ', () => {
+  const data = makeData();
+  data.rows[1]!.excluded = true;
+  const state = makeState({ data, reviewSetProgress: [], agreement: emptyAgreement() });
   const render = () => renderDashboardView(state, makeCtx().ctx);
   const view = render();
   expect([...view.querySelectorAll(':scope > section')].map((node) => node.id)).toEqual([

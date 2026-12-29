@@ -1,3 +1,4 @@
+import { buildAgreementReport } from '../../../../src/features/adjudication/agreement';
 import { reviewSet as makeReviewSet } from '../../features/review/reviewSetFixtures';
 import { appendReviewSetRows, readReviewSetRows } from '../../../../src/features/project/reviewSetRepository';
 jest.mock('../../../../src/features/project/reviewSetRepository', () => ({ ...jest.requireActual('../../../../src/features/project/reviewSetRepository'), appendReviewSetRows: jest.fn(), readReviewSetRows: jest.fn() }));
@@ -1267,6 +1268,19 @@ describe('文献除外機能（issue #181）', () => {
     });
   });
 
+  function cacheAgreement(store: Store) {
+    const adjudicate = {
+      ...store.getState().adjudicate,
+      agreement: buildAgreementReport([], []),
+      calibrationAgreement: [],
+      agreementOutsideCount: 2,
+      rows: [],
+      pairSelections: { 'study-1': { annotatorA: 'a', annotatorB: 'b' } },
+    };
+    store.setState({ adjudicate });
+    return adjudicate;
+  }
+
   describe('confirmExclusion', () => {
     test('プロジェクト未選択 / dialog なし / excluding 中は no-op', async () => {
       const noProject = makeStore(false);
@@ -1309,8 +1323,12 @@ describe('文献除外機能（issue #181）', () => {
       updateExclusionDialog(store, { reason: 'duplicate', note: '  重複のため  ' });
 
       store.setState({ dashboard: { ...store.getState().dashboard, loadError: '前回' } });
+      const cached = cacheAgreement(store);
       await confirmExclusion(store, makeDeps());
       expect(store.getState().dashboard.loadError).toBeNull();
+      expect(store.getState().adjudicate).toEqual({
+        ...cached, agreement: null, calibrationAgreement: null, agreementOutsideCount: 0,
+      });
 
       expect(mockEnsureDocumentExclusionColumns).toHaveBeenCalledWith('sheet-1', expect.anything());
       expect(mockUpdateDocuments).toHaveBeenCalledTimes(1);
@@ -1360,7 +1378,9 @@ describe('文献除外機能（issue #181）', () => {
       openExcludeDocument(store, 'doc-1');
       mockUpdateDocuments.mockRejectedValue(new Error('offline'));
 
+      const cached = cacheAgreement(store);
       await confirmExclusion(store, makeDeps());
+      expect(store.getState().adjudicate).toEqual(cached);
 
       const state = store.getState();
       expect(state.documents.excluding).toBe(false);
@@ -1468,8 +1488,12 @@ describe('文献除外機能（issue #181）', () => {
       setDocs(store, { records: [...(store.getState().documents.records as DocumentRecord[]), otherDoc] });
 
       store.setState({ dashboard: { ...store.getState().dashboard, loadError: '前回' } });
+      const cached = cacheAgreement(store);
       await restoreStudy(store, makeDeps(), 'study-1');
       expect(store.getState().dashboard.loadError).toBeNull();
+      expect(store.getState().adjudicate).toEqual({
+        ...cached, agreement: null, calibrationAgreement: null, agreementOutsideCount: 0,
+      });
 
       expect(mockUpdateDocuments).toHaveBeenCalledTimes(1);
       const [, updatedDocs] = mockUpdateDocuments.mock.calls[0] as unknown as [string, DocumentRecord[]];
@@ -1508,7 +1532,9 @@ describe('文献除外機能（issue #181）', () => {
       const listener = jest.fn();
       store.subscribe(listener);
 
+      const cached = cacheAgreement(store);
       await restoreStudy(store, makeDeps(), 'study-1');
+      expect(store.getState().adjudicate).toEqual(cached);
 
       expect(toastTexts()).toContain('除外解除に失敗しました: offline');
       expect(store.getState().documents.records?.every((d) => d.excluded)).toBe(true);

@@ -1,5 +1,5 @@
 import { collectAgreementStudies, type AgreementMaterials } from '../../../../src/features/adjudication/agreementStudies';
-import { decision, field, reviewSet, study } from '../review/reviewSetFixtures';
+import { decision, field, outcomeEvidence, reviewSet, study } from '../review/reviewSetFixtures';
 
 function materials(ids: string[]): AgreementMaterials {
   return {
@@ -46,4 +46,23 @@ test('保存した群対応は両時点の突き合わせにだけ適用し、�
   expect(pair?.current).toMatchObject([{ entityKey: 'arm:1', matches: false, valueB: '20' }]);
   expect(pair?.beforeDecisions.get('b')).toEqual([b]);
   expect(pair?.consensus.size).toBe(0);
+});
+
+test('保存した対応先と同名の群を退避し、別の群の取り消しから守る', () => {
+  const a = decision({ annotator: 'a', entityKey: 'arm:1', value: '10' });
+  const mapped = { ...a, annotator: 'b', entityKey: 'arm:2' };
+  const other = { ...a, annotator: 'b', value: '20' };
+  const [pair] = collectAgreementStudies({
+    ...materials(['s1']), fields: [field({ entityLevel: 'arm' })],
+    decisions: [a, mapped, other, { ...mapped, action: 'undo', decidedAt: 't1' }],
+    evidenceByStudy: new Map([['s1', { evidence: [{ ...outcomeEvidence(), entityKey: 'outcome:death|arm:3' }] }]]),
+    armRows: [{ studyId: 's1', version: 1, armKey: 'arm:1', armName: '群', annotator: 'consensus',
+      annotatorType: 'consensus', confirmedAt: 't1', note: 'arm_mapping:{"arm:2":"arm:1"}' }],
+  }).pairs;
+  expect(pair?.before).toMatchObject([
+    { entityKey: 'arm:1', valueB: '10', matches: true }, { entityKey: 'arm:4', valueB: '20' },
+  ]);
+  expect(pair?.current).toMatchObject([
+    { entityKey: 'arm:1', valueB: null }, { entityKey: 'arm:4', valueB: '20' },
+  ]);
 });

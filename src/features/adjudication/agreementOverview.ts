@@ -141,7 +141,7 @@ function afterDiscussion(pair: PairComparison, input: PreDiscussionInput) {
     const final = consensus ? consensus.value : now?.matches ? now.valueA : undefined;
     const empty = (!now || now.bothEmpty) && !consensus;
     const bundle = bundles.get(key);
-    if (now && !empty && bundle) countFinal(aiAfter, now.field, final, bundle);
+    if (!empty && bundle) countFinal(aiAfter, (now ?? old!).field, final, bundle);
 
     // 両者が取り消したセルは解消済み。片方だけの取り消しは未解消。
     if (!empty && final === undefined) {

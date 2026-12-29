@@ -50,18 +50,17 @@ export function preDiscussionDecisions(input: PreDiscussionInput, annotators: re
     const own = byAnnotator.get(row.annotator);
     if (!own) continue;
     const key = keyOf(row);
+    const afterConsensus = firstConsensus !== undefined && row.decidedAt.localeCompare(firstConsensus) > 0;
+    if (afterConsensus && fixed.has(key)) continue;
     const depth = depths.get(key) ?? 0;
     const next = row.action === 'undo' ? Math.max(0, depth - 1) : depth + 1;
     depths.set(key, next);
-    const afterConsensus = firstConsensus !== undefined && row.decidedAt.localeCompare(firstConsensus) > 0;
     if (!afterConsensus) {
       if (next > 0) fixed.add(key);
       else fixed.delete(key);
     }
     // 裁定時に未検証だったセルだけ完了時点まで補う。宣言行も履歴に残す。
-    if (!afterConsensus || !fixed.has(key)) {
-      own.push(row);
-    }
+    own.push(row);
     if (required.has(key)) remaining += Number(depth > 0) - Number(next > 0);
     if (remaining === 0) completedAt ??= row.decidedAt;
   }
