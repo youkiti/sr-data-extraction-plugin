@@ -29,6 +29,10 @@ function markdown(s: ReturnType<typeof scoreRules>['summary']) {
       const v = set[c]!;
       return [name, c, v.primary, v.matched, v.total, v.micro];
     })));
+  const rounds = { 全体: s.byRepeat.overall, 規則が必要: s.byRepeat.needsRule };
+  table('反復ごとの一致率', ['対象', '条件', '反復', 'レビュー平均', '一致数', 'セル数', '全セル一致率'],
+    Object.entries(rounds).flatMap(([name, set]) => s.conditions.flatMap(c =>
+      set[c]!.map(v => [name, c, v.repeat, v.primary, v.matched, v.total, v.micro]))));
   table('レビュー別', ['レビュー', '条件', '一致率', '平均一致数', 'セル数', '未指定率'],
     s.byReview.flatMap(r => s.conditions.map(c => {
       const v = r.scores[c]!;

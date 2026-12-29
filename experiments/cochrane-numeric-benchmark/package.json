@@ -7,6 +7,7 @@
   "scripts": {
     "rules-run": "tsx src/rulesRun.ts",
     "rules-select": "tsx src/rulesSelectCli.ts",
+    "rules-finalize": "tsx src/rulesFinalizeCli.ts",
     "rules-lock": "tsx src/rulesLock.ts",
     "rules-score": "tsx src/rulesScoreCli.ts",
     "forest-plots": "tsx src/forestPlotCli.ts",

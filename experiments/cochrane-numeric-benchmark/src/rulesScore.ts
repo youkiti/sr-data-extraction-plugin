@@ -165,17 +165,24 @@ export function scoreRules(input: Input) {
   const reviews = [...new Set(studies.map(s => s.reviewId))].sort();
   const available = cells.filter(v => v.label !== 'not_found');
   const absent = cells.filter(v => v.label === 'not_found');
-  const count = (set: Cell[]): Counts => ({ total: set.length,
-    matched: conditions.map(c => set.reduce((sum, cell) => sum + matches(cell, c), 0)) });
+  const count = (set: Cell[], repeat?: number): Counts => ({ total: set.length,
+    matched: conditions.map(c => set.reduce((sum, cell) => sum +
+      (repeat === undefined ? matches(cell, c) : Number(cell.states.get(c)![repeat - 1] === 'match')), 0)) });
   const pools = reviews.map(review => studies.filter(s => s.reviewId === review).map(s => s.stem).sort()
     .map(stem => count(available.filter(v => v.stem === stem))));
   const primary = intervals(pools, conditions, repeats);
-  const breakdown = (set: Cell[]) => {
-    const rows = reviews.map(id => count(set.filter(v => v.review === id)));
-    const rates = macro(rows, conditions.length, repeats);
+  const breakdown = (set: Cell[], repeat?: number) => {
+    const divisor = repeat === undefined ? repeats : 1;
+    const rows = reviews.map(id => count(set.filter(v => v.review === id), repeat));
+    const rates = macro(rows, conditions.length, divisor);
     const { total, matched } = combine(rows, conditions.length);
-    return Object.fromEntries(conditions.map((c, i) => [c, { primary: rates[i]!, matched: matched[i]! / repeats,
-      total, micro: ratio(matched[i]!, total * repeats) }] as const));
+    return Object.fromEntries(conditions.map((c, i) => [c, { primary: rates[i]!, matched: matched[i]! / divisor,
+      total, micro: ratio(matched[i]!, total * divisor) }] as const));
+  };
+  const byRepeat = (set: Cell[]) => {
+    const scores = rounds.map(r => breakdown(set, r));
+    return Object.fromEntries(conditions.map(c => [c, scores.map((row, i) =>
+      ({ repeat: i + 1, ...row[c]! }))] as const));
   };
   const byReview = reviews.map(review => {
     const pair = rules.reviews[review];
@@ -201,8 +208,10 @@ export function scoreRules(input: Input) {
     (difference(scores.C?.primary, scores.A?.primary) ?? 0) > 0).length;
   const gate = stageGate(primary.estimates['C-A']?.point ?? null, improved, reviews.length,
     diagnostics.C?.notFound.points ?? null, diagnostics.C?.changes ?? null, input.plotRate, input.medianMinutes);
+  const needsRule = available.filter(v => v.needs_rule);
   const summary = { conditions, repeats, studies: studies.length, unknown, available: available.length,
-    notFound: absent.length, primary, overall: breakdown(available), needsRule: breakdown(available.filter(v => v.needs_rule)),
+    notFound: absent.length, primary, overall: breakdown(available), needsRule: breakdown(needsRule),
+    byRepeat: { overall: byRepeat(available), needsRule: byRepeat(needsRule) },
     byKind, byReview, diagnostics, gate };
   const values = cells.flatMap(({ states, ...id }) => conditions.flatMap(condition =>
     states.get(condition)!.map((state, i) => ({ ...id, condition, repeat: i + 1, state }))));

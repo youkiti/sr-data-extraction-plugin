@@ -138,10 +138,19 @@ Qwen の要求は組み込みの fetch ではなく `node:http` で送り、ヘ�
 | 1 | `npm run forest-plots -- --pdf-dir <PDF> --out <plots>` | フォレストプロットの群ごとの数値を文字の位置から読み、効果量を計算し直して照合する |
 | 2 | `npm run rules-select -- allocate --candidates <json> --plots <plots>`、`npm run rules-select -- tasks … --contexts <json>` | 練習用と採点用の割り付け、項目と正解の作成 |
 | 3 | `npm run rules-lock -- add --step <名前> <相対パス…>`、`npm run rules-lock -- verify` | 固定した時刻とハッシュを `locks.jsonl` に追記し、照合する |
-| 4 | `npm run rules-run` | 3 条件を混ぜて並列に抽出する |
-| 5 | `npm run rules-score -- --plot-rate <率> --median-minutes <分>` | 主・副指標、2 段の再抽出による区間、2 段目へ進む条件の判定 |
+| 4 | `npm run rules-finalize -- --answers <json> --questions <json> --out <rules.json>` | 確定用の画面で保存した答えを、確定した規則（`status: final`）に変換する。出力は 3 の `rules-final` で固定する |
+| 5 | `npm run rules-run` | 3 条件を混ぜて並列に抽出する |
+| 6 | `npm run rules-score -- --plot-rate <率> --median-minutes <分>` | 主・副指標、反復ごとの一致率、2 段の再抽出による区間、2 段目へ進む条件の判定 |
 
 規則の答えは 11 問とも、決まった選択肢のほかに `as_planned`（方法の節のとおり）を選べる。英語の `detail` が必須で、依頼文にはその文がそのまま入る。分母の問い（`denominator`）でも、配列でなく `choice: "as_planned"` と書く。
+
+`rules-finalize` の入力と動き:
+
+- `--answers` は画面の保存先の書き出しで、`{"answers": [{"id", "data"}…], "locks": [{"id", "data"}…]}` の形。全件を書き出す（読んだ件数が表示されるので、画面の「保存 N 件」と照らす）
+- `--questions` は画面の `<script id="data">` の JSON。答えを保存したときと同じ版を使う
+- 保存された答えだけを使い、Claude の案では埋めない。C は、保存が無ければ B の答えを引き継ぐ。C で変える案があった項目に C の保存が無い、必要な答えか固定（locks）が無い、保存と問いが食い違うなどの誤りが 1 件でもあれば、全件を表示して何も書かない。既存のファイルは上書きしない
+- 画面で出していない問いは未指定にする。残っている保存は使わず `ignored` に、C で外れた例外は `dropped` に表示する
+- レビューごとの確定にかかった分数と中央値を表示する。中央値を `rules-score` の `--median-minutes` に渡す
 
 `rules-run` は `BENCH_MODELS`（本走は `openrouter/qwen4-35b-a3b`）・`BENCH_FIELDS_PER_REQUEST=12`・`BENCH_REASK=1` を必ず指定する。ほかの指定は次のとおり。
 
