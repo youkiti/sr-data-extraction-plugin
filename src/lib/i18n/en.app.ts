@@ -1656,6 +1656,10 @@ export const enApp: Record<keyof typeof jaApp, string> = {
   'schema.toastRedrafted':
     'AI redrafted the table design (added {added} / changed {changed} / removal candidates {removed}). Review the differences',
   'schema.errNoRows': 'The table design has no fields',
+  'schema.errSaveFields':
+    'Could not save the fields of the table design. The current version has not changed. Confirm again ({detail})',
+  'schema.errSaveVersion':
+    'Could not confirm whether version {version} was recorded. Your edits are still here. Confirm again without reloading the page ({detail}). If it was in fact saved, you will have two versions with the same content, and the newer one is used',
   'schema.toastConfirmed': 'Confirmed table design v{version} ({n} fields)',
   'protocol.toastSaved': 'Saved protocol v{version}',
   'pilot.toastMax3': 'Pilot runs are limited to 3 studies',

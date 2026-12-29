@@ -13,7 +13,10 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ## 未リリース / Unreleased
 
-（まだありません / Nothing yet）
+### その他の変更 / Other changes
+
+- 表のデザインの確定に失敗しても、項目が空の版が現行版にならないようにしました。すでに空の版がある場合も、項目のある最新の版を表示します。「前の版の内容に戻す」で、戻し元の項目名が予約名でもそのまま確定できるようにしました（2026-12-30、PR #666）。  
+  If saving a table design fails, an empty version no longer becomes current. If empty versions already exist, the latest version with fields is shown. You can also restore an earlier version and confirm it even if it contains reserved field names (2026-12-30, PR #666).
 
 ## v0.42.0（2026-12-29）
 

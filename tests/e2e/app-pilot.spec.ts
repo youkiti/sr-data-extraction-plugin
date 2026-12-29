@@ -5,7 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { SHEET_HEADERS } from '../../src/domain/sheetsSchema';
-import { createSheetsDataStore } from './helpers/sheetsStore';
+import { batchValues, createSheetsDataStore } from './helpers/sheetsStore';
 
 const QUOTE = 'Mortality was 12 percent';
 
@@ -54,6 +54,11 @@ const STUDY_DATA_HEADERS = [...SHEET_HEADERS.StudyData];
 
 const RESULTS_DATA_HEADERS = [...SHEET_HEADERS.ResultsData];
 
+function pilotTables(values: Record<string, string[][]>) {
+  return Object.fromEntries(Object.entries(SHEET_HEADERS).map(([name, header]) =>
+    [name, [header, ...(values[name] ?? [])]]));
+}
+
 test('パイロットで一覧に追加したアウトカムが別の論文にも空セルとして出る', async ({ page }) => {
   const values: Record<string, string[][]> = {
     Protocol: [PROTOCOL_ROW],
@@ -68,11 +73,7 @@ test('パイロットで一覧に追加したアウトカムが別の論文に�
     const url = decodeURIComponent(request.url());
     // 版の確定はヘッダの確認を values:batchGet（ranges=<タブ>!1:1）で読む
     if (url.includes('values:batchGet')) {
-      const ranges = new URL(request.url()).searchParams.getAll('ranges');
-      await route.fulfill({ json: { valueRanges: ranges.map((range) => {
-        const name = range.split('!')[0] as keyof typeof SHEET_HEADERS;
-        return { range, values: [[...SHEET_HEADERS[name]], ...(values[name] ?? [])] };
-      }) } });
+      await route.fulfill({ json: batchValues(request, pilotTables(values)) });
       return;
     }
     const tab = Object.keys(SHEET_HEADERS).find((name) => url.includes(`/values/${name}`)) as keyof typeof SHEET_HEADERS | undefined;
@@ -126,11 +127,7 @@ for (const route of ['#/verify', '#/pilot']) {
       const request = route.request();
       const url = decodeURIComponent(request.url());
       if (url.includes('values:batchGet')) {
-        const ranges = new URL(request.url()).searchParams.getAll('ranges');
-        await route.fulfill({ json: { valueRanges: ranges.map((range) => {
-          const name = range.split('!')[0] as keyof typeof SHEET_HEADERS;
-          return { range, values: [[...SHEET_HEADERS[name]], ...(values[name] ?? [])] };
-        }) } });
+        await route.fulfill({ json: batchValues(request, pilotTables(values)) });
         return;
       }
       const tab = Object.keys(SHEET_HEADERS).find((name) => url.includes(`/values/${name}`)) as keyof typeof SHEET_HEADERS | undefined;
@@ -178,11 +175,7 @@ test('移行の規則外 id を修正し、表示名の入力直後の一回の�
     const request = route.request();
     const url = decodeURIComponent(request.url());
     if (url.includes('values:batchGet')) {
-      const ranges = new URL(request.url()).searchParams.getAll('ranges');
-      await route.fulfill({ json: { valueRanges: ranges.map((range) => {
-        const name = range.split('!')[0] as keyof typeof SHEET_HEADERS;
-        return { range, values: [[...SHEET_HEADERS[name]], ...(values[name] ?? [])] };
-      }) } });
+      await route.fulfill({ json: batchValues(request, pilotTables(values)) });
       return;
     }
     const tab = Object.keys(SHEET_HEADERS).find((name) => url.includes(`/values/${name}`)) as keyof typeof SHEET_HEADERS | undefined;
@@ -716,6 +709,10 @@ test('履歴からの復元: 過去のパイロット結果を自動読込 → �
       await route.fulfill({ json: { values: [EXTRACTION_RUNS_HEADERS, RUN_ROW] } });
     } else if (url.includes('Evidence')) {
       await route.fulfill({ json: { values: [EVIDENCE_HEADERS, EVIDENCE_ROW] } });
+    } else if (url.includes('values:batchGet') && url.includes('SchemaFields')) {
+      await route.fulfill({ json: batchValues(route.request(), {
+        SchemaFields: [SCHEMA_FIELDS_HEADERS, SCHEMA_FIELD_ROW],
+      }) });
     } else if (url.includes('SchemaFields')) {
       await route.fulfill({ json: { values: [SCHEMA_FIELDS_HEADERS, SCHEMA_FIELD_ROW] } });
     } else if (url.includes('Decisions')) {
@@ -805,6 +802,10 @@ test('S6 埋め込み検証: enum 項目は許容値チップで判定でき、�
       await route.fulfill({ json: { values: [EXTRACTION_RUNS_HEADERS, RUN_ROW] } });
     } else if (url.includes('Evidence')) {
       await route.fulfill({ json: { values: [EVIDENCE_HEADERS, EVIDENCE_ROW] } });
+    } else if (url.includes('values:batchGet') && url.includes('SchemaFields')) {
+      await route.fulfill({ json: batchValues(route.request(), {
+        SchemaFields: [SCHEMA_FIELDS_HEADERS, ENUM_FIELD_ROW],
+      }) });
     } else if (url.includes('SchemaFields')) {
       await route.fulfill({ json: { values: [SCHEMA_FIELDS_HEADERS, ENUM_FIELD_ROW] } });
     } else if (url.includes('Decisions')) {
@@ -934,6 +935,11 @@ test('パイロットの検証で判定メモを入力し、Decisions の note �
       await route.fulfill({ json: { values: [[...SHEET_HEADERS.ExtractionRuns], runRow] } });
     } else if (url.includes('Evidence')) {
       await route.fulfill({ json: { values: [[...SHEET_HEADERS.Evidence], evidenceRow] } });
+    } else if (url.includes('values:batchGet') && url.includes('SchemaFields')) {
+      await route.fulfill({ json: batchValues(route.request(), {
+        SchemaVersions: [SHEET_HEADERS.SchemaVersions, ['1', '', '1', 'user_edit', '2026-07-01T00:00:00Z', 'e2e@example.com', '']],
+        SchemaFields: [SHEET_HEADERS.SchemaFields, fieldRow],
+      }) });
     } else if (url.includes('SchemaFields')) {
       await route.fulfill({ json: { values: [[...SHEET_HEADERS.SchemaFields], fieldRow] } });
     } else if (url.includes('SchemaVersions')) {

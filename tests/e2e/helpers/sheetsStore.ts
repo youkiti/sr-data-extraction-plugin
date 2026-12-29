@@ -13,6 +13,17 @@
 import type { Request } from '@playwright/test';
 import { SHEET_HEADERS } from '../../../src/domain/sheetsSchema';
 
+/** 見出し付きの表から batchGet の要求順に範囲を切り出す。 */
+export function batchValues(request: Request, tables: Record<string, readonly (readonly unknown[])[]>) {
+  const ranges = new URL(request.url()).searchParams.getAll('ranges');
+  return { valueRanges: ranges.map((range) => {
+    const [name, cells] = range.split('!');
+    const rows = tables[name!] ?? [];
+    if (cells === 'A2:A') return { range, values: rows.slice(1).map((row) => row.slice(0, 1)) };
+    return { range, values: cells === '1:1' ? rows.slice(0, 1) : rows };
+  }) };
+}
+
 /** StudyData / ResultsData の状態を保持し、GET 応答用の values と書き込みの反映を提供する */
 export interface SheetsDataStore {
   /** StudyData の GET 応答にそのまま渡せる values（ヘッダ行 + データ行） */

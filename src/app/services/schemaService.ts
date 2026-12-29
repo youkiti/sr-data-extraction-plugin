@@ -110,8 +110,12 @@ import type { SchemaState, Store } from '../store';
 import { showToast } from '../ui/toast';
 import { t, type MessageKey } from '../../lib/i18n';
 
-function validateSchemaRows(store: Store, rows: readonly SchemaEditorRow[]) {
-  return validateEditorRows(rows, { existingFields: store.getState().schema.currentFields ?? [] });
+function existingSchemaFields(schema: SchemaState, sourceFields = schema.editorSourceFields) {
+  return [...(schema.currentFields ?? []), ...(sourceFields ?? [])];
+}
+
+function validateSchemaRows(store: Store, rows: readonly SchemaEditorRow[], sourceFields?: SchemaState['editorSourceFields']) {
+  return validateEditorRows(rows, { existingFields: existingSchemaFields(store.getState().schema, sourceFields) });
 }
 
 export interface SchemaServiceDeps extends ProviderResolutionDeps {
@@ -706,6 +710,7 @@ export function startEditorFromCurrent(store: Store): void {
     editorErrors: [],
     editorOrigin: 'user_edit',
     editorParentVersion: null,
+    editorSourceFields: null,
     editorNoteDefault: null,
   });
 }
@@ -788,6 +793,7 @@ export function cancelEditor(store: Store): void {
     presetDialog: null,
     redraft: null,
     editorParentVersion: null,
+    editorSourceFields: null,
     editorNoteDefault: null,
   });
 }
@@ -830,6 +836,7 @@ export function applyRedraft(store: Store): void {
   // 足すと旧版の拡張でシートを読めなくなる）
   if (redraft.revert !== undefined) {
     const { sourceVersion } = redraft.revert;
+    const editorSourceFields = [...redraft.revert.sourceFields];
     const rows = applyRevertDiff(redraft.diff, redraft.selection, redraft.revert.sourceFields);
     const schema = store.getState().schema;
     const allOutcomes = schema.allOutcomes ?? [];
@@ -845,7 +852,8 @@ export function applyRedraft(store: Store): void {
       pendingOutcomeRemovals: null,
       outcomeDecisions: null,
       editorRows: rows,
-      editorErrors: validateSchemaRows(store, rows),
+      editorSourceFields,
+      editorErrors: validateSchemaRows(store, rows, editorSourceFields),
       editorOrigin: 'user_edit',
       editorParentVersion: redraft.revert.sourceVersion,
       editorOutcomesPerRequest: toEditorOutcomesPerRequest(schema.versions?.find((item) => item.schemaVersion === sourceVersion)?.outcomesPerRequest),
@@ -866,9 +874,10 @@ export function applyRedraft(store: Store): void {
       pendingOutcomeRemovals: null,
       outcomeDecisions: null,
       editorRows: rows,
-      editorErrors: validateSchemaRows(store, rows),
+      editorErrors: validateSchemaRows(store, rows, null),
       editorOrigin: 'user_edit',
       editorParentVersion: null,
+      editorSourceFields: null,
       editorOutcomesPerRequest: toEditorOutcomesPerRequest(redraft.importedOutcomesPerRequest),
       editorNoteDefault: importNoteDefault(redraft.imported),
       redraft: null,
@@ -884,10 +893,11 @@ export function applyRedraft(store: Store): void {
     pendingOutcomeRemovals: null,
     outcomeDecisions: null,
     editorRows: rows,
-    editorErrors: validateSchemaRows(store, rows),
+    editorErrors: validateSchemaRows(store, rows, null),
     editorOutcomesPerRequest: toEditorOutcomesPerRequest(store.getState().schema.versions?.[0]?.outcomesPerRequest),
     editorOrigin: isRedraftSelectionPristine(redraft.diff, redraft.selection) ? 'ai_draft' : 'user_edit',
     editorParentVersion: null,
+    editorSourceFields: null,
     editorNoteDefault: null,
     redraft: null,
   });
@@ -954,7 +964,7 @@ export async function confirmSchema(
       {
         spreadsheetId: project.spreadsheetId,
         rows,
-        existingFields: state.schema.currentFields ?? [],
+        existingFields: existingSchemaFields(state.schema),
         outcomes: state.schema.editorOutcomes,
         outcomesPerRequest: state.schema.editorOutcomesPerRequest,
         listModeBefore: isOutcomeListMode(state.schema.allOutcomes ?? []),
@@ -1010,6 +1020,7 @@ export async function confirmSchema(
         editorRows: null,
         editorErrors: [],
         editorParentVersion: null,
+        editorSourceFields: null,
         editorNoteDefault: null,
         draftError: null,
         presetDialog: null,
@@ -1076,6 +1087,7 @@ export async function confirmOutcomeMigration(store: Store, deps: SchemaServiceD
     editorRows: schema.currentFields.map(schemaFieldToEditorRow), editorOutcomes: outcomes, editorOutcomeErrors: [],
     editorOutcomesPerRequest: toEditorOutcomesPerRequest(schema.versions?.[0]?.outcomesPerRequest),
     editorOrigin: 'user_edit', editorParentVersion: schema.versions?.[0]?.schemaVersion ?? null,
+    editorSourceFields: null,
   });
   await confirmSchema(store, deps, 'アウトカムの一覧を作成（移行）');
 }

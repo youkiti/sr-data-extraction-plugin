@@ -112,6 +112,7 @@ describe('createInitialState', () => {
         editorErrors: [],
         editorOrigin: 'user_edit',
         editorParentVersion: null,
+        editorSourceFields: null,
         editorOutcomesPerRequest: null,
         editorNoteDefault: null,
         confirming: false,

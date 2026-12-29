@@ -12,20 +12,15 @@ const VERSIONS_HEADER = SHEET_HEADERS.SchemaVersions;
 const FIELDS_HEADER = SHEET_HEADERS.SchemaFields;
 
 /**
- * 既存 SchemaVersions タブから次に書き込むべき版番号（既存最大 + 1、無ければ 1）を返す。
+ * 項目だけが残った番号も再利用せず、両タブの最大の版番号 + 1 を返す。
  */
 export async function getNextSchemaVersion(
   spreadsheetId: string,
   deps: GoogleApiDeps,
 ): Promise<number> {
-  const rows = await getSheetValues(spreadsheetId, 'SchemaVersions', deps);
-  if (rows.length <= 1) {
-    return 1;
-  }
-  const versionIdx = VERSIONS_HEADER.indexOf('schema_version');
+  const ranges = await getBatchValues(spreadsheetId, ['SchemaVersions!A2:A', 'SchemaFields!A2:A'], deps);
   let max = 0;
-  for (let i = 1; i < rows.length; i += 1) {
-    const cell = rows[i]?.[versionIdx];
+  for (const [cell] of ranges.flat()) {
     const n = Number.parseInt(cell ?? '', 10);
     if (Number.isFinite(n) && n > max) {
       max = n;
@@ -124,18 +119,25 @@ export async function appendSchemaFields(
   await appendRows(spreadsheetId, 'SchemaFields', rows, deps);
 }
 
-/** SchemaVersions タブの全行を schema_version 降順で返す。1 件も無ければ [] */
+/** 項目がある版の行だけを残す。両範囲とも先頭列は schema_version、ヘッダは除く。 */
+export function versionsWithFields(versions: string[][], fields: string[][]): string[][] {
+  const numbers = new Set(fields.map(([cell]) => Number.parseInt(cell ?? '', 10)).filter(Number.isFinite));
+  return versions.filter(([cell]) => numbers.has(Number.parseInt(cell ?? '', 10)));
+}
+
+/** 項目がある版を schema_version 降順で返す。1 件も無ければ [] */
 export async function listSchemaVersions(
   spreadsheetId: string,
   deps: GoogleApiDeps,
 ): Promise<SchemaVersion[]> {
-  const rows = await getSheetValues(spreadsheetId, 'SchemaVersions', deps);
+  const [rows, fields] = (await getBatchValues(
+    spreadsheetId, ['SchemaVersions', 'SchemaFields!A2:A'], deps,
+  )) as [string[][], string[][]];
   if (rows.length <= 1) {
     return [];
   }
   const hasChunkSize = rows[0]![7] === 'outcomes_per_request';
-  return rows
-    .slice(1)
+  return versionsWithFields(rows.slice(1), fields)
     .map((row) => fromVersionRow(hasChunkSize ? row : row.slice(0, 7)))
     .sort((a, b) => b.schemaVersion - a.schemaVersion);
 }
@@ -178,7 +180,7 @@ function fromVersionRow(row: readonly string[]): SchemaVersion {
   const size = raw === 'auto' ? raw : Number(raw);
   return {
     outcomesPerRequest: isOutcomesPerRequest(size) ? size : null,
-    schemaVersion: Number.isFinite(schemaVersion) ? schemaVersion : 0,
+    schemaVersion,
     parentVersion: Number.isFinite(parentVersion) ? parentVersion : null,
     protocolVersion: Number.isFinite(protocolVersion) ? protocolVersion : 0,
     createdByType: parseCreatedByType(cell('created_by_type')),

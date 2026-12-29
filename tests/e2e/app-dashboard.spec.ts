@@ -4,6 +4,7 @@
 // `#/verify?study=&entity=` へ → ?entity= ディープリンクの着地（タブ切替 + セルフォーカス）まで通す
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { batchValues } from './helpers/sheetsStore';
 import { SHEET_HEADERS } from '../../src/domain/sheetsSchema';
 
 const QUOTE = 'Mortality was 12 percent';
@@ -263,6 +264,11 @@ async function initApp(page: Page, hash: string): Promise<void> {
 
 test('AI と人の比較を手動計算して集計・セル CSV を保存する', async ({ page }) => {
   await setupRoutes(page);
+  await page.route('https://sheets.googleapis.com/**/values:batchGet*SchemaVersions*', (route) =>
+    route.fulfill({ json: batchValues(route.request(), {
+      SchemaVersions: [SHEET_HEADERS.SchemaVersions, ['1', '', '1', 'user_edit', 't0', 'e2e@example.com', '']],
+      SchemaFields: [SCHEMA_FIELDS_HEADERS, STUDY_FIELD_ROW, ARM_FIELD_ROW],
+    }) }));
   await page.route('https://sheets.googleapis.com/**/values/SchemaVersions**', (route) => route.fulfill({ json: {
     values: [[...SHEET_HEADERS.SchemaVersions], ['1', '', '1', 'user_edit', 't0', 'e2e@example.com', '']],
   } }));
