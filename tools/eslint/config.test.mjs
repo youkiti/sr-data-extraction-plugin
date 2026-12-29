@@ -64,3 +64,10 @@ test('recommended から外れた余分なセミコロンと空白・タブ混�
   assert.ok(result.messages.some(message => message.ruleId === 'no-extra-semi'));
   assert.ok(result.messages.some(message => message.ruleId === 'no-mixed-spaces-and-tabs'));
 });
+
+test('cli から features は参照でき、app は参照できない', async () => {
+  for (const layer of ['app', 'features']) {
+    const [result] = await eslint.lintText(`import '../${layer}/example';`, { filePath: 'src/cli/probe.ts' });
+    assert.equal(result.messages.some(message => message.ruleId === ruleId), layer === 'app');
+  }
+});

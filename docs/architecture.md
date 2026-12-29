@@ -25,6 +25,7 @@ sr-data-extraction-plugin/
 ├── hosted/                        # GitHub Pages でホストする Drive Picker ページ（picker.html + README.md）
 ├── video/                         # 操作解説動画の制作パイプライン（tiab-review-plugin/video からの移植。§8）
 ├── tools/                         # 開発補助スクリプト（playwright-server.js / selenium/ / release/pack.ps1）
+│   └── cli/                       # Node 用の起動スクリプトと偽の Google を使うテスト
 ├── experiments/                   # 抽出精度ベンチマーク（requirements.md §8。tiab-review の運用を踏襲）
 ├── sr-query-builder-plugin/       # サブモジュール（要件・UI 構成の参照実装）
 ├── tiab-review-plugin/            # サブモジュール（技術スタック・オフライン同期の参照実装）
@@ -58,6 +59,7 @@ src/
 │   └── en/messages.json           # P1
 ├── icons/
 │
+├── cli/                           # Node での引数処理、手元の検査、認証、作成・取り込み・状況確認
 ├── popup/                         # S1: プロジェクト選択・新規作成
 │   ├── popup.html / popup.ts / popup.css
 │   └── bootstrap.ts
@@ -101,6 +103,7 @@ src/
 ├── features/                      # ドメイン機能（UI に依存しない純粋ロジック）
 │   ├── project/
 │   │   ├── createProject.ts       # スプレッドシートの全タブ + Drive フォルダ 4 種の生成
+│   │   ├── spreadsheetId.ts       # 共有 URL から ID を取り出す
 │   │   ├── selectProject.ts
 │   │   └── projectStore.ts
 │   ├── documents/
@@ -114,6 +117,7 @@ src/
 │   │                              #   protocolRepository〔ProtocolBlocks 関連は除外〕）+ saveProtocol
 │   │                              #   （raw_protocols/ 退避 → 新 version 追記。LLM 抽出なし）
 │   ├── schema/
+│   │   ├── parseSchemaImportFile.ts  # 画面と CLI で共通の CSV・JSON 読み込み
 │   │   ├── skills/draftSchema.ts  # draft-schema skill（プロンプト構築 + 応答スキーマ + パース）
 │   │   ├── schemaRepository.ts    # SchemaVersions / SchemaFields I/O（追記のみ）
 │   │   ├── saveSchemaVersion.ts   # 「版として確定」パイプライン（検証 → 採番 → 追記）
@@ -207,6 +211,7 @@ lib / domain
 utils
 ```
 
+- `src/cli/` は独立した Node 用の入口。参照先は cli、features、lib、domain、utils に限る。画面や background を参照しない。`tools/cli/run.mjs` が実行時に `.tmp/cli/` へコンパイルする。
 - 上位は下位を import 可、逆は不可。ESLint の `no-restricted-imports`（`eslint.config.mjs` のディレクトリ別 `patterns`）で機械的に強制。相対パスはディレクトリの深さに応じて照合し、同じレイヤ内の同名ファイルを誤検出しない
 - `domain/` は純粋型のみ。runtime バリデーションは `features/*` 側で zod
 - LLM プロンプトは `features/*/skills/*.ts` の TS 定数として持ち（sr-query-builder の実装方式に合わせる。当初案の `skills/*.md` asset 読み込みは webpack / jest への loader 追加コストに見合わないため不採用）、明示版数（例: `EXTRACT_DATA_PROMPT_VERSION`）を `LLMApiLog` に記録する

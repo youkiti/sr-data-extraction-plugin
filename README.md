@@ -113,6 +113,7 @@ npm run dev            # dist/ に開発ビルドを生成
 
 | コマンド | 内容 |
 |---|---|
+| `npm run cli -- <コマンド>` | [本人用 CLI](tools/cli/README.md) でプロジェクトを作成、PDF を追加、件数を確認 |
 | `npm run dev` / `npm run watch` | 開発ビルド（`dist/`）/ 監視ビルド |
 | `npm run build` | 本番ビルド |
 | `npm run typecheck` | TypeScript 型検査 |

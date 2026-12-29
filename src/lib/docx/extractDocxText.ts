@@ -33,10 +33,13 @@ function elementText(element: MammothElement): string {
   return (element.children ?? []).map(elementText).join('') + tail;
 }
 
-export async function extractDocxText(buffer: ArrayBuffer): Promise<string> {
+export async function extractDocxText(
+  buffer: ArrayBuffer,
+  toInput: (data: ArrayBuffer) => Parameters<MammothApi['convertToHtml']>[0] = (data) => ({ arrayBuffer: data }),
+): Promise<string> {
   const mammoth = await loadMammoth();
   let text = '';
-  await mammoth.convertToHtml({ arrayBuffer: buffer }, {
+  await mammoth.convertToHtml(toInput(buffer), {
     transformDocument(document: MammothElement) {
       text = elementText(document);
       // 画像の base64 化など、本文の HTML 変換を省く。

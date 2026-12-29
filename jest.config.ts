@@ -33,6 +33,7 @@ const config: Config = {
     'src/**/*.ts',
     '!src/popup/popup.ts',
     '!src/app/app.ts',
+    '!src/cli/bin.ts',
     '!src/options/options.ts',
     '!src/background/service-worker.ts',
     // 動画収録用のデモビルド専用コード（src/demo/**）はカバレッジ対象外。
