@@ -819,13 +819,14 @@ async function openRespecifyDialog(page: Page) {
         ...appended.map((row) => row.map(String))] } });
     } else if (url.includes('/values/Studies')) {
       await route.fulfill({ json: { values: [SHEET_HEADERS.Studies,
-        ['study-1', 'Smith 2020', '', '2026-07-02T00:00:00Z', 'e2e@example.com', '', '']] } });
+        ['study-1', 'smith2020', '', '2026-07-02T00:00:00Z', 'e2e@example.com', '', '']] } });
     } else {
       await route.fulfill({ json: { values: [] } });
     }
   });
   await initApp(page, docsState({
-    records: [{ ...RECORDS[0], pageCount: 3 }], studies: [STUDIES[0]], extractedStudyIds: ['study-1'],
+    records: [{ ...RECORDS[0], pageCount: 3 }], studies: [{ ...STUDIES[0], studyLabel: 'smith2020' }],
+    extractedStudyIds: ['study-1'],
   }));
   await page.locator('.documents__respecify-doc').click();
   await expect(page.locator('#respecify-input')).toBeFocused();
@@ -841,11 +842,13 @@ test('凍結コピーから最終ページを外し、新しい試験に付け�
   await page.locator('#respecify-confirm').click();
   await expect(page.locator('.documents__docs-table:not(.documents__docs-table--excluded) .documents__doc-filename'))
     .toHaveText('smith2020 (p. 1-2).pdf', { timeout: 10000 });
+  await expect(page.locator('.documents__label-input').first()).toHaveValue('smith2020 (p. 1-2)');
   await expect(page.locator('.documents__excluded summary')).toContainText('除外済み');
   await page.locator('.documents__excluded summary').click();
   await expect(page.locator('.documents__excluded .documents__doc-filename')).toHaveText('smith2020.pdf');
   await expect(page.locator('.documents__excluded')).toContainText('ページを指定し直したため');
   expect(studies).toHaveLength(1);
+  expect(studies[0]![1]).toBe('smith2020 (p. 1-2)');
   const studyId = studies[0]![0];
   expect(studyId).toEqual(expect.any(String));
   expect(studyId).not.toBe('study-1');

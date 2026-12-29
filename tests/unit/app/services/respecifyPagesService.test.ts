@@ -171,6 +171,37 @@ test('最新の行から同じ試験の全文書を付け替え、担当セッ�
   expect(showToast).toHaveBeenCalledWith(t('documents.toastRespecified', { n: 2 }));
 });
 
+test.each([
+  ['a (p. 3-6)', 'a (p. 3-4)'],
+  ['Smith 2020', 'Smith 2020'],
+  ['b (p. 3-6)', 'b (p. 3-6)'],
+  ['a (p. 3-6) 改', 'a (p. 3-6) 改'],
+])('試験名「%s」が元の自動の名前と完全に一致するときだけ新しいファイル名に合わせる', async (studyLabel, expected) => {
+  jest.mocked(readStudies).mockResolvedValue([{ ...old, studyLabel }]);
+  await confirm();
+  const added = { studyId: 'id2', studyLabel: expected };
+  expect(appendStudies).toHaveBeenCalledWith('sheet', [expect.objectContaining(added)], deps.google);
+  expect(state().studies?.at(-1)).toMatchObject(added);
+  expect(state().studies?.find((row) => row.studyId === 's1')?.studyLabel).toBe(studyLabel);
+});
+
+test('ページ指定なしで取り込んだ文書の自動の名前にページ範囲を付ける', async () => {
+  const paper = { ...doc, filename: 'paper.PDF', note: null };
+  const original = { ...old, studyLabel: 'paper' };
+  patchDocuments(store, { records: [paper], studies: [original] });
+  jest.mocked(readDocuments).mockResolvedValue([paper]);
+  jest.mocked(readStudies).mockResolvedValue([original]);
+  await confirm();
+  expect(state().studies?.at(-1)?.studyLabel).toBe('paper (p. 1-2)');
+});
+
+test('画面では自動の名前でも書き込み直前に読み直した試験名が編集済みなら引き継ぐ', async () => {
+  patchDocuments(store, { studies: [{ ...old, studyLabel: 'a (p. 3-6)' }] });
+  jest.mocked(readStudies).mockResolvedValue([{ ...old, studyLabel: 'Smith 2020' }]);
+  await confirm();
+  expect(state().studies?.at(-1)?.studyLabel).toBe('Smith 2020');
+});
+
 test.each([true, false])('未割当のまま作り直す（別の試験で使用中 %s）', async (active) => {
   if (active) {
     assign('other');
@@ -256,6 +287,7 @@ test.each(['切り出し', 'ページ数', 'アップロード', '抽出', 'テ�
 );
 
 test.each(['Studies', 'Documents', '一括更新'])('%s の失敗は再読込後にやり直す', async (stage) => {
+  jest.mocked(readStudies).mockResolvedValue([{ ...old, studyLabel: 'a (p. 3-6)' }]);
   const error = new Error('通信失敗');
   if (stage === 'Studies') jest.mocked(appendStudies).mockRejectedValueOnce(error);
   if (stage === 'Documents') jest.mocked(appendDocuments).mockRejectedValueOnce(error);
@@ -275,6 +307,7 @@ test.each(['Studies', 'Documents', '一括更新'])('%s の失敗は再読込後
   await confirm();
   expect(state().respecifyDialog).toBeUndefined();
   expect(state().records?.[0]?.excluded).toBe(true);
+  expect(state().studies?.at(-1)?.studyLabel).toBe('a (p. 3-4)');
   expect(uploadBinaryFile).toHaveBeenCalledTimes(stage === '一括更新' ? 1 : 2);
   if (stage === '一括更新') {
     expect(appendDocuments).toHaveBeenCalledTimes(1);
@@ -282,8 +315,12 @@ test.each(['Studies', 'Documents', '一括更新'])('%s の失敗は再読込後
   }
 });
 
-test('担当セットの更新だけ失敗したときは再作成を勧めず割り当ての確認を案内する', async () => {
+test.each([
+  ['a (p. 3-6)', 'a (p. 3-4)'],
+  [old.studyLabel, old.studyLabel],
+])('担当セットの更新だけ失敗したときは再作成を勧めず割り当ての確認を案内する（%s）', async (studyLabel, label) => {
   assign();
+  jest.mocked(readStudies).mockResolvedValue([{ ...old, studyLabel }]);
   store.setState({ verify: { ...store.getState().verify, selectedStudyId: 's1' } });
   jest.mocked(appendReviewSetRows).mockImplementationOnce(async () => {
     expect(store.getState().verify.selectedStudyId).toBeNull();
@@ -294,7 +331,7 @@ test('担当セットの更新だけ失敗したときは再作成を勧めず�
   expect(store.getState().verify.selectedStudyId).toBeNull();
   expect(state().respecifyDialog).toBeUndefined();
   expect(state().tiabImport.plan).toBeNull();
-  expect(showToast).toHaveBeenCalledWith(t('documents.respecifyCheckNeeded', { reason: '失敗', label: old.studyLabel }));
+  expect(showToast).toHaveBeenCalledWith(t('documents.respecifyCheckNeeded', { reason: '失敗', label }));
 });
 
 test('再読込中も操作を止め、失敗時は結果の確認を案内する', async () => {

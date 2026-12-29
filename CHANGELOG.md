@@ -26,6 +26,8 @@ This is the public changelog of this extension. Any change that can alter AI out
   You can now remove unneeded pages from a PDF after import. Click “Change pages” in the document list and enter the pages to keep or remove. This creates a new document and moves the original to “Excluded”. If the study was already extracted, it returns to the unextracted state, so run extraction and verification again (2026-12-29, PR #655).
 - 検証画面の PDF で、同じ文を多くの項目が引用しても、ハイライトが濃く重ならず、下の文字が読めるようになりました。重なった所は、選択中（青）、検索ヒット（青・破線枠）、低信頼度（橙）、未検証（黄）、検証済み（緑）の順に優先した色で表示します（2026-12-29、PR #660）。  
   When many fields quote the same sentence, highlights in the PDF no longer build up into a dark block, so the text underneath stays readable. Where highlights overlap, one color is shown in this order of priority: selected (blue), search hit (blue with a dashed outline), low confidence (orange), unverified (yellow) and verified (green) (2026-12-29, PR #660).
+- 「ページを指定し直す」で文書を作り直したとき、試験の名前がファイル名のままなら、新しいファイル名に合わせて変わるようになりました。以前は古いページ番号が残っていました。自分で直した名前は変わりません（2026-12-29、PR #659）。  
+  When you rebuild a document with “Change pages”, the study name now changes to match the new file name if it still matched the old one. Previously, the old page numbers stayed in the name. A name you edited stays the same (2026-12-29, PR #659).
 
 - 使い方ガイドの「数値の整合性チェック」に、⚠ が付いた値への対処を足しました。警告は論文の側の矛盾のこともあるので、PDF のとおりなら承認し、警告を消すために値を書き換えないでください（2026-12-25、PR #652）。  
   The help section “Numeric consistency check” now explains what to do with a value that has a ⚠ badge. The conflict may be in the paper itself, so accept a value that matches the PDF and do not change it just to clear the warning (2026-12-25, PR #652).
