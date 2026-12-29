@@ -833,6 +833,7 @@ export interface AdjudicateState {
 
 /** #/dashboard（S9）の画面状態 */
 export interface DashboardState {
+  agreement: import('../features/adjudication/agreementOverview').AgreementOverview | null;
   comparison: {
     loading: boolean;
     error: string | null;
@@ -1117,6 +1118,7 @@ export function createInitialState(): AppState {
       conflictMessage: null,
     },
     dashboard: {
+      agreement: null,
       comparison: { loading: false, error: null, data: null },
       reviewSetProgress: null,
       usage: {

@@ -538,3 +538,12 @@ test('オーナー・裁定者向けには全レビュアーの印を、印を�
   const unknown = buildDashboard([makeInput({ reviewerDecisions })], new Map());
   expect(unknown.rows[0]?.consults?.every((cell) => !cell.own)).toBe(true);
 });
+
+test('全除外の行は残し、進捗・根拠・報告なしの合計からは外す', () => {
+  const included = makeInput();
+  const excluded = makeInput({ studyId: 'excluded', excluded: true });
+  const data = buildDashboard([included, excluded], new Map());
+  expect(data.rows).toHaveLength(2);
+  expect(data.rows[1]?.excluded).toBe(true);
+  expect(data.totals).toEqual(buildDashboard([included], new Map()).totals);
+});

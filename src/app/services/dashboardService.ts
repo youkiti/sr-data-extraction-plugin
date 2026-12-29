@@ -1,6 +1,7 @@
 // #/dashboard（S9）のサービス層（v0.10 フェーズ 3 = study 単位）。
 // 検証対象の素材（verifyService.readVerifyTargetMaterials）を読み込み、
 // study × section の進捗マトリクスと anchor 失敗率・not_reported 率へ畳み込む
+import { buildAgreementOverview } from '../../features/adjudication/agreementOverview';
 import { buildDashboard } from '../../features/verification/dashboard';
 import type { DashboardState, Store } from '../store';
 import type { VerificationDeps } from './verificationService';
@@ -50,6 +51,7 @@ function patchDashboard(store: Store, patch: Partial<DashboardState>): void {
 export function invalidateDashboard(store: Store): void {
   patchDashboard(store, {
     data: null,
+    agreement: null,
     reviewSetProgress: null,
     loadError: null,
     comparison: { loading: false, error: null, data: null },
@@ -136,7 +138,7 @@ export async function loadDashboard(
   patchDashboard(store, { loading: true, loadError: null });
   try {
     await requireReviewSets(store, deps);
-    const { materials, runStartedAt, annotator } = await readVerifyTargetMaterials(
+    const { materials, runStartedAt, annotator, agreementSource } = await readVerifyTargetMaterials(
       store,
       deps,
       project.spreadsheetId,
@@ -149,6 +151,7 @@ export async function loadDashboard(
     // 表示ラベルは target.study（Studies 由来。v0.10）
     const data = buildDashboard(
       materials.map((material) => ({
+        excluded: material.target.documents.every((doc) => doc.excluded),
         studyId: material.target.study.studyId,
         studyLabel: material.target.study.studyLabel,
         fields: material.target.fields,
@@ -164,6 +167,13 @@ export async function loadDashboard(
     );
     let progress = null;
     let sets = store.getState().reviewSets.sets ?? [];
+    let agreement: DashboardState['agreement'] = null;
+    if (agreementSource !== undefined && seesAllConsults) {
+      const [latest] = await listSchemaVersions(project.spreadsheetId, deps.google);
+      const fields = latest === undefined ? [] :
+        await getSchemaFieldsByVersion(project.spreadsheetId, latest.schemaVersion, deps.google);
+      agreement = buildAgreementOverview({ ...agreementSource, fields, sets }, runStartedAt, annotator ?? '');
+    }
     if (sets.length > 0) {
       const material = await readReviewSetProgressMaterials(store, deps, options);
       if (isReviewSetsActive(material.activeStudies, sets)) {
@@ -196,7 +206,7 @@ export async function loadDashboard(
         progress = reviewerSetProgress({ ...material, sets, reviewerEmails: [...emails].sort() });
       }
     }
-    patchDashboard(store, { loading: false, data, reviewSetProgress: progress });
+    patchDashboard(store, { loading: false, data, agreement, reviewSetProgress: progress });
   } catch (err) {
     patchDashboard(store, { loading: false, loadError: toMessage(err) });
   }

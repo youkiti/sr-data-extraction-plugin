@@ -60,6 +60,7 @@ import type {
   Store,
   TiabHandoffState,
 } from '../store';
+import { invalidateDashboard } from './dashboardService';
 import { showToast } from '../ui/toast';
 import { isReviewSetsActive } from '../../features/review/reviewSets';
 import { requireReviewSets, replaceReviewSetStudies } from './reviewSetService';
@@ -981,6 +982,7 @@ export async function confirmExclusion(store: Store, deps: DocumentsServiceDeps)
       excluding: false,
       exclusionDialog: null,
     });
+    invalidateDashboard(store);
     showToast(
       dialog.scope === 'study'
         ? t('documents.toastStudyExcluded', { label: dialog.targetLabel })
@@ -1014,6 +1016,7 @@ async function restoreDocs(
     const byId = new Map(updated.map((doc) => [doc.documentId, doc]));
     const latest = store.getState().documents.records ?? [];
     patchDocuments(store, { records: latest.map((doc) => byId.get(doc.documentId) ?? doc) });
+    invalidateDashboard(store);
     showToast(t('documents.toastRestored', { label }));
   } catch (err) {
     showToast(t('documents.toastRestoreFailed', { reason: toMessage(err) }));

@@ -1,5 +1,5 @@
 // calibration の全ペア一致度を、通常の一致度レポートと同じ規則で検証する。
-import type { StudyDataRow, ResultsDataRow } from '../../../../src/domain/annotation';
+import type { Decision } from '../../../../src/domain/decision';
 import { buildAdjudicationCells } from '../../../../src/features/adjudication/cellMatch';
 import {
   buildAgreementReport,
@@ -8,31 +8,11 @@ import {
 } from '../../../../src/features/adjudication/agreement';
 import { decision, field, study } from '../review/reviewSetFixtures';
 
-function studyRow(annotator: string, studyId: string, country: string | null): StudyDataRow {
-  return {
-    studyId,
-    annotator,
-    annotatorType: 'human_with_ai',
-    schemaVersion: 1,
-    runId: null,
-    updatedAt: 't0',
-    values: { country },
-  };
+function studyRow(annotator: string, studyId: string, value: string | null): Decision {
+  return decision({ annotator, studyId, value });
 }
-function resultRow(annotator: string, studyId: string, value: string): ResultsDataRow {
-  return {
-    resultId: `${annotator}-${studyId}`,
-    studyId,
-    annotator,
-    annotatorType: 'human_independent',
-    schemaVersion: 1,
-    runId: null,
-    updatedAt: 't0',
-    fieldId: 'arm-field',
-    entityKey: 'arm:1',
-    value,
-    notReported: false,
-  };
+function resultRow(annotator: string, studyId: string, value: string): Decision {
+  return decision({ annotator, studyId, value, fieldId: 'arm-field', entityKey: 'arm:1', annotatorType: 'human_independent' });
 }
 const a = 'a@example.com';
 const b = 'b@example.com';
@@ -41,8 +21,9 @@ const empty: CalibrationAgreementInput = {
   sets: [{ setId: 'calibration', studyIds: ['s1', 's2'], reviewerEmails: [], seed: null, updatedBy: 'owner', updatedAt: 't0' }],
   studies: [],
   fields: [field()],
-  studyDataRows: [],
-  resultsDataRows: [],
+  armRows: [],
+  evidenceByStudy: new Map(),
+  outcomeList: null,
   decisions: [],
 };
 
@@ -56,8 +37,7 @@ describe('calibration の全ペア一致度', () => {
     const result = computeCalibrationAgreement({
       ...empty,
       studies,
-      studyDataRows: rows,
-      pairComplete: (studyId) => studyId === 's1',
+      decisions: [...rows.slice(0, 3), decision({ annotator: b, studyId: 's2', action: 'flag_consult' })],
     });
     expect(result.map(({ studyCount, agreementRate }) => ({ studyCount, agreementRate }))).toEqual([
       { studyCount: 1, agreementRate: 1 },
@@ -77,7 +57,7 @@ describe('calibration の全ペア一致度', () => {
       studyRow(b, 's2', '日本'),
       studyRow(c, 's2', '米国'),
     ];
-    const input = { ...empty, studies, studyDataRows: rows };
+    const input = { ...empty, studies, decisions: rows };
     const result = computeCalibrationAgreement(input);
     expect(result.map((pair) => pair.report.withAiStudyCount)).toEqual([2, 2, 2]);
     expect(result.map((pair) => pair.report.overall.withAiPairCount)).toEqual([2, 2, 2]);
@@ -94,6 +74,11 @@ describe('calibration の全ペア一致度', () => {
       { annotatorA: a, annotatorB: c, studyCount: 2, agreementRate: 1, kappa: 1 },
       { annotatorA: b, annotatorB: c, studyCount: 2, agreementRate: 0.5, kappa: 0 },
     ]);
+    const currentRow = (studyId: string, annotator: string) => ({
+      studyId, annotator, annotatorType: 'human_with_ai' as const, schemaVersion: 1,
+      runId: null, updatedAt: 't0',
+      values: { country: rows.find((r) => r.studyId === studyId && r.annotator === annotator)!.value },
+    });
     const expected = buildAgreementReport(
       input.fields,
       studies.map((s) => ({
@@ -102,8 +87,8 @@ describe('calibration の全ペア一致度', () => {
         bothWithAi: true,
         cells: buildAdjudicationCells(
           input.fields,
-          rows.find((r) => r.studyId === s.studyId && r.annotator === a) as StudyDataRow,
-          rows.find((r) => r.studyId === s.studyId && r.annotator === b) as StudyDataRow,
+          currentRow(s.studyId, a),
+          currentRow(s.studyId, b),
           [],
           [],
         ),
@@ -125,18 +110,16 @@ describe('calibration の全ペア一致度', () => {
       ...empty,
       studies,
       fields: [field(), field({ fieldId: 'arm-field', fieldName: 'count', entityLevel: 'arm' })],
-      studyDataRows: [
+      decisions: [
         studyRow(a, 's1', ' 日本 '),
         studyRow(b, 's1', '日本'),
         { ...studyRow('ai', 's1', '無視'), annotatorType: 'ai' as const },
         { ...studyRow('consensus', 's1', '無視'), annotatorType: 'consensus' as const },
         studyRow('別人', 'group', '無視'),
         studyRow(c, 'solo', '日本'),
-      ],
-      resultsDataRows: [resultRow(a, 's2', '10'), resultRow(b, 's2', '10')],
-      decisions: [
-        decision({ annotator: a, studyId: 's2' }),
-        decision({ annotator: b, studyId: 's2' }),
+        resultRow(a, 's2', '10'), resultRow(b, 's2', '10'),
+        decision({ annotator: a, studyId: 's2', value: null }),
+        decision({ annotator: b, studyId: 's2', value: null }),
       ],
     };
     const result = computeCalibrationAgreement(input);
@@ -158,7 +141,7 @@ describe('calibration の全ペア一致度', () => {
         study({ studyId: 's1', reviewSet: 'calibration' }),
         study({ studyId: 's2', reviewSet: 'calibration' }),
       ],
-      studyDataRows: [
+      decisions: [
         studyRow(a, 's1', '日本'),
         studyRow(b, 's1', '日本'),
         studyRow(c, 's1', null),
@@ -183,17 +166,17 @@ describe('calibration の全ペア一致度', () => {
     ]);
   });
 
-  test('同じ annotator の最新読み込み行を採用する', () => {
+  test('完了後の訂正は較正の一致率に反映しない', () => {
     const input = {
       ...empty,
       studies: [study({ reviewSet: 'calibration' })],
-      studyDataRows: [
+      decisions: [
         studyRow(a, 's1', '古い値'),
         studyRow(b, 's1', '日本'),
-        studyRow(a, 's1', '日本'),
+        { ...studyRow(a, 's1', '日本'), decidedAt: 't1' },
       ],
     };
-    expect(computeCalibrationAgreement(input)[0]?.agreementRate).toBe(1);
+    expect(computeCalibrationAgreement(input)[0]?.agreementRate).toBe(0);
   });
 
   test('共通 study のない annotator はペアを作らず、calibration がなければ空配列', () => {
@@ -203,7 +186,7 @@ describe('calibration の全ペア一致度', () => {
         ...empty,
         studies: [study({ reviewSet: 'group-1' })],
         sets: [],
-        studyDataRows: [studyRow(a, 's1', '日本'), studyRow(b, 's1', '日本')],
+        decisions: [studyRow(a, 's1', '日本'), studyRow(b, 's1', '日本')],
       }),
     ).toEqual([]);
     expect(
@@ -213,7 +196,7 @@ describe('calibration の全ペア一致度', () => {
           study({ reviewSet: 'calibration' }),
           study({ studyId: 's2', reviewSet: 'calibration' }),
         ],
-        studyDataRows: [studyRow(a, 's1', '日本'), studyRow(b, 's2', '米国')],
+        decisions: [studyRow(a, 's1', '日本'), studyRow(b, 's2', '米国')],
       }),
     ).toEqual([]);
   });
@@ -221,7 +204,7 @@ describe('calibration の全ペア一致度', () => {
 
 test.each([false, true])(
   '保存した群対応で逆順の群を比較する（判定メモあり=%s）',
-  (onlyDecisions) => {
+  (withNote) => {
     const results = [
       resultRow(a, 's1', '10'),
       { ...resultRow(a, 's1', '20'), entityKey: 'arm:2' },
@@ -234,18 +217,7 @@ test.each([false, true])(
       ...empty,
       studies: [study({ reviewSet: 'calibration' })],
       fields: [field({ fieldId: 'arm-field', entityLevel: 'arm' })],
-      resultsDataRows: results,
-      decisions: onlyDecisions
-        ? results.map((row) =>
-            decision({
-              studyId: row.studyId,
-              annotator: row.annotator,
-              fieldId: row.fieldId,
-              entityKey: row.entityKey,
-              value: row.value,
-            }),
-          )
-        : [],
+      decisions: results.map((row) => ({ ...row, note: withNote ? 'メモ' : null })),
     };
     expect(computeCalibrationAgreement(input)[0]?.agreementRate).toBe(0);
     const mapped = {
@@ -286,7 +258,7 @@ test.each([false, true])(
 
 
 test('Studies の担当列が group でも calibration の所属記録で集計する', () => {
-  const input = { ...empty, studies: [study({ reviewSet: 'group-9' })], studyDataRows: [studyRow(a, 's1', '日本'), studyRow(b, 's1', '日本')] };
+  const input = { ...empty, studies: [study({ reviewSet: 'group-9' })], decisions: [studyRow(a, 's1', '日本'), studyRow(b, 's1', '日本')] };
   expect(computeCalibrationAgreement(input)[0]?.agreementRate).toBe(1);
   expect(computeCalibrationAgreement({ ...input, sets: [] })).toEqual([]);
 });

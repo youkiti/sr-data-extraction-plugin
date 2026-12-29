@@ -960,9 +960,11 @@ describe('readVerifyTargetMaterials: runStartedAt（dashboard.ts のセル単位
       makeCompletedRunMeta({ runId: 'run-1', startedAt: 't1' }),
       makeCompletedRunMeta({ runId: 'run-2', startedAt: null }), // 旧プロトコルで未記録の run
     ]);
-    const { runStartedAt } = await readVerifyTargetMaterials(store, makeDeps(), 'sheet-1');
+    const { runStartedAt, agreementSource } = await readVerifyTargetMaterials(store, makeDeps(), 'sheet-1');
     // completedRuns の読み出し自体は 1 回のみ（S8 一覧の素材読込と共用。追加の GET はしない）
     expect(readCompletedRunMetasMock).toHaveBeenCalledTimes(1);
+    expect(agreementSource?.documents).toEqual([makeDocument()]);
+    expect(agreementSource?.evidenceByStudy).toBeInstanceOf(Map);
     expect(runStartedAt.get('run-1')).toBe('t1');
     expect(runStartedAt.get('run-2')).toBeNull();
   });
@@ -970,7 +972,8 @@ describe('readVerifyTargetMaterials: runStartedAt（dashboard.ts のセル単位
   test('独立入力モード（reviewer_independent）は空 map（ダッシュボード非対象のため実害なし）', async () => {
     const store = makeStore({ documents: [makeDocument()], role: 'reviewer_independent' });
     listSchemaVersionsMock.mockResolvedValue([makeSchemaVersion()]);
-    const { runStartedAt } = await readVerifyTargetMaterials(store, makeDeps(), 'sheet-1');
+    const { runStartedAt, agreementSource } = await readVerifyTargetMaterials(store, makeDeps(), 'sheet-1');
+    expect(agreementSource).toBeUndefined();
     expect(runStartedAt.size).toBe(0);
   });
 });

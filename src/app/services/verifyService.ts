@@ -35,6 +35,7 @@ import {
 } from '../../features/verification/armStructureRepository';
 import { withChatAssistMarker } from '../../features/verification/chatAssist';
 import { readAllDecisions } from '../../features/verification/decisionRepository';
+import type { AgreementMaterials } from '../../features/adjudication/agreementStudies';
 import { composeEvidenceByStudy } from '../../features/verification/composeEvidence';
 export { composeEvidenceByStudy, type ComposedEvidenceByStudy } from '../../features/verification/composeEvidence';
 import { verificationProgress } from '../../features/verification/progress';
@@ -150,6 +151,8 @@ export interface VerifyTargetMaterial {
 
 /** readVerifyTargetMaterials の戻り値（検証対象素材一式 + ダッシュボードの AI 精度算入判定用 run 情報） */
 export interface VerifyTargetMaterialsResult {
+  /** 絞り込み前の既読素材。独立入力モードでは返さない。 */
+  agreementSource?: Omit<AgreementMaterials, 'fields' | 'sets'>;
   materials: VerifyTargetMaterial[];
   /**
    * run_id → started_at（完了 run のみ。started_at 未記録の旧プロトコル行は null）。
@@ -358,6 +361,7 @@ export async function readVerifyTargetMaterials(
   return {
     materials: materials.filter((material) => visible.has(material.target.study.studyId)),
     runStartedAt,
+    agreementSource: { studies, documents, decisions: allDecisions, armRows: allArmRows, evidenceByStudy: byStudy, outcomeList },
     annotator,
   };
 }

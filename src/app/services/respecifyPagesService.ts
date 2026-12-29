@@ -18,6 +18,7 @@ import { t } from '../../lib/i18n';
 import { nowIso8601 } from '../../utils/iso8601';
 import { generateUuid } from '../../utils/uuid';
 import type { RespecifyPagesAction, Store } from '../store';
+import { invalidateDashboard } from './dashboardService';
 import { showToast } from '../ui/toast';
 import {
   findDocument, isDocumentsBusy, loadDocuments, patchDocuments, toMessage, waitForDocumentSaves, type DocumentsServiceDeps,
@@ -201,7 +202,10 @@ export async function respecifyPages(
       }], google));
     }
     checked(await updateDocuments(spreadsheetId, updated, google));
-    if (current()) discardSchemaDependentCaches(store);
+    if (current()) {
+      discardSchemaDependentCaches(store);
+      invalidateDashboard(store);
+    }
     if (isReviewSetsActive(resolveActiveStudies(studies, records), sets)) {
       checked(await replaceReviewSetStudies(store, deps, [study.studyId], studyId, reviewSet, createdBy, project));
     }
@@ -241,6 +245,7 @@ export async function respecifyPages(
         message = t('documents.respecifyReloadFailed', { reason });
         fail(message);
       } else if (findDocument(store, documentId)?.excluded) {
+        invalidateDashboard(store);
         message = t('documents.respecifyCheckNeeded', { label, reason });
         patchDocuments(store, { respecifying: false, respecifyDialog: undefined });
       } else {

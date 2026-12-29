@@ -12,20 +12,17 @@ import { CSV_BOM } from '../../../../src/features/export/csvEncode';
 import { STUDY_ENTITY_KEY } from '../../../../src/utils/entityKey';
 import { isBothWithAi } from '../../../../src/features/adjudication/withAiPair';
 
-test('AI を見た両者のデータ行だけの研究を判定する', () => {
-  const row = (annotator: string, annotatorType: StudyDataRow['annotatorType'] = 'human_with_ai'): StudyDataRow => ({
-    studyId: 's', annotator, annotatorType, schemaVersion: 1, runId: null, updatedAt: 't', values: {},
-  });
-  expect(isBothWithAi([row('a'), row('b'), row('other', 'human_independent')], [], 'a', 'b')).toBe(true);
-  expect(isBothWithAi([row('a'), row('b'), row('b', 'human_independent')], [], 'a', 'b')).toBe(false);
-  expect(isBothWithAi([row('a')], [], 'a', 'b')).toBe(false);
-  expect(isBothWithAi([], [], 'a', 'b')).toBe(false);
-  expect(isBothWithAi([], [
-    { resultId: 'r', studyId: 's', annotator: 'a', annotatorType: 'human_with_ai', schemaVersion: 1,
-      entityKey: 'arm:1', fieldId: 'f', runId: null, updatedAt: 't', value: 'v', notReported: false },
-    { resultId: 'r2', studyId: 's', annotator: 'b', annotatorType: 'human_with_ai', schemaVersion: 1,
-      entityKey: 'arm:1', fieldId: 'f', runId: null, updatedAt: 't', value: 'v', notReported: false },
-  ], 'a', 'b')).toBe(true);
+import { decision } from '../review/reviewSetFixtures';
+
+test('相談前の両者に AI を見た判定があり、独立入力がないときだけ数える', () => {
+  const a = decision();
+  const b = decision({ annotator: 'b' });
+  const independent = decision({ annotatorType: 'human_independent' });
+  expect(isBothWithAi([a], [b])).toBe(true);
+  expect(isBothWithAi([a, independent], [b])).toBe(false);
+  expect(isBothWithAi([a], [])).toBe(false);
+  expect(isBothWithAi([a], [{ ...b, action: 'flag_consult' }])).toBe(false);
+  expect(isBothWithAi([a, { ...independent, fieldId: '__entity_instance__' }], [b])).toBe(true);
 });
 
 test('AI を見た研究と分母内のセル数を、既存統計を変えずに添える', () => {

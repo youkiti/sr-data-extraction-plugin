@@ -1308,7 +1308,9 @@ describe('文献除外機能（issue #181）', () => {
       openExcludeStudy(store, 'study-1');
       updateExclusionDialog(store, { reason: 'duplicate', note: '  重複のため  ' });
 
+      store.setState({ dashboard: { ...store.getState().dashboard, loadError: '前回' } });
       await confirmExclusion(store, makeDeps());
+      expect(store.getState().dashboard.loadError).toBeNull();
 
       expect(mockEnsureDocumentExclusionColumns).toHaveBeenCalledWith('sheet-1', expect.anything());
       expect(mockUpdateDocuments).toHaveBeenCalledTimes(1);
@@ -1465,7 +1467,9 @@ describe('文献除外機能（issue #181）', () => {
       });
       setDocs(store, { records: [...(store.getState().documents.records as DocumentRecord[]), otherDoc] });
 
+      store.setState({ dashboard: { ...store.getState().dashboard, loadError: '前回' } });
       await restoreStudy(store, makeDeps(), 'study-1');
+      expect(store.getState().dashboard.loadError).toBeNull();
 
       expect(mockUpdateDocuments).toHaveBeenCalledTimes(1);
       const [, updatedDocs] = mockUpdateDocuments.mock.calls[0] as unknown as [string, DocumentRecord[]];

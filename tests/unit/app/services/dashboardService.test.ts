@@ -1,3 +1,5 @@
+import { getSchemaFieldsByVersion, listSchemaVersions } from '../../../../src/features/schema/schemaRepository';
+import { decision } from '../../features/review/reviewSetFixtures';
 import { invalidateDashboard, loadDashboard } from '../../../../src/app/services/dashboardService';
 import type { VerificationDeps } from '../../../../src/app/services/verificationService';
 import {
@@ -9,6 +11,10 @@ import type { DocumentRecord } from '../../../../src/domain/document';
 import type { Evidence } from '../../../../src/domain/evidence';
 import type { SchemaField } from '../../../../src/domain/schemaField';
 import type { StudyRecord } from '../../../../src/domain/study';
+
+jest.mock('../../../../src/features/schema/schemaRepository', () => ({
+  listSchemaVersions: jest.fn(), getSchemaFieldsByVersion: jest.fn(),
+}));
 
 jest.mock('../../../../src/app/services/verifyService', () => ({
   readVerifyTargetMaterials: jest.fn(),
@@ -354,3 +360,38 @@ describe('loadDashboard', () => {
     expect(store2.getState().dashboard.loadError).toBe('壊れた応答');
   });
 });
+
+test.each(['owner', 'adjudicator', 'reviewer_with_ai'] as const)(
+  '%s の一致集計は権限を確認して最新スキーマで作り、再読込と無効化を反映する', async (role) => {
+    const store = makeStore();
+    store.setState({ role: { ...store.getState().role, role } });
+    const material = makeMaterial();
+    material.target.documents = [makeDocument({ excluded: true })];
+    const agreementSource = {
+      studies: [makeStudy()], documents: [makeDocument()], armRows: [], outcomeList: null,
+      decisions: [decision({ studyId: 'study-doc-1', fieldId: 'f-total' })], evidenceByStudy: new Map(),
+    };
+    readMaterialsMock.mockResolvedValue({ ...makeMaterialsResult([material]), agreementSource });
+    jest.mocked(listSchemaVersions).mockReset().mockResolvedValue([{
+      schemaVersion: 2, parentVersion: 1, protocolVersion: 1, createdByType: 'user_edit',
+      createdAt: 't1', createdBy: 'owner', note: null,
+    }]);
+    jest.mocked(getSchemaFieldsByVersion).mockReset().mockResolvedValue([makeField()]);
+    await loadDashboard(store, makeDeps());
+    expect(store.getState().dashboard.data?.rows[0]?.excluded).toBe(true);
+    if (role === 'reviewer_with_ai') {
+      expect(listSchemaVersions).not.toHaveBeenCalled();
+      expect(store.getState().dashboard.agreement).toBeNull();
+      return;
+    }
+    expect(getSchemaFieldsByVersion).toHaveBeenCalledWith('sheet-1', 2, expect.anything());
+    expect(store.getState().dashboard.agreement?.rows).toHaveLength(1);
+    jest.mocked(listSchemaVersions).mockResolvedValue([]);
+    readMaterialsMock.mockResolvedValue({ ...makeMaterialsResult([]), agreementSource, annotator: 'owner' });
+    await loadDashboard(store, makeDeps(), { force: true });
+    expect(store.getState().dashboard.agreement?.rows).toEqual([]);
+    expect(getSchemaFieldsByVersion).toHaveBeenCalledTimes(1);
+    invalidateDashboard(store);
+    expect(store.getState().dashboard.agreement).toBeNull();
+  },
+);
