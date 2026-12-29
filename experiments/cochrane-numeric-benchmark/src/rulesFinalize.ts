@@ -20,7 +20,7 @@ const known = new Set(QUESTIONS.map(q => q.id));
 const blank = (): RuleSet => ({
   answers: Object.fromEntries(QUESTIONS.map(q => [q.id, { choice: 'unspecified' }])), exceptions: [],
 });
-const label = (key: string, outcome: string | null) => outcome == null ? key : key + '（' + outcome + '）';
+const label = (key: string, outcome: string | null) => typeof outcome === 'string' ? key + '（' + outcome + '）' : key;
 
 export function finalizeRules(input: Exported, form: Form) {
   if (!Array.isArray(input?.answers) || !Array.isArray(input.locks) || !Array.isArray(form?.reviews))
@@ -50,6 +50,16 @@ export function finalizeRules(input: Exported, form: Form) {
   }
 
   const locks = new Set<string>(), ids = new Set<string>();
+  function validDoc(doc: unknown, name: keyof Exported, i: number) {
+    const id = isObject(doc) && typeof doc.id === 'string' ? ' ' + doc.id : '';
+    const where = name + '[' + i + ']' + id;
+    if (!isObject(doc)) errors.push(where + ' 要素がオブジェクトではありません');
+    else if (!isObject(doc.data)) errors.push(where + ' data がオブジェクトではありません');
+    else if (typeof doc.data.review !== 'string') errors.push(where + ' review が文字列ではありません');
+    else if (name === 'answers' && typeof doc.data.key !== 'string') errors.push(where + ' key が文字列ではありません');
+    else return true;
+    return false;
+  }
   function check(doc: Doc<Lock>, seen: Set<string>, item: string, suffix: string) {
     const { review, phase } = doc.data;
     const where = [review, phase, item].join(' ');
@@ -60,10 +70,13 @@ export function finalizeRules(input: Exported, form: Form) {
     seen.add(doc.id);
     return where;
   }
-  for (const doc of input.locks) check(doc, locks, 'ロック', '');
+  for (const [i, doc] of input.locks.entries()) {
+    if (validDoc(doc, 'locks', i)) check(doc, locks, 'ロック', '');
+  }
   const saved = new Map<string, Saved>();
   const elapsed = new Map<string, number>();
-  for (const doc of input.answers) {
+  for (const [i, doc] of input.answers.entries()) {
+    if (!validDoc(doc, 'answers', i)) continue;
     const d = doc.data;
     const { review, phase, key, question, outcome, ms } = d;
     const entry = reviews.get(review);
@@ -86,6 +99,7 @@ export function finalizeRules(input: Exported, form: Form) {
       }
     } else if (known.has(key)) {
       if (question !== key) errors.push(where + ' 問いが一致しません');
+      if (outcome !== null) errors.push(where + ' 通常の問いの outcome は null にしてください');
     } else errors.push(where + ' key が不正です');
     if (!entry || (phase !== 'B' && phase !== 'C')) continue;
     if (extra?.[phase] === null || (known.has(key) && !entry.questions.some(q => q.id === key))) {
@@ -128,6 +142,15 @@ export function finalizeRules(input: Exported, form: Form) {
           dropped.push({ review, phase, key, question: e.question, outcome: e.outcome });
       });
       for (const key of added) put(key, false);
+      const seen = new Map<string, string>();
+      set.exceptions.forEach(({ outcome, question }, i) => {
+        if (typeof outcome !== 'string' || typeof question !== 'string') return;
+        const pair = JSON.stringify([outcome.trim().replace(/\s+/g, ' ').toLowerCase(), question]);
+        const item = label(keys[i]!, outcome);
+        const first = seen.get(pair);
+        if (first !== undefined) errors.push([review, phase, first, item, question, '例外が重複しています'].join(' '));
+        else seen.set(pair, item);
+      });
       try { validateRuleSet(set); }
       catch {
         // 全体の検査に失敗したら、不正な項目を一つずつ特定する。

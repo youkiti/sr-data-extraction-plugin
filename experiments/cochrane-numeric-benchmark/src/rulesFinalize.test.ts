@@ -70,6 +70,13 @@ test('変更なしでも C の保存を優先し、変更のない例外は引�
   assert.equal(C.exceptions[1]!.answer.choice, 'itt');
 });
 
+test('同じアウトカムでも問いが違えば例外を併記できる', () => {
+  const { input, run } = fixture();
+  input.answers.push(saved('B', 'u1', 'as_reported', 'First', 'missing'));
+  assert.deepEqual(run().rules.reviews.R1!.B.exceptions.filter(e => e.outcome === 'First').map(e => e.question),
+    ['population', 'missing']);
+});
+
 const cases: [string, (f: ReturnType<typeof fixture>) => void, RegExp][] = [
   ['レビューなし', f => { f.form.reviews = []; }, /レビューがありません/],
   ['レビュー重複', f => f.form.reviews.push(f.entry), /レビューが重複/],
@@ -89,6 +96,18 @@ const cases: [string, (f: ReturnType<typeof fixture>) => void, RegExp][] = [
   ['無限の時間', f => { f.first.data.ms = Infinity; }, /ms は/],
   ['配列の回答', f => { f.first.data.answer = []; }, /answer が/],
   ['問いの不一致', f => { f.first.data.question = 'missing'; }, /population 問いが一致/],
+  ['通常の問いに例外名', f => { f.first.data.outcome = 'First'; }, /population.*outcome.*null/],
+  ['非表示の問いに outcome 欄なし', f => {
+    const doc = saved('C', 'missing', 'as_reported', null, 'missing');
+    Reflect.deleteProperty(doc.data, 'outcome');
+    f.input.answers.push(doc);
+  }, /R1 C missing.*outcome.*null/],
+  ['引き継いだ例外と C の追加例外が重複', f => {
+    f.input.answers.push(saved('B', 'u1', 'itt', 'Pain score'), saved('C', 'u2', 'mitt', ' PAIN   Score '));
+  }, /R1 C u1（Pain score） u2（ PAIN   Score ） population 例外が重複/],
+  ['画面の例外と追加例外は答えが同じでも重複', f => {
+    f.input.answers.push(saved('B', 'u1', 'mitt', 'First'));
+  }, /R1 B x0（First） u1（First） population 例外が重複/],
   ['例外の問いの不一致', f => { f.input.answers[1]!.data.question = 'missing'; }, /x0.*問いが一致/],
   ['例外名の不一致', f => { f.input.answers[1]!.data.outcome = 'Old'; }, /x0.*アウトカムが一致/],
   ['例外の範囲外', f => f.input.answers.push(saved('B', 'x99', 'itt', 'Other')), /x99.*範囲外/],
@@ -116,6 +135,27 @@ for (const [name, change, pattern] of cases) test(name, () => {
   const f = fixture();
   change(f);
   assert.throws(f.run, pattern);
+});
+
+test('壊れた要素の位置とロック不足をまとめて返す', () => {
+  const { input, run } = fixture();
+  input.locks.pop();
+  (input.locks as unknown[]).push(null, { id: 'bad1', data: [] }, { data: { review: 1 } });
+  (input.answers as unknown[]).push(1, { id: 'bad2' }, { data: null }, { data: false },
+    { data: { review: 'R1', key: { toString: null } } });
+  assert.throws(run, (error: unknown) => {
+    assert.ok(error instanceof Error);
+    assert.match(error.message, /locks\[3\] 要素/);
+    assert.match(error.message, /locks\[4\] bad1 data/);
+    assert.match(error.message, /locks\[5\] review/);
+    assert.match(error.message, /answers\[5\] 要素/);
+    assert.match(error.message, /answers\[6\] bad2 data/);
+    assert.match(error.message, /answers\[7\] data/);
+    assert.match(error.message, /answers\[8\] data/);
+    assert.match(error.message, /answers\[9\] key/);
+    assert.match(error.message, /R1 C ロックがありません/);
+    return true;
+  });
 });
 
 test('異なるレビューと段階の誤りをまとめて返す', () => {
