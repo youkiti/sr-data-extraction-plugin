@@ -6,6 +6,7 @@
 // 反映プラン（Studies 上書き + Documents 転記）の計算までを I/O なしで行う
 import type { DocumentRecord } from '../../domain/document';
 import type { StudyRecord } from '../../domain/study';
+import { isRespecifyLeftover, isRespecifySource } from './respecifyPages';
 import { readPageRangeNote } from './pageRange';
 
 /** tiab-review References タブの 1 行（取り込みに使う列のみ） */
@@ -559,7 +560,8 @@ export function planTiabImport(params: {
   studies: readonly StudyRecord[];
   documents: readonly DocumentRecord[];
 }): TiabImportPlan {
-  const { adopted, studies, documents } = params;
+  const { adopted, studies } = params;
+  const documents = params.documents.filter((doc) => !isRespecifySource(doc) && !isRespecifyLeftover(doc));
   const studyById = new Map(studies.map((study) => [study.studyId, study]));
   const claimed = new Set<string>();
   /** ラベル確定済み（先勝ち）の study_id。更新の有無に関係なく最初に触れた ref が claim する */

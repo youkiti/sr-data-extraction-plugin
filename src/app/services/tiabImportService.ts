@@ -96,7 +96,7 @@ export async function previewTiabImport(
   const state = store.getState();
   const project = state.currentProject;
   const tiab = state.documents.tiabImport;
-  if (!project || tiab.loading || tiab.applying) {
+  if (!project || state.documents.respecifying || tiab.loading || tiab.applying) {
     return;
   }
   const spreadsheetId = parseTiabSpreadsheetId(rawInput);
@@ -210,7 +210,7 @@ export async function applyTiabImport(store: Store, deps: DocumentsServiceDeps):
   const project = state.currentProject;
   const tiab = state.documents.tiabImport;
   const plan = tiab.plan;
-  if (!project || plan === null || tiab.applying || tiab.loading) {
+  if (!project || state.documents.respecifying || plan === null || tiab.applying || tiab.loading) {
     return;
   }
   if (plan.studyUpdates.length === 0 && plan.documentUpdates.length === 0) {
@@ -270,6 +270,7 @@ export async function runTiabHandoffImport(
     !project ||
     handoff === null ||
     handoff.running ||
+    state.documents.respecifying ||
     state.documents.importing ||
     state.documents.tiabImport.loading ||
     state.documents.tiabImport.applying

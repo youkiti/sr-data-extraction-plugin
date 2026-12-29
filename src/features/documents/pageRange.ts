@@ -49,3 +49,17 @@ export function readPageRangeNote(note: string | null): PageRange | null {
   const range = parsePageRange(match[1] as string, Number(match[2]));
   return typeof range === 'string' ? null : range;
 }
+
+function pageSuffix(range: PageRange): string {
+  return ` (p. ${range.label.replaceAll(',', ', ')})`;
+}
+
+export function pageFilename(filename: string, range: PageRange, note?: string | null): string {
+  const previous = readPageRangeNote(note ?? null);
+  const extension = filename.match(/\.pdf$/i)?.[0] ?? '';
+  let base = filename.slice(0, filename.length - extension.length);
+  if (previous && base.endsWith(pageSuffix(previous))) {
+    base = base.slice(0, -pageSuffix(previous).length);
+  }
+  return base + pageSuffix(range) + extension;
+}

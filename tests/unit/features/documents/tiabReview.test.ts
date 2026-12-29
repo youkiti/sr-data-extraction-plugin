@@ -505,6 +505,20 @@ describe('planTiabImport', () => {
     expect(plan.documentUpdates).toEqual([]);
   });
 
+  test('指定し直した文書だけを原本と照合し、通常の除外文書は照合対象に残す', () => {
+    const ref = makeRef({ fulltextUrl: 'https://drive.google.com/file/d/src-1/view', pmid: '123' });
+    const doc = makeDoc({ note: 'pdf_pages=1/21' });
+    const documents = [
+      makeDoc({ documentId: 'old', excluded: true, exclusionNote: 'ページを指定し直したため' }),
+      makeDoc({ documentId: 'pending', excluded: true, exclusionNote: 'ページを指定し直す処理の途中' }),
+      doc,
+    ];
+    const params = { adopted: adoptedOf([ref]), studies: [makeStudy()] };
+    expect(planTiabImport({ ...params, documents }).documentUpdates).toEqual([{ ...doc, pmid: '123' }]);
+    const other = { ...doc, excluded: true, exclusionNote: 'その他' };
+    expect(planTiabImport({ ...params, documents: [other] }).documentUpdates).toEqual([{ ...other, pmid: '123' }]);
+  });
+
   test('切り出し文書と include が一対一なら原本 ID で照合する', () => {
     const ref = makeRef({ fulltextUrl: 'https://drive.google.com/file/d/src-1/view', pmid: '123' });
     const doc = makeDoc({ note: 'pdf_pages=1/21' });

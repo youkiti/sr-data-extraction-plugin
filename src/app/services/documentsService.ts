@@ -89,12 +89,18 @@ export function ignoredCandidatesKey(spreadsheetId: string): string {
   return `sr-data-extraction:ignored-merge-candidates:${spreadsheetId}`;
 }
 
-function toMessage(err: unknown): string {
+// tiab の計画は行の丸ごとの写しなので、計算中（loading）も含めて同時に動かさない。
+export function isDocumentsBusy(documents: DocumentsState): boolean {
+  return documents.importing || documents.merging || documents.excluding ||
+    documents.respecifying === true || documents.tiabImport.loading || documents.tiabImport.applying;
+}
+
+export function toMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
 /** documents スライスだけを差し替える setState ヘルパ（他スライスは維持） */
-function patchDocuments(store: Store, patch: Partial<DocumentsState>): void {
+export function patchDocuments(store: Store, patch: Partial<DocumentsState>): void {
   store.setState({ documents: { ...store.getState().documents, ...patch } });
 }
 
@@ -127,6 +133,7 @@ export async function loadDocuments(
     // パネルを復活させてしまう競合窓を最小化するため
     const handoff = await loadTiabHandoff(project.projectId);
     const current = store.getState();
+    if (current.currentProject?.projectId !== project.projectId) return;
     // 取り込み完了後の force 再読込中でも running / error 表示が消えないよう、
     // 直前の tiabHandoff があればその running / error を維持する
     const previousHandoff = current.documents.tiabHandoff;
@@ -153,6 +160,7 @@ export async function loadDocuments(
       counts: { ...current.counts, documents: records.length },
     });
   } catch (err) {
+    if (store.getState().currentProject?.projectId !== project.projectId) return;
     patchDocuments(store, { loading: false, loadError: toMessage(err) });
   }
 }
@@ -453,7 +461,7 @@ export async function importPickedSelections(
 ): Promise<boolean | 'cancelled'> {
   const state = store.getState();
   const project = state.currentProject;
-  if (!project || state.documents.importing || selections.length === 0) {
+  if (!project || state.documents.respecifying || state.documents.importing || selections.length === 0) {
     return false;
   }
 
@@ -491,7 +499,7 @@ export async function importFromPicker(
 ): Promise<void> {
   const state = store.getState();
   const project = state.currentProject;
-  if (!project || state.documents.importing) {
+  if (!project || state.documents.respecifying || state.documents.importing) {
     return;
   }
 
@@ -537,7 +545,7 @@ export async function importFromFiles(
 ): Promise<void> {
   const state = store.getState();
   const project = state.currentProject;
-  if (!project || state.documents.importing) {
+  if (!project || state.documents.respecifying || state.documents.importing) {
     return;
   }
 
@@ -573,7 +581,7 @@ export async function importFromFiles(
     })),
   );
 
-  if (store.getState().documents.importing) {
+  if (store.getState().documents.importing || store.getState().documents.respecifying) {
     showToast(t('documents.toastImportBusy'));
     return;
   }
@@ -586,7 +594,7 @@ function findStudy(store: Store, studyId: string): StudyRecord | null {
 }
 
 /** 対象 document を find するヘルパ（未読込・未検出なら null） */
-function findDocument(store: Store, documentId: string): DocumentRecord | null {
+export function findDocument(store: Store, documentId: string): DocumentRecord | null {
   return store.getState().documents.records?.find((doc) => doc.documentId === documentId) ?? null;
 }
 
@@ -600,6 +608,7 @@ export async function saveStudyLabel(
   studyId: string,
   rawLabel: string,
 ): Promise<void> {
+  if (store.getState().documents.respecifying) return;
   const project = store.getState().currentProject;
   const study = findStudy(store, studyId);
   if (!project || !study) {
@@ -627,6 +636,7 @@ export async function saveRegistrationId(
   studyId: string,
   rawValue: string,
 ): Promise<void> {
+  if (store.getState().documents.respecifying) return;
   const project = store.getState().currentProject;
   const study = findStudy(store, studyId);
   if (!project || !study) {
@@ -670,6 +680,7 @@ export async function saveDocumentRole(
   documentId: string,
   role: DocumentRole,
 ): Promise<void> {
+  if (store.getState().documents.respecifying) return;
   const state = store.getState();
   const project = state.currentProject;
   const record = state.documents.records?.find((doc) => doc.documentId === documentId);
@@ -716,6 +727,7 @@ export function openMergeCandidate(store: Store, studyIds: readonly string[]): v
 
 /** ダイアログの初期値を計算して開く（既定 = 最初に取り込まれた study の値。§4.5） */
 function openMergeFor(store: Store, studyIds: readonly string[]): void {
+  if (store.getState().documents.respecifying) return;
   const state = store.getState().documents;
   const set = new Set(studyIds);
   const ordered = (state.studies ?? []).filter((s) => set.has(s.studyId));
@@ -733,7 +745,7 @@ function openMergeFor(store: Store, studyIds: readonly string[]): void {
       new Set(state.extractedStudyIds),
     ),
   };
-  patchDocuments(store, { mergeDialog: dialog, mergeError: null });
+  patchDocuments(store, { respecifyDialog: undefined, mergeDialog: dialog, mergeError: null });
 }
 
 /** 統合ダイアログの入力（label / registration_id）を更新する */
@@ -757,6 +769,7 @@ export async function confirmMerge(
   store: Store,
   deps: DocumentsServiceDeps,
 ): Promise<void> {
+  if (store.getState().documents.respecifying) return;
   const state = store.getState();
   const project = state.currentProject;
   const dialog = state.documents.mergeDialog;
@@ -864,6 +877,7 @@ export function visibleMergeCandidates(state: DocumentsState): ReturnType<typeof
 
 /** study 単位の除外ダイアログを開く（study_label を表示ラベルにする）。未検出は no-op */
 export function openExcludeStudy(store: Store, studyId: string): void {
+  if (store.getState().documents.respecifying) return;
   const study = findStudy(store, studyId);
   if (study === null) {
     return;
@@ -875,11 +889,12 @@ export function openExcludeStudy(store: Store, studyId: string): void {
     reason: null,
     note: '',
   };
-  patchDocuments(store, { exclusionDialog: dialog });
+  patchDocuments(store, { respecifyDialog: undefined, exclusionDialog: dialog });
 }
 
 /** 文書単位の除外ダイアログを開く（filename を表示ラベルにする）。未検出は no-op */
 export function openExcludeDocument(store: Store, documentId: string): void {
+  if (store.getState().documents.respecifying) return;
   const doc = findDocument(store, documentId);
   if (doc === null) {
     return;
@@ -891,7 +906,7 @@ export function openExcludeDocument(store: Store, documentId: string): void {
     reason: null,
     note: '',
   };
-  patchDocuments(store, { exclusionDialog: dialog });
+  patchDocuments(store, { respecifyDialog: undefined, exclusionDialog: dialog });
 }
 
 /** 除外ダイアログの入力（reason / note）を更新する */
@@ -914,6 +929,7 @@ export function cancelExclusion(store: Store): void {
  * でヘッダを移行してから updateDocuments で対象行を一括上書きする
  */
 export async function confirmExclusion(store: Store, deps: DocumentsServiceDeps): Promise<void> {
+  if (store.getState().documents.respecifying) return;
   const state = store.getState();
   const project = state.currentProject;
   const dialog = state.documents.exclusionDialog;
@@ -996,6 +1012,7 @@ export async function restoreStudy(
   deps: DocumentsServiceDeps,
   studyId: string,
 ): Promise<void> {
+  if (store.getState().documents.respecifying) return;
   const state = store.getState();
   const project = state.currentProject;
   if (!project) {
@@ -1016,6 +1033,7 @@ export async function restoreDocument(
   deps: DocumentsServiceDeps,
   documentId: string,
 ): Promise<void> {
+  if (store.getState().documents.respecifying) return;
   const state = store.getState();
   const project = state.currentProject;
   const records = state.documents.records ?? [];

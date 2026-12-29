@@ -77,6 +77,7 @@ function makeCtx(): { ctx: ViewContext; callbacks: jest.Mocked<DocumentsViewCall
     onOpenMergeCandidate: jest.fn(),
     onIgnoreCandidate: jest.fn(),
     onPageRange: jest.fn(),
+    onRespecifyPages: jest.fn(),
     onUpdateMergeLabel: jest.fn(),
     onUpdateMergeRegistration: jest.fn(),
     onConfirmMerge: jest.fn(),
@@ -1131,6 +1132,19 @@ describe('renderDocumentsView: tiab-review 取り込みカード', () => {
     };
   }
 
+  test('ページの作り直し中は候補からの統合と tiab の反映も無効にする', () => {
+    const { ctx } = makeCtx();
+    const state = makeState({
+      respecifying: true, tiabImport: tiabState({ plan: makePlan() }),
+      studies: [makeStudy({ registrationId: 'NCT01234567' }),
+        makeStudy({ studyId: 'other', registrationId: 'NCT01234567' })],
+      records: [makeDoc(), makeDoc({ documentId: 'other-doc', studyId: 'other' })],
+    });
+    const view = renderDocumentsView(state, ctx);
+    expect(view.querySelector<HTMLButtonElement>('.documents__candidate-merge')?.disabled).toBe(true);
+    expect(view.querySelector<HTMLButtonElement>('#tiab-apply')?.disabled).toBe(true);
+  });
+
   test('キー未開封は状態メッセージだけを表示し、採用リストと件数と警告を出さない', () => {
     const { ctx } = makeCtx();
     const view = renderDocumentsView(makeState({ tiabImport: tiabState({ keyClosed: true, plan: makePlan() }) }), ctx);
@@ -1682,4 +1696,82 @@ test('確認中の進捗・ページ指定の初期値・行別エラー・操�
   dialog.querySelector<HTMLButtonElement>('#page-range-cancel')!.click();
   expect(callbacks.onPageRange).toHaveBeenCalledWith('confirm');
   expect(callbacks.onPageRange).toHaveBeenCalledWith('cancel');
+});
+
+describe('ページの指定し直し', () => {
+  const respecifyDialog = {
+    documentId: 'doc-1', filename: 'smith2020.pdf', total: 10, input: '3-4,6-10',
+    mode: 'drop' as const, error: null,
+  };
+
+  test('操作列は使用可否と理由を表示し、除外済みの行にはボタンを出さない', () => {
+    const { ctx, callbacks } = makeCtx();
+    const state = makeState({
+      studies: [makeStudy()],
+      records: [makeDoc(), makeDoc({ pageCount: 1 }), makeDoc({ pageCount: null }), makeDoc({ excluded: true })],
+    });
+    const view = renderDocumentsView(state, ctx);
+    const buttons = view.querySelectorAll<HTMLButtonElement>('.documents__respecify-doc');
+    expect(Array.from(buttons, (b) => b.disabled)).toEqual([false, true, true]);
+    expect(buttons[0]?.getAttribute('aria-label')).toContain('smith2020.pdf');
+    buttons[0]!.click();
+    expect(callbacks.onRespecifyPages).toHaveBeenCalledWith({ open: 'doc-1' });
+    expect(view.textContent).toContain(t('documents.respecifyOnePage'));
+    expect(view.textContent).toContain(t('documents.respecifyUnknownPages'));
+    expect(view.querySelector('.documents__excluded .documents__respecify-doc')).toBeNull();
+    state.documents.importing = true;
+    const busy = renderDocumentsView(state, ctx);
+    expect(busy.querySelector('.documents__respecify-doc:enabled')).toBeNull();
+    expect(busy.textContent).not.toContain(t('documents.respecifyOnePage'));
+  });
+
+  test('抽出済みの警告と外す指定のプレビューを表示し、入力とボタンを配線する', () => {
+    const { ctx, callbacks } = makeCtx();
+    const state = makeState({
+      respecifyDialog, studies: [makeStudy()], records: [makeDoc()], extractedStudyIds: ['study-1'],
+    });
+    const view = mount(renderDocumentsView(state, ctx));
+    expect(view.querySelector('#respecify-warning')?.textContent).toBe(t('documents.respecifyWarning'));
+    expect(view.querySelector('#respecify-preview')?.textContent).toContain('1-2, 5（3 ページ）');
+    view.querySelector<HTMLInputElement>('#respecify-mode-keep')!.click();
+    const input = view.querySelector<HTMLInputElement>('#respecify-input')!;
+    input.value = '2';
+    input.dispatchEvent(new Event('input'));
+    view.querySelector<HTMLButtonElement>('#respecify-confirm')!.click();
+    view.querySelector<HTMLButtonElement>('#respecify-cancel')!.click();
+    expect(callbacks.onRespecifyPages.mock.calls).toEqual([
+      [{ patch: { mode: 'keep' } }], [{ patch: { input: '2' } }], ['confirm'], ['cancel'],
+    ]);
+    state.documents.extractedStudyIds = [];
+    state.documents.respecifyDialog = { ...respecifyDialog, input: '', error: '入力エラー' };
+    const invalid = renderDocumentsView(state, ctx);
+    expect(invalid.querySelector('#respecify-preview')?.textContent).toBe('');
+    expect(invalid.querySelector('#respecify-warning')).toBeNull();
+    expect(invalid.querySelector('#respecify-error')?.textContent).toBe('入力エラー');
+    expect(invalid.querySelector('#respecify-input')?.getAttribute('aria-describedby')).toContain('respecify-error');
+    expect(invalid.querySelector('#respecify-input')?.getAttribute('aria-invalid')).toBe('true');
+    state.documents.records = null;
+    expect(renderDocumentsView(state, ctx).querySelector('#respecify-warning')).toBeNull();
+  });
+
+  test('作り直し中は一覧・確認欄・取り込みの操作を無効にする', () => {
+    const { ctx } = makeCtx();
+    const state = makeState({
+      respecifyDialog, respecifying: true,
+      studies: [makeStudy(), makeStudy({ studyId: 'study-2' })],
+      records: [makeDoc(), makeDoc({ studyId: 'study-2', excluded: true })],
+      tiabHandoff: { tiabSheetId: 'sheet', running: false, error: null },
+    });
+    state.documents.tiabImport = { ...state.documents.tiabImport, open: true };
+    const view = renderDocumentsView(state, ctx);
+    expect(view.querySelector('#respecify-confirm')?.textContent).toBe(t('documents.respecifyRunning'));
+    // select を無効にしても jsdom は中の option を :enabled に数えるので、操作部だけを見る
+    const enabled = [...view.querySelectorAll<HTMLInputElement>(['#documents-list', '#respecify-dialog', '#documents-dropzone']
+      .map((area) => ['input', 'select', 'button'].map((tag) => `${area} ${tag}`).join()).join())]
+      .filter((control) => !control.disabled);
+    expect(enabled).toEqual([]);
+    for (const id of ['documents-import', 'documents-reload', 'tiab-handoff-import', 'tiab-preview']) {
+      expect(view.querySelector<HTMLButtonElement>('#' + id)?.disabled).toBe(true);
+    }
+  });
 });

@@ -955,3 +955,17 @@ describe('dismissTiabHandoff（「この案内を閉じる」）', () => {
     expect(store.getState().documents.tiabHandoff).toBeNull();
   });
 });
+
+test('ページの作り直し中はプレビュー・反映・引き継ぎの取り込みを開始しない', async () => {
+  const store = withHandoff();
+  const { documents } = store.getState();
+  store.setState({ documents: {
+    ...documents, respecifying: true, tiabImport: { ...documents.tiabImport, plan: makePlan() },
+  } });
+  await previewTiabImport(store, makeDeps(), 'tiab-sheet');
+  await applyTiabImport(store, makeDeps());
+  await runTiabHandoffImport(store, makeDeps());
+  expect(mockUpdateStudies).not.toHaveBeenCalled();
+  expect(mockUpdateDocuments).not.toHaveBeenCalled();
+  expect(mockReadTiabSheet).not.toHaveBeenCalled();
+});
