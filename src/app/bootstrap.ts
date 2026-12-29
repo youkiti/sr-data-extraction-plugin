@@ -41,6 +41,7 @@ import {
   toggleStudySelection,
   updateExclusionDialog,
   updateMergeDialog,
+  updatePageRangeDialog,
   type DocumentsServiceDeps,
 } from './services/documentsService';
 import {
@@ -215,7 +216,7 @@ import { configureApiErrorLog } from '../lib/diagnostics/apiErrorLog';
 import { createChromeProfileDeps, getCurrentUserEmail } from '../lib/google/identity';
 import { createChromePickerDeps } from '../lib/google/picker';
 import { createProvider } from '../lib/llm/providerFactory';
-import { loadDisposablePdf } from '../lib/pdf/loadPdf';
+import { extractPdfPages, loadDisposablePdf } from '../lib/pdf/loadPdf';
 import {
   loadAnthropicApiKey,
   loadAzureOpenAiApiKey,
@@ -417,6 +418,7 @@ export function createChromeAppDeps(): AppDeps {
     profile: createChromeProfileDeps(),
     picker: createChromePickerDeps(google),
     loadPdf: loadDisposablePdf,
+    extractPdfPages,
     extractDocxText,
     loadApiKey: (provider) => {
       if (provider === 'local_llm') {
@@ -618,6 +620,7 @@ export async function bootstrapApp(
       onIgnoreCandidate: (studyIds) => {
         void ignoreCandidate(store, deps, studyIds);
       },
+      onPageRange: (action) => updatePageRangeDialog(store, action),
       onUpdateMergeLabel: (label) => {
         updateMergeDialog(store, { label });
       },

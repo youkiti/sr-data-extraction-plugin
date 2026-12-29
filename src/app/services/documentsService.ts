@@ -23,11 +23,13 @@ import {
 } from '../../features/documents/groupStudies';
 import {
   importDocuments,
+  type ImportDocumentsDeps,
   type ImportDocumentsResult,
   type ImportSelection,
   type ImportStage,
 } from '../../features/documents/importDocuments';
-import type { DisposablePdfDocument } from '../../features/documents/extractTextLayer';
+import { findLongPdfs, type LongPdf } from '../../features/documents/findLongPdfs';
+import { parsePageRange, type PageRange } from '../../features/documents/pageRange';
 import {
   appendStudies,
   ensureStudyReviewSetColumn,
@@ -45,7 +47,7 @@ import {
   type PickerSelection,
 } from '../../lib/google/picker';
 import { getCurrentUserEmail, type ProfileDeps } from '../../lib/google/identity';
-import type { GoogleApiDeps } from '../../lib/google/types';
+import { googleFetch, type GoogleApiDeps } from '../../lib/google/types';
 import { getLocal, setLocal } from '../../lib/storage/chromeStorage';
 import { nowIso8601 } from '../../utils/iso8601';
 import { generateUuid } from '../../utils/uuid';
@@ -54,6 +56,7 @@ import type {
   ExclusionDialogState,
   ImportRow,
   MergeDialogState,
+  PageRangeAction,
   Store,
   TiabHandoffState,
 } from '../store';
@@ -67,7 +70,8 @@ export interface DocumentsServiceDeps {
   profile: ProfileDeps;
   picker: PickerDeps;
   /** lib/pdf/loadPdf.ts（テストは fake で完結させるため注入） */
-  loadPdf: (data: ArrayBuffer) => Promise<DisposablePdfDocument>;
+  loadPdf: ImportDocumentsDeps['loadPdf'];
+  extractPdfPages: ImportDocumentsDeps['extractPdfPages'];
   /** テスト差し替え用の UUID 発番 / 現在時刻 */
   newUuid?: () => string;
   now?: () => string;
@@ -175,16 +179,16 @@ function finalizeImportRows(rows: ImportRow[], result: ImportDocumentsResult): I
 }
 
 /** 完了トースト文言（ui-states.md §3「重複スキップ」。従来 2 文言はスキップ 0 件時に維持） */
-function importResultToast(imported: number, skipped: number, failed: number): string {
-  if (skipped === 0 && failed === 0) {
+function importResultToast(imported: number, skipped: number, failed: number, declined: number): string {
+  if (skipped === 0 && failed === 0 && declined === 0) {
     return t('documents.toastImported', { n: imported });
   }
-  if (imported === 0 && failed === 0) {
+  if (imported === 0 && failed === 0 && declined === 0) {
     return t('documents.toastAllSkipped', { n: skipped });
   }
   const parts = [t('documents.toastMixedImported', { n: imported })];
-  if (skipped > 0) {
-    parts.push(t('documents.toastMixedSkipped', { n: skipped }));
+  if (skipped + declined > 0) {
+    parts.push(t('documents.toastMixedSkipped', { n: skipped + declined }));
   }
   if (failed > 0) {
     parts.push(t('documents.toastMixedFailed', { n: failed }));
@@ -233,9 +237,73 @@ async function expandSelections(
   });
 }
 
+// 確認前はフォルダが無くても作らない。既存の凍結コピーの照合に必要な ID だけを検索する。
+async function findDocumentsFolder(parentId: string, google: GoogleApiDeps): Promise<string | null> {
+  const query = `name='documents' and mimeType='application/vnd.google-apps.folder' and '${parentId}' in parents and trashed=false`;
+  const response = await googleFetch(
+    `https://www.googleapis.com/drive/v3/files?fields=files(id)&pageSize=1&q=${encodeURIComponent(query)}`,
+    { method: 'GET' },
+    google,
+  );
+  const body = (await response.json()) as { files?: { id: string }[] };
+  return body.files?.[0]?.id ?? null;
+}
+
+// 選択がないキーは原本、null はスキップ。確定するまで取り込み元の Promise を保留する。
+type PageChoices = Map<string, PageRange | null>;
+
+function waitForPageRanges(store: Store, project: ProjectRef, files: LongPdf[]): Promise<PageChoices | null> {
+  return new Promise((resolve) => {
+    const unsubscribe = store.subscribe(({ documents, currentProject }) => {
+      const dialog = documents.pageRangeDialog;
+      if (currentProject?.projectId !== project.projectId || !dialog) {
+        unsubscribe();
+        resolve(null);
+      } else if (dialog.choices) {
+        unsubscribe();
+        resolve(dialog.choices);
+      }
+    });
+    patchDocuments(store, {
+      pageRangeDialog: {
+        rows: files.map((file) => ({ ...file, mode: 'all', input: '', error: null })),
+      },
+    });
+  });
+}
+
+export function updatePageRangeDialog(store: Store, action: PageRangeAction): void {
+  const dialog = store.getState().documents.pageRangeDialog;
+  if (!dialog) return;
+  if (action === 'cancel') {
+    patchDocuments(store, { pageRangeDialog: undefined });
+    return;
+  }
+  if (action !== 'confirm') {
+    const rows = dialog.rows.map((row) =>
+      row.key === action.key ? { ...row, ...action.patch, error: null } : row,
+    );
+    patchDocuments(store, { pageRangeDialog: { rows } });
+    return;
+  }
+  const choices: PageChoices = new Map();
+  const rows = dialog.rows.map((row) => {
+    if (row.mode === 'skip') choices.set(row.key, null);
+    if (row.mode === 'pages') {
+      const range = parsePageRange(row.input, row.total);
+      if (typeof range === 'string') return { ...row, error: range };
+      if (range.count < row.total) choices.set(row.key, range);
+    }
+    return row;
+  });
+  patchDocuments(store, {
+    pageRangeDialog: rows.some((row) => row.error) ? { rows } : { rows, choices },
+  });
+}
+
 /**
  * 展開済みの取り込み対象を実際に実行する（Drive Picker 経路・ローカル D&D / ファイル選択
- * 経路で共通）。進捗行の初期化 → documents/extracted_texts フォルダ解決 → importDocuments
+ * 経路で共通）。進捗行の初期化 → 重複・ページの確認 → 保存先の解決 → importDocuments
  * 呼び出し → 結果を records/studies へ反映 → トースト、まで面倒を見る。
  * importing フラグを既に立てているかどうかは呼び出し側の責務（本関数は立て直すだけ）
  */
@@ -244,7 +312,7 @@ async function runImportSelections(
   deps: DocumentsServiceDeps,
   project: ProjectRef,
   fileSelections: readonly ImportSelection[],
-): Promise<void> {
+): Promise<'cancelled' | true> {
   let rows: ImportRow[] = fileSelections.map((selection) => ({
     key: selection.key,
     filename: selection.filename,
@@ -259,26 +327,20 @@ async function runImportSelections(
   };
 
   try {
-    // プロジェクト生成時のサブフォルダを名前で解決する（Meta にはトップフォルダ ID しか持たないため）
-    const documentsFolder = await ensureChildFolder('documents', project.driveFolderId, deps.google);
-    const extractedTextsFolder = await ensureChildFolder(
-      'extracted_texts',
-      project.driveFolderId,
-      deps.google,
-    );
-    const importedBy = (await getCurrentUserEmail(deps.profile)) ?? '';
-
     // 重複取り込みの防止（issue #102 / §4.5）: 既存 Documents と突き合わせて重複をスキップする。
     // records 未読込なら Sheets から読む（判定は常に保存済みの一覧に対して行う）。
     // 判定中の API 失敗は catch へ伝播させて取り込み全体を中断する（フェイルクローズ）
     const existingDocuments =
       store.getState().documents.records ??
       (await readDocuments(project.spreadsheetId, deps.google));
+    const folderId = existingDocuments.length > 0
+      ? await findDocumentsFolder(project.driveFolderId, deps.google)
+      : null;
     const dedup = await dedupSelections(
       {
         selections: fileSelections,
         existingDocuments,
-        documentsFolderId: documentsFolder.id,
+        documentsFolderId: folderId,
       },
       { google: deps.google },
     );
@@ -286,25 +348,55 @@ async function runImportSelections(
       setRowByKey(skip.key, { status: 'skipped', detail: DUPLICATE_REASON_LABELS[skip.reason] });
     }
 
-    const result: ImportDocumentsResult =
-      dedup.accepted.length === 0
-        ? { importedStudies: [], imported: [], failures: [], previewFilenames: [] }
-        : await importDocuments(
-            {
-              spreadsheetId: project.spreadsheetId,
-              documentsFolderId: documentsFolder.id,
-              extractedTextsFolderId: extractedTextsFolder.id,
-              selections: dedup.accepted,
-              importedBy,
-            },
-            {
-              google: deps.google,
-              loadPdf: deps.loadPdf,
-              newUuid: deps.newUuid,
-              now: deps.now,
-              onProgress: (progress) => setRowByKey(progress.key, { status: progress.stage }),
-            },
-          );
+    const files = await findLongPdfs(dedup.accepted, deps, (key, status) => setRowByKey(key, { status }));
+    let selections = dedup.accepted;
+    if (files.length > 0) {
+      const choices = await waitForPageRanges(store, project, files);
+      if (store.getState().currentProject?.projectId !== project.projectId) {
+        patchDocuments(store, { importing: false, pageRangeDialog: undefined });
+        return 'cancelled';
+      }
+      if (!choices) {
+        const detail = t('documents.pageCancelled');
+        rows = rows.map((row) => row.status === 'skipped' ? row : { ...row, status: 'skipped', detail });
+        patchDocuments(store, { importing: false, importRows: rows });
+        showToast(detail);
+        return 'cancelled';
+      }
+      patchDocuments(store, { pageRangeDialog: undefined });
+      selections = dedup.accepted.flatMap((selection) => {
+        const pageRange = choices.get(selection.key);
+        if (pageRange === null) {
+          setRowByKey(selection.key, { status: 'skipped', detail: t('documents.pageSkipped') });
+          return [];
+        }
+        return [pageRange ? { ...selection, pageRange } : selection];
+      });
+    }
+
+    let result: ImportDocumentsResult = { importedStudies: [], imported: [], failures: [], previewFilenames: [] };
+    if (selections.length > 0) {
+      const documentsFolderId = folderId ?? (await ensureChildFolder('documents', project.driveFolderId, deps.google)).id;
+      const extractedTextsFolder = await ensureChildFolder('extracted_texts', project.driveFolderId, deps.google);
+      const importedBy = (await getCurrentUserEmail(deps.profile)) ?? '';
+      result = await importDocuments(
+        {
+          spreadsheetId: project.spreadsheetId,
+          documentsFolderId,
+          extractedTextsFolderId: extractedTextsFolder.id,
+          selections,
+          importedBy,
+        },
+        {
+          google: deps.google,
+          loadPdf: deps.loadPdf,
+          extractPdfPages: deps.extractPdfPages,
+          newUuid: deps.newUuid,
+          now: deps.now,
+          onProgress: (progress) => setRowByKey(progress.key, { status: progress.stage }),
+        },
+      );
+    }
 
     rows = finalizeImportRows(rows, result);
     const after = store.getState();
@@ -324,7 +416,12 @@ async function runImportSelections(
       counts: { ...after.counts, documents: records.length },
     });
     showToast(
-      importResultToast(result.imported.length, dedup.skipped.length, result.failures.length),
+      importResultToast(
+        result.imported.length,
+        dedup.skipped.length,
+        result.failures.length,
+        dedup.accepted.length - selections.length,
+      ),
     );
   } catch (err) {
     // フォルダ解決など一括で中断する失敗（ファイル単位の失敗は importDocuments が failures で返す）
@@ -332,6 +429,7 @@ async function runImportSelections(
     patchDocuments(store, { importing: false, importRows: rows });
     showToast(t('documents.toastImportFailed', { reason: toMessage(err) }));
   }
+  return true;
 }
 
 /**
@@ -342,13 +440,13 @@ async function runImportSelections(
  * project 未選択・取り込み中は取り込まずに false を返す（Picker 確定は非同期のため、
  * Picker を開いている間に別の取り込みが始まっていることがある。黙って捨てると
  * 「選択したのに何も起きない」になるので、呼び出し側が false を見てユーザーへ知らせる）。
- * 取り込み処理に入った（結果はトースト / 進捗行で提示済み）ときは true
+ * ページ確認で中止したら cancelled、それ以外で処理に入ったときは true
  */
 export async function importPickedSelections(
   store: Store,
   deps: DocumentsServiceDeps,
   selections: readonly PickerSelection[],
-): Promise<boolean> {
+): Promise<boolean | 'cancelled'> {
   const state = store.getState();
   const project = state.currentProject;
   if (!project || state.documents.importing || selections.length === 0) {
@@ -374,8 +472,7 @@ export async function importPickedSelections(
     return true;
   }
 
-  await runImportSelections(store, deps, project, fileSelections);
-  return true;
+  return runImportSelections(store, deps, project, fileSelections);
 }
 
 /**

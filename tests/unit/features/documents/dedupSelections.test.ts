@@ -179,3 +179,16 @@ describe('dedupSelections', () => {
     );
   });
 });
+
+test('原本の既存行が切り出し分だけなら md5 へ進み、原本全体もあればスキップする', async () => {
+  const selection = driveSelection('src-1', '抄録集.pdf');
+  const cut = makeDoc({ note: 'pdf_pages=1-2/21' });
+  const params = baseParams([selection], [cut]);
+  expect((await dedupSelections(params, { google: GOOGLE })).accepted).toEqual([selection]);
+  expect(mockGetFileMd5).toHaveBeenCalledWith('src-1', GOOGLE);
+  const mixed = baseParams([selection], [cut, makeDoc()]);
+  expect((await dedupSelections(mixed, { google: GOOGLE })).skipped[0]?.reason).toBe('same_source');
+  mockListFolderPdfs.mockClear();
+  await dedupSelections({ ...params, documentsFolderId: null }, { google: GOOGLE });
+  expect(mockListFolderPdfs).not.toHaveBeenCalled();
+});

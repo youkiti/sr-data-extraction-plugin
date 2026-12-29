@@ -119,6 +119,7 @@ function makeDeps(): DocumentsServiceDeps {
       addExternalMessageListener: jest.fn(),
       addTabRemovedListener: jest.fn(),
     },
+    extractPdfPages: jest.fn(),
     loadPdf: jest.fn(),
   };
 }
@@ -855,6 +856,16 @@ describe('runTiabHandoffImport（S3 tiab-review 引き継ぎパネル。ui-state
     const tiab = store.getState().documents.tiabImport;
     expect(tiab.open).toBe(false);
     expect(tiab.plan).toBeNull();
+  });
+
+  test('ページ確認のキャンセルでは自動プレビューへ進まない', async () => {
+    const store = withHandoff();
+    mockReadTiabSheet.mockResolvedValue(includedSheetResponse());
+    mockOpenProjectFilesPicker.mockResolvedValue([{ sourceFileId: 'src-9', filename: 'a.pdf' }]);
+    mockImportPickedSelections.mockResolvedValue('cancelled');
+    await runTiabHandoffImport(store, makeDeps());
+    expect(store.getState().documents.tiabHandoff?.running).toBe(false);
+    expect(store.getState().documents.tiabImport.open).toBe(false);
   });
 
   test('成功フロー: importPickedSelections → openTiabImport → previewTiabImport の順で呼ばれる（readTiabSheet は 1 回だけ）', async () => {

@@ -12,6 +12,7 @@ import {
   type ExclusionReason,
   type TextStatus,
 } from '../../domain/document';
+import { LONG_PDF_PAGE_THRESHOLD } from '../../features/documents/pageRange';
 import type { StudyRecord } from '../../domain/study';
 import type {
   TiabImportPlan,
@@ -30,6 +31,7 @@ import type {
   ImportRow,
   ImportRowStatus,
   MergeDialogState,
+  PageRangeRow,
   TiabHandoffState,
   TiabImportState,
 } from '../store';
@@ -37,6 +39,7 @@ import type { ViewContext } from './types';
 
 // 表示言語に追従させるため、ラベルは描画時に t() で解決する（キー対応表のみ固定。issue #93）
 const IMPORT_ROW_LABEL_KEYS: Record<ImportRowStatus, MessageKey> = {
+  check: 'documents.importStatusCheck',
   queued: 'documents.importStatusQueued',
   copy: 'documents.importStatusCopy',
   extract: 'documents.importStatusExtract',
@@ -715,6 +718,58 @@ function renderCandidateBanners(state: AppState, ctx: ViewContext): HTMLElement[
   });
 }
 
+function renderPageRangeDialog(rows: PageRangeRow[], ctx: ViewContext): HTMLElement {
+  const dialog = el('div', {
+    id: 'page-range-dialog',
+    className: 'documents__merge-dialog',
+    attributes: { role: 'alertdialog', 'aria-labelledby': 'page-range-title' },
+  }, [
+    el('h3', { id: 'page-range-title', text: t('documents.pageTitle') }),
+    el('p', { text: t('documents.pageBody', { n: LONG_PDF_PAGE_THRESHOLD }) }),
+  ]);
+  const labels = { all: 'documents.pageAll', pages: 'documents.pageSelect', skip: 'documents.pageSkip' } as const;
+  rows.forEach(({ key, filename, total, mode, input, error }, index) => {
+    const id = `page-range-${index}`;
+    const group = el('fieldset', { className: 'documents__page-range' }, [
+      el('legend', { text: t('documents.pageFile', { filename, n: total }) }),
+    ]);
+    for (const choice of ['all', 'pages', 'skip'] as const) {
+      const radio = el('input', {
+        id: `${id}-${choice}`,
+        attributes: { type: 'radio', name: id, value: choice },
+      });
+      radio.checked = choice === mode;
+      radio.addEventListener('change', () => ctx.documents.onPageRange({ key, patch: { mode: choice } }));
+      group.append(el('label', {}, [radio, t(labels[choice])]));
+    }
+    const field = el('input', {
+      id: `${id}-input`,
+      attributes: { type: 'text', placeholder: '1-2, 5', 'aria-label': t('documents.pageInput', { filename }) },
+    });
+    field.value = input;
+    field.disabled = mode !== 'pages';
+    field.addEventListener('input', () => ctx.documents.onPageRange({ key, patch: { input: field.value } }));
+    group.append(field);
+    if (error) {
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', `${id}-error`);
+      group.append(el('p', {
+        id: `${id}-error`,
+        className: 'documents__error',
+        attributes: { role: 'alert' },
+        text: error === 'format' ? t('documents.pageFormat') : t('documents.pageBounds', { n: total }),
+      }));
+    }
+    dialog.append(group);
+  });
+  const confirm = el('button', { id: 'page-range-confirm', attributes: { type: 'button' }, text: t('documents.pageConfirm') });
+  const cancel = el('button', { id: 'page-range-cancel', attributes: { type: 'button' }, text: t('common.cancel') });
+  confirm.addEventListener('click', () => ctx.documents.onPageRange('confirm'));
+  cancel.addEventListener('click', () => ctx.documents.onPageRange('cancel'));
+  dialog.append(el('div', { className: 'documents__merge-actions' }, [confirm, cancel]));
+  return dialog;
+}
+
 /** 統合確認ダイアログ（role=alertdialog。§4.5） */
 function renderMergeDialog(dialog: MergeDialogState, state: AppState, ctx: ViewContext): HTMLElement {
   const labelInput = el('input', {
@@ -970,6 +1025,9 @@ export function renderDocumentsView(state: AppState, ctx: ViewContext): HTMLElem
     el('div', { className: 'documents__actions' }, [importButton, reloadButton]),
     renderDropzone(ctx, disabled),
   ];
+  if (state.documents.pageRangeDialog) {
+    children.push(renderPageRangeDialog(state.documents.pageRangeDialog.rows, ctx));
+  }
   if (importRows.length > 0) {
     children.push(renderProgress(importRows));
   }

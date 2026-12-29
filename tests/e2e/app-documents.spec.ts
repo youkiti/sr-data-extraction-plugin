@@ -65,16 +65,19 @@ const STUDIES = [
   makeStudy('study-3', 'Brown 2019', null),
 ];
 
-/** テキスト層つきの最小 1 ページ PDF（app-verify.spec.ts 等と同じ手組み構成） */
-function minimalPdf(text: string): Buffer {
+/** テキスト層つきの最小 PDF（app-verify.spec.ts 等と同じ手組み構成） */
+function minimalPdf(text: string, count = 1): Buffer {
+  const pages = Array.from({ length: count }, (_, i) => i + 3);
+  const stream = count + 3;
+  const font = stream + 1;
   const content = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`;
   const objects = [
     '',
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
-    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
-    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
-    `4 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`,
-    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+    `2 0 obj\n<< /Type /Pages /Kids [${pages.map((n) => n + ' 0 R').join(' ')}] /Count ${count} >>\nendobj\n`,
+    ...pages.map((n) => `${n} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${stream} 0 R /Resources << /Font << /F1 ${font} 0 R >> >> >>\nendobj\n`),
+    `${stream} 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`,
+    `${font} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n`,
   ];
   let pdf = '%PDF-1.4\n';
   const offsets: number[] = [0];
@@ -250,6 +253,59 @@ test('ローカル取り込み: ファイル選択ダイアログで PDF をア�
   });
 
   await expect(page.locator('#documents-progress li').first()).toContainText('完了', { timeout: 10000 });
+});
+
+async function selectLongPdf(page: Page) {
+  const writes: string[] = [];
+  const rows: unknown[][] = [];
+  await page.route('https://sheets.googleapis.com/**', async (route) => {
+    const request = route.request();
+    if (request.method() === 'POST') {
+      writes.push(request.url());
+      if (decodeURIComponent(request.url()).includes('Documents!A1:append')) {
+        rows.push(...(request.postDataJSON() as { values: unknown[][] }).values);
+      }
+    }
+    await route.fulfill({ json: { values: [] } });
+  });
+  await page.route('https://www.googleapis.com/**', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { files: [] } });
+      return;
+    }
+    writes.push(route.request().url());
+    await route.fulfill({ json: { id: 'created', webViewLink: 'https://drive/created' } });
+  });
+  await initApp(page, docsState({ records: [], studies: [] }));
+  await page.locator('#documents-file-input').setInputFiles({
+    name: 'proceedings.pdf',
+    mimeType: 'application/pdf',
+    buffer: minimalPdf('Conference proceedings with a full paper on the first two pages.', 21),
+  });
+  await expect(page.locator('#page-range-dialog')).toContainText('全 21 ページ', { timeout: 10000 });
+  expect(writes).toEqual([]);
+  return { writes, rows };
+}
+
+test('21 ページのローカル PDF から先頭 2 ページを切り出して記録する', async ({ page }) => {
+  const { rows } = await selectLongPdf(page);
+  await page.locator('#page-range-0-pages').click();
+  const input = page.locator('#page-range-0-input');
+  await input.pressSequentially('1-2');
+  await expect(input).toHaveValue('1-2');
+  await page.locator('#page-range-confirm').click();
+  await expect(page.locator('#documents-progress')).toContainText('完了', { timeout: 10000 });
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.[SHEET_HEADERS.Documents.indexOf('page_count')]).toBe(2);
+  expect(rows[0]?.[SHEET_HEADERS.Documents.indexOf('note')]).toBe('pdf_pages=1-2/21');
+});
+
+test('ページ確認をキャンセルすると Drive と Sheets へ書き込まない', async ({ page }) => {
+  const { writes } = await selectLongPdf(page);
+  await page.locator('#page-range-cancel').click();
+  await expect(page.locator('#documents-progress')).toContainText('取り込みをキャンセルしました');
+  await expect(page.locator('#documents-local-import')).toBeEnabled();
+  expect(writes).toEqual([]);
 });
 
 test('重複スキップ: 内容が同一のローカル PDF は取り込まず、スキップ理由と専用トーストを出す（issue #102）', async ({ page }) => {

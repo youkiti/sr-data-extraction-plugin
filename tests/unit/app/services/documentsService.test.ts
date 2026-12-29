@@ -29,6 +29,7 @@ import {
   toggleStudySelection,
   updateExclusionDialog,
   updateMergeDialog,
+  updatePageRangeDialog,
   visibleMergeCandidates,
   type DocumentsServiceDeps,
 } from '../../../../src/app/services/documentsService';
@@ -57,7 +58,7 @@ import {
 } from '../../../../src/features/documents/studyRepository';
 import { readRunStudyCoverage } from '../../../../src/features/extraction/runRepository';
 import { loadTiabHandoff } from '../../../../src/features/project/tiabHandoffStore';
-import { ensureChildFolder, listFolderPdfs } from '../../../../src/lib/google/drive';
+import { ensureChildFolder, getFileBinary, listFolderPdfs } from '../../../../src/lib/google/drive';
 import { getCurrentUserEmail } from '../../../../src/lib/google/identity';
 import { FOLDER_MIME_TYPE, openPdfPicker } from '../../../../src/lib/google/picker';
 import { getLocal, setLocal } from '../../../../src/lib/storage/chromeStorage';
@@ -146,7 +147,10 @@ function makeStudy(overrides: Partial<StudyRecord> = {}): StudyRecord {
 
 function makeDeps(): DocumentsServiceDeps {
   return {
-    google: { fetch: jest.fn(), getAccessToken: jest.fn(async () => 't') },
+    google: {
+      fetch: jest.fn().mockResolvedValue({ ok: true, json: async () => ({ files: [{ id: 'documents-folder-id' }] }) }),
+      getAccessToken: jest.fn(async () => 't'),
+    },
     profile: { getProfileUserInfo: jest.fn() },
     picker: {
       getAccessToken: jest.fn(),
@@ -157,7 +161,8 @@ function makeDeps(): DocumentsServiceDeps {
       addExternalMessageListener: jest.fn(),
       addTabRemovedListener: jest.fn(),
     },
-    loadPdf: jest.fn(),
+    extractPdfPages: jest.fn(),
+    loadPdf: jest.fn().mockResolvedValue({ numPages: 1, destroy: jest.fn() }),
     newUuid: () => 'study-new',
     now: () => 'NOW',
   };
@@ -1715,5 +1720,100 @@ describe('統合の途中失敗', () => {
       expect(renderReviewSetsCard(store.getState(), ctx).querySelector('#review-sets-unassigned')).toBeNull();
       expect(updateStudyReviewSets).toHaveBeenCalledWith('sheet-1', [{ studyId: newStudy.studyId, reviewSet: 'group-1' }], expect.anything());
     }
+  });
+});
+
+describe('取り込み前のページ確認', () => {
+  async function start(counts: number[], store = makeStore(), deps = makeDeps()) {
+    const ready = new Promise<void>((resolve) => {
+      const stop = store.subscribe(({ documents }) => {
+        if (documents.pageRangeDialog) {
+          stop();
+          resolve();
+        }
+      });
+    });
+    jest.mocked(getFileBinary).mockResolvedValue(new ArrayBuffer(1));
+    for (const numPages of counts) {
+      jest.mocked(deps.loadPdf).mockResolvedValueOnce({ numPages, getPage: jest.fn(), destroy: jest.fn() });
+    }
+    const done = importPickedSelections(store, deps, counts.map((_, i) => ({
+      sourceFileId: String(i), filename: i + '.pdf',
+    })));
+    await ready;
+    return { store, done };
+  }
+
+  test('一括で確認し、入力をすべて直すまで保存しない。全ページは原本を使う', async () => {
+    mockImportDocuments.mockResolvedValue({
+      imported: [makeDoc()], importedStudies: [makeStudy()], failures: [], previewFilenames: [],
+    });
+    const { store, done } = await start([20, 21, 22, 23, 24]);
+    const state = () => store.getState().documents;
+    expect(state().importing).toBe(true);
+    expect(state().pageRangeDialog?.rows.map((row) => row.total)).toEqual([21, 22, 23, 24]);
+    expect(state().importRows.every((row) => row.status === 'queued')).toBe(true);
+    updatePageRangeDialog(store, { key: '1', patch: { mode: 'pages' } });
+    updatePageRangeDialog(store, { key: '2', patch: { mode: 'pages', input: '23' } });
+    updatePageRangeDialog(store, { key: '3', patch: { mode: 'skip' } });
+    updatePageRangeDialog(store, 'confirm');
+    expect(state().pageRangeDialog?.rows.map((row) => row.error)).toEqual(['format', 'bounds', null, null]);
+    expect(mockEnsureChildFolder).not.toHaveBeenCalled();
+    expect(mockImportDocuments).not.toHaveBeenCalled();
+    updatePageRangeDialog(store, { key: '1', patch: { input: '5,1-2' } });
+    updatePageRangeDialog(store, { key: '2', patch: { input: '1-22' } });
+    updatePageRangeDialog(store, 'confirm');
+    await expect(done).resolves.toBe(true);
+    expect(state().pageRangeDialog).toBeUndefined();
+    expect(state().importing).toBe(false);
+    const selected = mockImportDocuments.mock.calls[0]?.[0].selections;
+    expect(selected?.map((item) => item.key)).toEqual(['0', '1', '2', '4']);
+    expect(selected?.map((item) => item.pageRange?.label)).toEqual([undefined, '1-2,5', undefined, undefined]);
+    expect(state().importRows[3]).toMatchObject({ status: 'skipped', detail: '取り込まない を選択' });
+    expect(toastTexts()).toContain('1 件取り込み、1 件スキップしました');
+  });
+
+  test('全件取り込まない場合も重複扱いにしない', async () => {
+    const { store, done } = await start([21]);
+    updatePageRangeDialog(store, { key: '0', patch: { mode: 'skip' } });
+    updatePageRangeDialog(store, 'confirm');
+    await done;
+    expect(mockImportDocuments).not.toHaveBeenCalled();
+    expect(mockEnsureChildFolder).not.toHaveBeenCalled();
+    expect(toastTexts()).toContain('0 件取り込み、1 件スキップしました');
+  });
+
+  test('キャンセルは短い PDF にも適用し、重複理由を残す', async () => {
+    mockDedupSelections.mockImplementationOnce(async ({ selections }) => ({
+      accepted: selections.slice(0, 2),
+      skipped: [{ key: '2', filename: '2.pdf', reason: 'same_source' }],
+    }));
+    const store = makeStore();
+    setDocs(store, { records: [makeDoc()] });
+    const deps = makeDeps();
+    deps.google.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ files: [] }) });
+    const { done } = await start([21, 20, 30], store, deps);
+    expect(deps.loadPdf).toHaveBeenCalledTimes(2);
+    expect(deps.google.fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: 'GET' }));
+    updatePageRangeDialog(store, 'cancel');
+    await expect(done).resolves.toBe('cancelled');
+    const { importing, importRows } = store.getState().documents;
+    expect(importing).toBe(false);
+    expect(importRows.every((row) => row.status === 'skipped')).toBe(true);
+    expect(importRows.map((row) => row.detail)).toEqual([
+      '取り込みをキャンセルしました', '取り込みをキャンセルしました', '取り込み済みのためスキップ',
+    ]);
+    expect(toastTexts()).toContain('取り込みをキャンセルしました');
+    expect(mockEnsureChildFolder).not.toHaveBeenCalled();
+    expect(mockImportDocuments).not.toHaveBeenCalled();
+  });
+
+  test('プロジェクトを切り替えたら待機を終了し、遅れた確定も無視する', async () => {
+    const { store, done } = await start([21]);
+    store.setState({ currentProject: { projectId: 'p2', spreadsheetId: 's2', driveFolderId: 'd2', name: '別' } });
+    await expect(done).resolves.toBe('cancelled');
+    updatePageRangeDialog(store, 'confirm');
+    expect(store.getState().documents.importing).toBe(false);
+    expect(mockImportDocuments).not.toHaveBeenCalled();
   });
 });

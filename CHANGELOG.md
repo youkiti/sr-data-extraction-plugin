@@ -20,6 +20,9 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ### その他の変更 / Other changes
 
+- 20 ページを超える PDF は、保存前にそのまま取り込むか、指定ページだけを取り込むか、取り込まないかを選べるようになりました。学会の抄録集から対象の論文だけを切り出せます（2026-12-29、PR #TBD）。
+  For PDFs over 20 pages, you can now import the whole file, select pages or skip the file before saving. This lets you isolate a single paper from conference proceedings (2026-12-29, PR #TBD).
+
 - 使い方ガイドの「数値の整合性チェック」に、⚠ が付いた値への対処を足しました。警告は論文の側の矛盾のこともあるので、PDF のとおりなら承認し、警告を消すために値を書き換えないでください（2026-12-25、PR #652）。  
   The help section “Numeric consistency check” now explains what to do with a value that has a ⚠ badge. The conflict may be in the paper itself, so accept a value that matches the PDF and do not change it just to clear the warning (2026-12-25, PR #652).
 

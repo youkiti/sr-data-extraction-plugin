@@ -6,6 +6,7 @@ import {
   PDF_WASM_DIR,
   PDF_WORKER_ASSET,
   configurePdfWorker,
+  extractPdfPages,
   loadDisposablePdf,
   loadPdf,
 } from '../../../../src/lib/pdf/loadPdf';
@@ -152,4 +153,17 @@ describe('遅延ロード', () => {
     await expect(wrapper.loadPdf(new ArrayBuffer(2))).resolves.toEqual({ numPages: 1 });
     expect(factory).toHaveBeenCalledTimes(2);
   });
+});
+
+test('切り出し範囲を pdfjs に渡し、成功・失敗のどちらでも解放する', async () => {
+  const destroy = jest.fn();
+  const extractPages = jest.fn().mockResolvedValueOnce(new Uint8Array([2, 3])).mockRejectedValueOnce(new Error('失敗'));
+  mockedGetDocument.mockReturnValue({
+    promise: Promise.resolve({ extractPages, loadingTask: { destroy } }),
+  } as unknown as ReturnType<typeof getDocument>);
+  const bytes = await extractPdfPages(new ArrayBuffer(10), [[0, 1], 4]);
+  expect([...new Uint8Array(bytes)]).toEqual([2, 3]);
+  expect(extractPages).toHaveBeenCalledWith([{ document: null, includePages: [[0, 1], 4] }]);
+  await expect(extractPdfPages(new ArrayBuffer(10), [1])).rejects.toThrow('失敗');
+  expect(destroy).toHaveBeenCalledTimes(2);
 });

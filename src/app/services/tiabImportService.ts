@@ -309,7 +309,12 @@ export async function runTiabHandoffImport(
     // Picker を開いている間に別の取り込みが始まっていた場合は取り込まれない（false）。
     // そのままプレビューへ進むと include が全件「PDF 未取り込み」に見えてしまうため、
     // ここで打ち切ってエラーとして知らせる
-    if (!(await importPickedSelections(store, deps, selections))) {
+    const imported = await importPickedSelections(store, deps, selections);
+    if (imported === 'cancelled') {
+      patchTiabHandoff(store, { running: false });
+      return;
+    }
+    if (!imported) {
       patchTiabHandoff(store, { running: false, error: t('documents.tiabHandoffBusy') });
       return;
     }
