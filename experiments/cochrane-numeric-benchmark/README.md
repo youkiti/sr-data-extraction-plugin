@@ -141,6 +141,8 @@ Qwen の要求は組み込みの fetch ではなく `node:http` で送り、ヘ�
 | 4 | `npm run rules-run` | 3 条件を混ぜて並列に抽出する |
 | 5 | `npm run rules-score -- --plot-rate <率> --median-minutes <分>` | 主・副指標、2 段の再抽出による区間、2 段目へ進む条件の判定 |
 
+規則の答えは 11 問とも、決まった選択肢のほかに `as_planned`（方法の節のとおり）を選べる。英語の `detail` が必須で、依頼文にはその文がそのまま入る。分母の問い（`denominator`）でも、配列でなく `choice: "as_planned"` と書く。
+
 `rules-run` は `BENCH_MODELS`（本走は `openrouter/qwen4-35b-a3b`）・`BENCH_FIELDS_PER_REQUEST=12`・`BENCH_REASK=1` を必ず指定する。ほかの指定は次のとおり。
 
 - `BENCH_COST_LIMIT_USD`: 費用の上限。`BENCH_RULES_ROOT/runs/` の全 run の累計と `BENCH_OTHER_SPEND_USD` に、送信中の依頼の見積もりも足して監視する。達すると新しい依頼を送らない

@@ -66,6 +66,7 @@ export const QUESTIONS: readonly Question[] = [
     option('largest_analysed', '解析人数が最多', 'Use the report with the largest number analysed.'),
   ] },
 ];
+for (const q of QUESTIONS) q.options.push(option('as_planned', '方法の節のとおり', '{detail}'));
 
 export function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -82,8 +83,10 @@ function answer(q: Question, v: unknown): RuleAnswer {
   const { choice, adjustment, detail } = v;
   if (detail !== undefined && typeof detail !== 'string') invalid();
   if (adjustment !== undefined && !q.extra?.options.some(o => o.id === adjustment)) invalid();
-  if (choice !== 'unspecified') {
-    const valid = (id: unknown) => q.options.some(o => o.id === id);
+  if (choice === 'as_planned') {
+    english(detail);
+  } else if (choice !== 'unspecified') {
+    const valid = (id: unknown) => id !== 'as_planned' && q.options.some(o => o.id === id);
     if (q.kind === 'ranked') {
       if (!Array.isArray(choice) || !choice.length || choice.length > 3 || new Set(choice).size !== choice.length || !choice.every(valid)) invalid();
     } else if (!valid(choice)) invalid();
