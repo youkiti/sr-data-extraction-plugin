@@ -64,6 +64,12 @@ test('全11問で方法の節のとおりを選ぶと、回答も例外も詳細
   }
 });
 
+test('方法の節のとおりに調整の指定を添えると、詳細の後ろに付く', () => {
+  const rules = blank();
+  rules.answers.continuous = { choice: 'as_planned', detail: 'Use final values.', adjustment: 'adjusted' };
+  assert.match(renderRules(rules)!, /\n1\. Use final values\. Use adjusted results\.$/);
+});
+
 function rejectBoth(question: string, answer: RuleAnswer) {
   const general = blank();
   general.answers[question] = answer;
