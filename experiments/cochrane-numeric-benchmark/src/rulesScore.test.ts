@@ -42,6 +42,8 @@ test('レビュー平均と全体比、要規則、対応再抽出、過半数�
   const { summary: s, values } = scoreRules(input);
   assert.equal(s.overall.A!.primary, (1 / 3 + 1) / 2);
   assert.equal(s.overall.A!.micro, .5);
+  assert.deepEqual(s.byRepeat.overall.A, [1, 2, 3].map(repeat =>
+    ({ repeat, primary: (1 / 3 + 1) / 2, matched: 2, total: 4, micro: .5 })));
   assert.equal(s.overall.C!.primary, 1 / 3);
   assert.equal(s.needsRule.C!.primary, 1);
   assert.equal(s.needsRule.C!.matched, 1);
@@ -63,6 +65,26 @@ test('レビュー平均と全体比、要規則、対応再抽出、過半数�
   // 両方とも甲で各抽出が y のみになる確率は 1/64。次の値は (0 + 1/3) / 2。
   assert.equal(s.primary.estimates.A!.lower, 1 / 6);
   assert.equal(s.primary.estimates.A!.upper, 1);
+});
+
+test('反復ごとの一致率と一致数を手計算と全反復の集計に照らす', () => {
+  const input = fixture();
+  input.runs.get(runKey('z', 'C', 2))!.items[0]!.value = '10';
+  const s = scoreRules(input).summary;
+  assert.deepEqual(s.byRepeat.overall.C, [
+    { repeat: 1, primary: 1 / 3, matched: 2, total: 4, micro: .5 },
+    { repeat: 2, primary: (2 / 3 + 1) / 2, matched: 3, total: 4, micro: .75 },
+    { repeat: 3, primary: 1 / 3, matched: 2, total: 4, micro: .5 },
+  ]);
+  for (const key of ['overall', 'needsRule'] as const) for (const c of s.conditions) {
+    const rows = s.byRepeat[key][c]!;
+    assert.equal(rows.length, 3);
+    assert.ok(rows.every(v => Number.isInteger(v.matched)));
+    for (const field of ['primary', 'matched'] as const) {
+      const mean = rows.reduce((sum, row) => sum + row[field]!, 0) / 3;
+      assert.ok(Math.abs(mean - s[key][c]![field]!) < 1e-12);
+    }
+  }
 });
 
 test('失敗実行は全問不一致、偶数回の半数は不正解、欠落は全件を数えて停止する', () => {
@@ -96,6 +118,8 @@ test('採点可能なセルがない抽出は分母から外す', () => {
   for (const file of input.labels.values()) for (const v of file.values) v.label = 'unknown';
   const s = scoreRules(input).summary;
   assert.equal(s.primary.omittedReviewDraws, 4000);
+  for (const set of Object.values(s.byRepeat))
+    assert.deepEqual(set.A, [1, 2, 3].map(repeat => ({ repeat, primary: null, matched: 0, total: 0, micro: null })));
   assert.equal(s.primary.emptyReplicates, 2000);
   assert.equal(s.primary.estimates.A!.point, null);
   assert.equal(s.gate.numeric.pass, null);
