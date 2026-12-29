@@ -488,6 +488,7 @@ test('セル選択 → PDF に AI 根拠のハイライトを表示 + 判定者�
   // 「根拠を表示」クリック → 出所文書（doc-1）の PDF ペインへ根拠ハイライトが表示される
   await ageRow.locator('.adjudicate__evidence-button').click();
   await expect(page.locator('.pdf-viewer__hl')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.pdf-viewer__paint--active')).toBeVisible();
 
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);

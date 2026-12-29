@@ -22,6 +22,17 @@ import { el } from './dom';
 /** ハイライト色の区分（requirements.md §5-4: 検証済み = 緑 / 未検証 = 黄 / low = 橙） */
 export type ViewerHighlightKind = 'verified' | 'unverified' | 'low';
 
+type PaintKind = ViewerHighlightKind | 'search' | 'active';
+
+// 未検証の項目が残る文を検証済みの緑に見せないよう、塗りだけを下から順に並べる。
+const PAINT_ORDER: Record<PaintKind, number> = {
+  verified: 0,
+  unverified: 1,
+  low: 2,
+  search: 3,
+  active: 4,
+};
+
 export interface ViewerHighlight {
   /** 検証セルのキー（フォーム側との対応付け） */
   id: string;
@@ -53,7 +64,7 @@ export interface PdfViewerHandle {
   search(query: string): void;
   /**
    * 表示中の文書を差し替える（v0.10: study 内の別 PDF へ切替）。ページは 1 に戻し、
-   * 検索状態はクリアする。連番ガード（renderSeq）は維持され、旧文書の遅延描画は破棄される
+   * ハイライトと検索状態はクリアする。連番ガード（renderSeq）は維持され、旧文書の遅延描画は破棄される
    */
   setDocument(document: PdfViewerDocument, pages: readonly TextLayerPage[]): void;
   getCurrentPage(): number;
@@ -132,9 +143,10 @@ export function createPdfViewer(options: PdfViewerOptions): PdfViewerHandle {
 
   // --- 本体 ---------------------------------------------------------------
   const canvas = el('canvas', { className: 'pdf-viewer__canvas' });
+  const paintLayer = el('div', { className: 'pdf-viewer__paint-layer', attributes: { 'aria-hidden': 'true' } });
   let textLayer = el('div', { className: 'pdf-viewer__text-layer textLayer' });
   const overlay = el('div', { className: 'pdf-viewer__overlay' });
-  const pageWrap = el('div', { className: 'pdf-viewer__page' }, [canvas, textLayer, overlay]);
+  const pageWrap = el('div', { className: 'pdf-viewer__page' }, [canvas, paintLayer, textLayer, overlay]);
   const errorEl = el('p', { className: 'pdf-viewer__error', attributes: { role: 'alert' } });
   errorEl.hidden = true;
   // スクロール領域はキーボードで到達可能にする（axe: scrollable-region-focusable。
@@ -209,7 +221,7 @@ export function createPdfViewer(options: PdfViewerOptions): PdfViewerHandle {
     node: HTMLElement,
     page: TextLayerPage,
     rect: { x: number; y: number; width: number; height: number },
-    space: 'user' | 'display' = 'user',
+    space: 'user' | 'display',
   ): void {
     if (space === 'display') {
       // bbox 由来（handoff-scanned-pdf-native-highlight.md §7.4 PR3）: 矩形は既に
@@ -233,11 +245,25 @@ export function createPdfViewer(options: PdfViewerOptions): PdfViewerHandle {
   function renderOverlay(): void {
     const page = currentTextLayerPage();
     overlay.replaceChildren();
+    paintLayer.replaceChildren();
     if (page === null) {
       return;
     }
     pageWrap.style.width = `${page.width * scale}px`;
     pageWrap.style.height = `${page.height * scale}px`;
+    const paints: { kind: PaintKind; node: HTMLElement }[] = [];
+    const place = (
+      node: HTMLElement,
+      kind: PaintKind,
+      rect: HighlightOccurrence['rects'][number],
+      space: 'user' | 'display' = 'user',
+    ): void => {
+      const paint = el('div', { className: `pdf-viewer__paint pdf-viewer__paint--${kind}` });
+      rectStyle(node, page, rect, space);
+      rectStyle(paint, page, rect, space);
+      overlay.append(node);
+      paints.push({ kind, node: paint });
+    };
     for (const highlight of highlights) {
       if (highlight.occurrence.page !== currentPage) {
         continue;
@@ -247,21 +273,24 @@ export function createPdfViewer(options: PdfViewerOptions): PdfViewerHandle {
           className: `pdf-viewer__hl pdf-viewer__hl--${highlight.kind}`,
           attributes: { type: 'button', 'aria-label': t('pdf.highlightAria', { label: highlight.label }) },
         });
-        if (highlight.id === activeId) {
+        const active = highlight.id === activeId;
+        if (active) {
           node.classList.add('pdf-viewer__hl--active');
         }
-        rectStyle(node, page, rect, highlight.occurrence.space ?? 'user');
         node.addEventListener('click', () => options.onHighlightClick?.(highlight.id));
-        overlay.append(node);
+        place(node, active ? 'active' : highlight.kind, rect, highlight.occurrence.space);
       }
     }
     const hit = searchHits[searchIndex];
     if (hit !== undefined && hit.page === currentPage) {
       for (const rect of hit.rects) {
         const node = el('span', { className: 'pdf-viewer__hl pdf-viewer__hl--search' });
-        rectStyle(node, page, rect);
-        overlay.append(node);
+        place(node, 'search', rect);
       }
+    }
+    paints.sort((a, b) => PAINT_ORDER[a.kind] - PAINT_ORDER[b.kind]);
+    for (const paint of paints) {
+      paintLayer.append(paint.node);
     }
   }
 
@@ -415,6 +444,8 @@ export function createPdfViewer(options: PdfViewerOptions): PdfViewerHandle {
       pages = nextPages;
       numPages = nextDocument.numPages;
       currentPage = 1;
+      highlights = [];
+      activeId = null;
       // 文書切替で検索状態はリセット（旧文書のヒットは無意味）
       searchQuery = '';
       searchHits = [];

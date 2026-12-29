@@ -3395,14 +3395,45 @@ section.documents__tiab {
   background: #fff;
   box-shadow: 0 1px 4px rgb(0 0 0 / 20%);
 
-  /* ハイライトの mix-blend-mode: multiply がページ外の背景（.pdf-viewer__scroller の
-     グレー地）と意図せず合成されないよう、新しいスタッキングコンテキストで遮断する
-     （issue #31 C. ハイライトの乗算合成） */
+  /* 塗り層の乗算をページ内に限定し、スクロール領域のグレー地と合成しない（issue #31 C）。 */
   isolation: isolate;
 }
 
 .pdf-viewer__canvas {
   display: block;
+}
+
+/* 各矩形は白地に色を重ねて不透明にし、重なりの最上面だけを PDF に乗算する（issue #31 C）。 */
+.pdf-viewer__paint-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+
+  /* 強制カラーで白地が黒に置き換わると、乗算で文字まで黒く潰れる。 */
+  forced-color-adjust: none;
+}
+
+.pdf-viewer__paint {
+  position: absolute;
+  border-radius: 2px;
+}
+
+.pdf-viewer__paint--verified {
+  background: linear-gradient(var(--color-highlight-verified), var(--color-highlight-verified)) #fff;
+}
+
+.pdf-viewer__paint--unverified {
+  background: linear-gradient(var(--color-highlight-unverified), var(--color-highlight-unverified)) #fff;
+}
+
+.pdf-viewer__paint--low {
+  background: linear-gradient(var(--color-highlight-low-confidence), var(--color-highlight-low-confidence)) #fff;
+}
+
+.pdf-viewer__paint--search,
+.pdf-viewer__paint--active {
+  background: linear-gradient(var(--color-highlight-active), var(--color-highlight-active)) #fff;
 }
 
 /* pdf.js の textLayer 規則。文字配置・回転は viewport が出す属性と変数に従う。 */
@@ -3500,49 +3531,11 @@ section.documents__tiab {
   background: none;
 }
 
-/* 塗りは擬似要素へ分離して下地の文字と乗算合成し、濃い色でも文字が透けて読める
-   ようにする（issue #31 C. ハイライトで文字が見えなくなる問題の根治）。
-   multiply をボタン本体に掛けると選択枠・フォーカスリングまで合成対象になり、
-   暗地（反転表ヘッダ・暗い図版）上で枠ごと黒に潰れて不可視になるため、
-   枠はボタン本体（通常合成）に残し塗りだけを乗算する */
-.pdf-viewer__hl::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  mix-blend-mode: multiply;
-}
-
-.pdf-viewer__hl--verified::before {
-  background: var(--color-highlight-verified);
-}
-
-.pdf-viewer__hl--unverified::before {
-  background: var(--color-highlight-unverified);
-}
-
-.pdf-viewer__hl--low::before {
-  background: var(--color-highlight-low-confidence);
-}
-
+/* 検索の破線枠とフォーカスリングは暗い図版でも見えるよう、乗算せず overlay に残す。
+   選択中は行ごとの枠が引用の文字を横切るのを避け、青の塗りだけで示す（issue #31 D）。 */
 .pdf-viewer__hl--search {
   outline: 1px dashed var(--color-highlight-active-border);
   cursor: default;
-}
-
-.pdf-viewer__hl--search::before {
-  background: var(--color-highlight-active);
-}
-
-/* 選択中は塗りを青で上書きする（issue #31 D. 選択中ハイライトを青に + 検索
-   ヒットとの区別）。kind 別クラスとの優先は定義順ではなくセレクタ詳細度（0,2,0）で
-   符号化し、将来のルール並べ替えで壊れないようにする。
-   枠は持たない — 行ごとの矩形それぞれに枠が付くと文字を横切る線として重なり、
-   引用が読みづらくなるため（verified/unverified と同じく塗りのみ）。検索ヒットとは
-   破線枠の有無で区別する */
-.pdf-viewer__hl.pdf-viewer__hl--active::before {
-  background: var(--color-highlight-active);
 }
 
 .pdf-viewer__error {

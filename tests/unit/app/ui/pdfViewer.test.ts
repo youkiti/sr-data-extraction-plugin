@@ -361,6 +361,74 @@ describe('createPdfViewer', () => {
     await flush();
   });
 
+  function expectPaint(root: HTMLElement, expected: number[]): void {
+    const paints = root.querySelectorAll<HTMLElement>('.pdf-viewer__paint-layer .pdf-viewer__paint');
+    expect(paints).toHaveLength(1);
+    const style = paints[0]!.style;
+    expect(style.cssText).toBe(root.querySelector<HTMLButtonElement>('button.pdf-viewer__hl')!.style.cssText);
+    expect([style.left, style.top, style.width, style.height]).toEqual(expected.map((n) => `${n}px`));
+  }
+
+  test('塗り層は canvas とテキスト層の間にあり、読み上げから除外する', async () => {
+    const viewer = createPdfViewer({ document: makeDocument(), pages: PAGES, renderPage: makeRenderPage().renderPage });
+    const layer = viewer.root.querySelector('.pdf-viewer__paint-layer')!;
+    expect(layer.getAttribute('aria-hidden')).toBe('true');
+    expect(layer.previousElementSibling).toBe(viewer.root.querySelector('canvas'));
+    expect(layer.nextElementSibling).toBe(viewer.root.querySelector('.pdf-viewer__text-layer'));
+    viewer.setHighlights([makeHighlight()], null);
+    expectPaint(viewer.root, [10, 82, 50, 10]);
+    await flush();
+  });
+
+  test('塗りは区分順、ボタンは入力順に並び、検索ヒットにも同じ位置の塗りがある', async () => {
+    const viewer = createPdfViewer({ document: makeDocument(), pages: PAGES, renderPage: makeRenderPage().renderPage });
+    const highlights = [
+      makeHighlight({ id: 'low', kind: 'low' }),
+      makeHighlight({ id: 'active', kind: 'verified' }),
+      makeHighlight({ id: 'verified', kind: 'verified' }),
+      makeHighlight({ id: 'unverified' }),
+    ].map((h) => ({ ...h, label: h.id }));
+    viewer.search('alpha');
+    for (const input of [highlights, [...highlights].reverse()]) {
+      viewer.setHighlights(input, 'active');
+      const paints = viewer.root.querySelectorAll('.pdf-viewer__paint');
+      expect(Array.from(paints, (paint) => paint.className)).toEqual(
+        ['verified', 'unverified', 'low', 'search', 'active'].map((kind) => `pdf-viewer__paint pdf-viewer__paint--${kind}`),
+      );
+      expect(paints[3]!.getAttribute('style')).toBe(viewer.root.querySelector('.pdf-viewer__hl--search')!.getAttribute('style'));
+      const buttons = viewer.root.querySelectorAll('button.pdf-viewer__hl');
+      expect(Array.from(buttons, (button) => button.getAttribute('aria-label'))).toEqual(
+        input.map((h) => `根拠: ${h.label}`),
+      );
+    }
+    await flush();
+  });
+
+  test('一覧の消去・文書変更・ページ送りで古い塗りを残さない（寸法のないページも含む）', async () => {
+    const viewer = createPdfViewer({ document: makeDocument(), pages: PAGES, renderPage: makeRenderPage().renderPage });
+    const paints = () => viewer.root.querySelectorAll('.pdf-viewer__paint');
+    viewer.setHighlights([makeHighlight()], null);
+    expect(paints()).toHaveLength(1);
+    viewer.setHighlights([], null);
+    expect(paints()).toHaveLength(0);
+    viewer.setHighlights([makeHighlight()], 'cell-1');
+    viewer.search('alpha');
+    expect(paints()).toHaveLength(2);
+    viewer.setDocument(makeDocument(3), PAGES);
+    expect(paints()).toHaveLength(0);
+    viewer.setHighlights([makeHighlight()], null);
+    expect(paints()).toHaveLength(1);
+    const next = viewer.root.querySelector<HTMLButtonElement>('.pdf-viewer__next')!;
+    next.click();
+    expect(paints()).toHaveLength(0);
+    viewer.search('gamma');
+    expect(paints()).toHaveLength(1);
+    next.click();
+    expect(viewer.getCurrentPage()).toBe(3);
+    expect(paints()).toHaveLength(0);
+    await flush();
+  });
+
   test('ズーム変更でオーバーレイとページラッパの寸法が変わる', async () => {
     const { renderPage } = makeRenderPage();
     const viewer = createPdfViewer({ document: makeDocument(), pages: PAGES, renderPage });
@@ -369,6 +437,7 @@ describe('createPdfViewer', () => {
     zoom!.value = '1.5';
     zoom!.dispatchEvent(new Event('change'));
     await flush();
+    expectPaint(viewer.root, [15, 123, 75, 15]);
     const rect = viewer.root.querySelector<HTMLElement>('.pdf-viewer__hl');
     expect(rect?.style.left).toBe('15px');
     // top = (792 - 700 - 10) * 1.5
@@ -438,6 +507,7 @@ describe('createPdfViewer', () => {
       ],
       null,
     );
+    expectPaint(viewer.root, [200, 100, 50, 10]);
     const rect = viewer.root.querySelector<HTMLElement>('.pdf-viewer__hl');
     // left = 生 y / top = 生 x、幅と高さは入れ替わる
     expect(rect?.style.left).toBe('200px');
@@ -489,6 +559,7 @@ describe('createPdfViewer', () => {
       ],
       null,
     );
+    expectPaint(viewer.root, [50, 20, 30, 40]);
     const rect = viewer.root.querySelector<HTMLElement>('.pdf-viewer__hl');
     // toDisplayRect(90°) を通していれば { left: 20, top: 50, width: 40, height: 30 } になるはずだが、
     // 'display' 空間はそのまま（scale=1 なので無変換）で配置される

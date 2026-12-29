@@ -885,6 +885,78 @@ function ratioFromBasis(value: string): number {
   return parseFloat(match[1] as string);
 }
 
+/** 同じ引用の先頭ボタンを撮影範囲に使う。塗り層がない場合も overlay だけで比較できる。 */
+async function highlightPixels(page: Page, hideHighlights = false) {
+  const png = await page.locator('button.pdf-viewer__hl').first().screenshot({
+    scale: 'css',
+    style: hideHighlights ? '.pdf-viewer__paint-layer, .pdf-viewer__overlay { opacity: 0 !important; }' : '',
+  });
+  return page.evaluate(async (bytes) => {
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }));
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    // 角丸と撮影時の座標の丸めを避け、内側の最暗画素を文字、最明画素を地の色とする。
+    const { data } = ctx.getImageData(2, 2, canvas.width - 4, canvas.height - 4);
+    let darkest = 255;
+    let brightest = -1;
+    let background: number[] = [];
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i]!;
+      const g = data[i + 1]!;
+      const b = data[i + 2]!;
+      const brightness = (r + g + b) / 3;
+      darkest = Math.min(darkest, brightness);
+      if (brightness > brightest) {
+        brightest = brightness;
+        background = [r, g, b];
+      }
+    }
+    return { darkest, background };
+  }, Array.from(png));
+}
+
+test('同じ文の引用が 1 件でも 6 件でも文字と地の色を保ち、選択中の青が優先する', async ({ page, context }) => {
+  async function measure(target: Page, count: number) {
+    // 初期フォーカスの項目だけ引用なしにし、残りの引用はすべて未検証の黄で表示する。
+    const schemaRows = Array.from({ length: count + 1 }, (_, i) => [
+      '1', `f-${i}`, String(i + 1), 'results', `field_${i}`, `項目${i}`, ...STUDY_FIELD_ROW.slice(6),
+    ]);
+    const evidenceRows = schemaRows.map((_, i) => [
+      `ev-${i}`, 'run-1', 'study-1', `f-${i}`, 'doc-1', '-', '12', 'FALSE',
+      ...(i === 0 ? ['', '', 'high', ''] : [QUOTE, '1', 'high', 'exact']),
+    ]);
+    await setupRoutes(target, { schemaRows, evidenceRows });
+    await initApp(target, '#/verify?study=study-1');
+    await expect(target.locator('.pdf-viewer__hl--unverified')).toHaveCount(count, { timeout: 15_000 });
+    await expect(target.locator('.pdf-viewer__hl--active')).toHaveCount(0);
+    // ボタンは PDF の描画より先に現れるので、元の文字が見えるまで待つ。
+    await expect.poll(async () => (await highlightPixels(target, true)).darkest, { timeout: 15_000 })
+      .toBeLessThan(30);
+    const original = await highlightPixels(target, true);
+    const painted = await highlightPixels(target);
+    expect(Math.abs(painted.darkest - original.darkest)).toBeLessThanOrEqual(5);
+    return painted.background;
+  }
+
+  function expectColor(actual: number[], expected: number[]): void {
+    expect(actual).toHaveLength(3);
+    expected.forEach((value, i) => expect(Math.abs(actual[i]! - value)).toBeLessThanOrEqual(2));
+  }
+
+  const single = await measure(page, 1);
+  expectColor(single, [255, 239, 185]);
+  const multiple = await context.newPage();
+  expectColor(await measure(multiple, 6), single);
+  // 先頭の引用を選び、その後ろに未検証のボタンが残る状態で測る。
+  await multiple.locator('#verify-focus-matrix tr', { hasText: '項目1' }).locator('.focus-card__matrix-btn').click();
+  await expect(multiple.locator('button.pdf-viewer__hl').first()).toHaveClass(/pdf-viewer__hl--active/);
+  expectColor((await highlightPixels(multiple)).background, [175, 206, 247]);
+});
+
 test('一覧 + 検証フロー: 進捗チップ → ハイライト → 承認 → Decisions 追記 → セレクタ切替の hash 同期', async ({ page }) => {
   const { appendUrls } = await setupRoutes(page, {
     schemaRows: [STUDY_FIELD_ROW],
@@ -3019,6 +3091,7 @@ test('論文への質問: 引用照合・PDFジャンプ・判定の印・本文
   );
   await page.locator('.ask-paper__citation').click();
   await expect(page.locator('.pdf-viewer__hl[aria-label*="質問の回答の引用"]')).toBeVisible();
+  await expect(page.locator('.pdf-viewer__paint--active')).toBeVisible();
   await page.locator('.verify__action--accept').click();
   await expect.poll(() => decisionBodies.length).toBe(1);
   expect(decisionBodies[0]?.[SHEET_HEADERS.Decisions.indexOf('note')]).toBe('[chat-assist]');
