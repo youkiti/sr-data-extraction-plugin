@@ -25,8 +25,7 @@
   --color-status-not-reported-border: #ab47bc;
 
   /* quote ハイライト（検証済み = 緑系 / 未検証 = 黄系 / low confidence = 橙系）。
-     alpha は .pdf-viewer__hl の mix-blend-mode: multiply を前提に据え置き（issue #31 C）
-     — 乗算合成により濃さに関わらず下地の文字が構造的に読めるため、透過率の調整は不要 */
+     白地に重ねたときの色をこの透過率で決め、塗り層全体を PDF に 1 回だけ乗算する（issue #31 C）。 */
   --color-highlight-verified: rgb(46 160 100 / 35%);
   --color-highlight-unverified: rgb(255 214 79 / 40%);
   --color-highlight-low-confidence: rgb(255 152 0 / 40%);
