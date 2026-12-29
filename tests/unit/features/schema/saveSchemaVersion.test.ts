@@ -9,6 +9,7 @@ import {
 } from '../../../../src/features/schema/schemaRepository';
 import { appendSchemaOutcomes } from '../../../../src/features/schema/schemaOutcomeRepository';
 import type { SchemaEditorRow } from '../../../../src/features/schema/types';
+import { setUiLanguage } from '../../../../src/lib/i18n';
 
 jest.mock('../../../../src/features/schema/schemaRepository', () => ({
   appendSchemaFields: jest.fn(),
@@ -305,13 +306,29 @@ describe('途中で保存に失敗したとき', () => {
     expect(appendSchemaOutcomes).not.toHaveBeenCalled();
   });
 
-  test.each([new Error('切断'), '切断'])('版の失敗でアウトカムを書かず再読込を促す（%p）', async (cause) => {
+  test.each([new Error('切断'), '切断'])('版の失敗でアウトカムを書かずそのまま再確定を促す（%p）', async (cause) => {
     appendVersionMock.mockRejectedValueOnce(cause);
     await expect(saveSchemaVersion(params, { google })).rejects.toMatchObject({
-      message: '版 2 の記録の保存に失敗しました。ページを読み込み直して現行の版を確かめてから、もう一度確定してください（切断）',
+      message: '版 2 の記録を保存できたか確かめられませんでした。編集中の内容は残っています。このままもう一度確定してください（切断）。保存できていた場合は同じ内容の版が 2 つできますが、新しい方が使われます',
       cause,
     });
     expect(appendFieldsMock).toHaveBeenCalledTimes(1);
     expect(appendSchemaOutcomes).not.toHaveBeenCalled();
+  });
+
+  test('英語表示では項目と版の保存失敗を英語で案内する', async () => {
+    setUiLanguage('en');
+    try {
+      appendFieldsMock.mockRejectedValueOnce(new Error('429'));
+      await expect(saveSchemaVersion(params, { google })).rejects.toMatchObject({
+        message: 'Could not save the fields of the table design. The current version has not changed. Confirm again (429)',
+      });
+      appendVersionMock.mockRejectedValueOnce(new Error('timeout'));
+      await expect(saveSchemaVersion(params, { google })).rejects.toMatchObject({
+        message: 'Could not confirm whether version 2 was recorded. Your edits are still here. Confirm again without reloading the page (timeout). If it was in fact saved, you will have two versions with the same content, and the newer one is used',
+      });
+    } finally {
+      setUiLanguage('ja');
+    }
   });
 });

@@ -6,6 +6,7 @@ import type { SchemaField } from '../../domain/schemaField';
 import type { SchemaOutcome } from '../../domain/schemaOutcome';
 import { isOutcomesPerRequest, type OutcomesPerRequest, type SchemaCreatedByType, type SchemaVersion } from '../../domain/schemaVersion';
 import type { GoogleApiDeps } from '../../lib/google/types';
+import { t } from '../../lib/i18n';
 import { nowIso8601 } from '../../utils/iso8601';
 import { generateUuid } from '../../utils/uuid';
 import {
@@ -126,13 +127,13 @@ export async function saveSchemaVersion(
     await appendSchemaFields(params.spreadsheetId, fields, deps.google);
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    throw new Error(`表のデザインの項目の保存に失敗しました。現行の版は変わっていません。もう一度確定してください（${message}）`, { cause });
+    throw new Error(t('schema.errSaveFields', { detail: message }), { cause });
   }
   try {
     await appendSchemaVersion(params.spreadsheetId, version, deps.google);
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    throw new Error(`版 ${schemaVersion} の記録の保存に失敗しました。ページを読み込み直して現行の版を確かめてから、もう一度確定してください（${message}）`, { cause });
+    throw new Error(t('schema.errSaveVersion', { version: schemaVersion, detail: message }), { cause });
   }
   // isOutcomeListMode は全版のアウトカム行の有無だけを見る。版のない行で
   // 論文単位モードが一覧モードに変わらないよう、アウトカムは版の記録後に書く。

@@ -1636,6 +1636,10 @@ export const jaApp = {
   'schema.toastRedrafted':
     'AI が再ドラフトしました（追加 {added} 件 / 変更 {changed} 件 / 削除候補 {removed} 件）。差分を確認してください',
   'schema.errNoRows': '表のデザイン項目が 1 件もありません',
+  'schema.errSaveFields':
+    '表のデザインの項目の保存に失敗しました。現行の版は変わっていません。もう一度確定してください（{detail}）',
+  'schema.errSaveVersion':
+    '版 {version} の記録を保存できたか確かめられませんでした。編集中の内容は残っています。このままもう一度確定してください（{detail}）。保存できていた場合は同じ内容の版が 2 つできますが、新しい方が使われます',
   'schema.toastConfirmed': '表のデザイン v{version} を確定しました（{n} 項目）',
   'protocol.toastSaved': 'プロトコル v{version} を保存しました',
   'pilot.toastMax3': 'パイロット対象は 3 study までです',
