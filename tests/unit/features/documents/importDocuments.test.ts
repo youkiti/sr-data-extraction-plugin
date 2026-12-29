@@ -8,6 +8,7 @@ import {
   type ImportSelection,
 } from '../../../../src/features/documents/importDocuments';
 import { copyFile, getFileBinary, uploadBinaryFile, uploadTextFile } from '../../../../src/lib/google/drive';
+import { md5Hex } from '../../../../src/utils/md5';
 import { GoogleApiError, type GoogleApiDeps } from '../../../../src/lib/google/types';
 
 jest.mock('../../../../src/features/documents/documentRepository');
@@ -34,6 +35,7 @@ function makeDeps(overrides: Partial<Parameters<typeof importDocuments>[1]> = {}
   let uuidCount = 0;
   return {
     google: GOOGLE,
+    extractPdfPages: jest.fn(),
     loadPdf: jest.fn(),
     newUuid: () => `u${++uuidCount}`,
     now: () => 'NOW',
@@ -288,7 +290,7 @@ describe('importDocuments（Drive Picker 経由）', () => {
     mockedCopy.mockRejectedValue(new Error('boom'));
     const failedAll = await importDocuments(
       baseParams([driveSelection('src-1', 'a.pdf')]),
-      { google: GOOGLE, loadPdf: jest.fn() },
+      { google: GOOGLE, loadPdf: jest.fn(), extractPdfPages: jest.fn() },
     );
     expect(failedAll.imported).toEqual([]);
     expect(mockedAppend).not.toHaveBeenCalled();
@@ -297,6 +299,7 @@ describe('importDocuments（Drive Picker 経由）', () => {
     mockedCopy.mockResolvedValue({ id: 'copy-1', webViewLink: 'w' });
     const ok = await importDocuments(baseParams([driveSelection('src-1', 'a.pdf')]), {
       google: GOOGLE,
+      extractPdfPages: jest.fn(),
       loadPdf: jest.fn(),
     });
     expect(ok.imported[0]?.documentId).toMatch(/^[0-9a-f]{8}-/);
@@ -351,5 +354,89 @@ describe('importDocuments（ローカル D&D / ファイル選択経由）', () 
     expect(result.imported).toHaveLength(2);
     expect(result.imported[0]).toMatchObject({ sourceFileId: 'src-1', driveFileId: 'copy-1' });
     expect(result.imported[1]).toMatchObject({ sourceFileId: null, driveFileId: 'upload-1' });
+  });
+});
+
+describe('ページ指定の取り込み', () => {
+  const pageRange = { label: '1-2,5', count: 3, total: 21, includePages: [[0, 1], 4] };
+
+  test.each([driveSelection('src-1', '[12345678] 抄録.PDF'), localSelection('[12345678] 抄録.PDF')])(
+    '原本の代わりに切り出し分を保存し、出所とページを残す（$key）',
+    async (selection) => {
+      const output = new ArrayBuffer(3);
+      const destroy = jest.fn();
+      const loadPdf = jest.fn().mockResolvedValue({ numPages: 3, destroy });
+      const extractPdfPages = jest.fn().mockResolvedValue(output);
+      mockedExtract.mockResolvedValueOnce({
+        pages: [], textStatus: 'no_text_layer', pageCount: 3, charCount: 0, serializedText: null,
+      });
+      const result = await importDocuments(baseParams([{ ...selection, pageRange }]), makeDeps({ loadPdf, extractPdfPages }));
+      expect(mockedCopy).not.toHaveBeenCalled();
+      if (selection.source.kind === 'drive') {
+        expect(mockedBinary).toHaveBeenCalledWith('src-1', GOOGLE);
+      } else {
+        expect(mockedBinary).not.toHaveBeenCalled();
+        expect(extractPdfPages.mock.calls[0]?.[0]).not.toBe(PDF_BYTES);
+      }
+      expect(extractPdfPages).toHaveBeenCalledWith(PDF_BYTES, [[0, 1], 4]);
+      expect(loadPdf.mock.calls[0]?.[0]).not.toBe(output);
+      expect(destroy).toHaveBeenCalled();
+      const filename = '[12345678] 抄録 (p. 1-2, 5).PDF';
+      expect(mockedUploadBinary).toHaveBeenCalledWith({ name: filename, data: output, parentId: 'folder-docs' }, GOOGLE);
+      expect(mockedExtract).toHaveBeenCalledWith(output, { loadPdf });
+      expect(result.imported[0]).toMatchObject({
+        filename, sourceFileId: selection.sourceFileId, pageCount: 3, note: 'pdf_pages=1-2,5/21',
+      });
+    },
+  );
+
+  test.each([driveSelection('src-1', 'a.pdf'), localSelection('a.pdf')])(
+    '切り出し結果が既存の凍結コピーと同じならアップロードしない（$key）',
+    async (selection) => {
+      const output = new ArrayBuffer(3);
+      const result = await importDocuments(
+        { ...baseParams([{ ...selection, pageRange }]), knownMd5: new Set([md5Hex(output)]) },
+        makeDeps({
+          extractPdfPages: jest.fn().mockResolvedValue(output),
+          loadPdf: jest.fn().mockResolvedValue({ numPages: 3, destroy: jest.fn() }),
+        }),
+      );
+      expect(result.duplicateKeys).toEqual([selection.key]);
+      expect(result.failures).toEqual([]);
+      expect(mockedUploadBinary).not.toHaveBeenCalled();
+      expect(mockedAppend).not.toHaveBeenCalled();
+    },
+  );
+
+  test('同じ回で切り出し結果が重なる分だけをスキップし、別ページは取り込む', async () => {
+    const duplicate = localSelection('b.pdf');
+    const result = await importDocuments(
+      baseParams([
+        { ...driveSelection('src-1', 'a.pdf'), pageRange },
+        { ...duplicate, pageRange },
+        { ...localSelection('c.pdf'), pageRange: { ...pageRange, label: '6-8', includePages: [[5, 7]] } },
+      ]),
+      makeDeps({
+        extractPdfPages: jest.fn()
+          .mockResolvedValueOnce(new ArrayBuffer(3))
+          .mockResolvedValueOnce(new ArrayBuffer(3))
+          .mockResolvedValueOnce(new Uint8Array([1, 2, 3]).buffer),
+        loadPdf: jest.fn().mockResolvedValue({ numPages: 3, destroy: jest.fn() }),
+      }),
+    );
+    expect(result.duplicateKeys).toEqual([duplicate.key]);
+    expect(result.imported.map((doc) => doc.note)).toEqual(['pdf_pages=1-2,5/21', 'pdf_pages=6-8/21']);
+    expect(mockedUploadBinary).toHaveBeenCalledTimes(2);
+  });
+
+  test('ページ数が一致しなければ extract 失敗として保存前に止める', async () => {
+    const deps = makeDeps({
+      extractPdfPages: jest.fn().mockResolvedValue(new ArrayBuffer(2)),
+      loadPdf: jest.fn().mockResolvedValue({ numPages: 2, destroy: jest.fn() }),
+    });
+    const result = await importDocuments(baseParams([{ ...localSelection('a.pdf'), pageRange }]), deps);
+    expect(result.failures[0]).toMatchObject({ stage: 'extract' });
+    expect(mockedUploadBinary).not.toHaveBeenCalled();
+    expect(mockedAppend).not.toHaveBeenCalled();
   });
 });

@@ -324,6 +324,7 @@ function createFakeDeps(values: string[][]): { deps: AppDeps; fetchMock: jest.Mo
       addExternalMessageListener: jest.fn(() => () => undefined),
       addTabRemovedListener: jest.fn(() => () => undefined),
     },
+    extractPdfPages: jest.fn(),
     loadPdf: async () => {
       throw new Error('pdf not available in test');
     },
@@ -900,6 +901,29 @@ describe('bootstrapApp', () => {
     (document.getElementById('documents-import') as HTMLButtonElement).click();
     await flush();
     expect(toastTexts()).toContain('Drive Picker を開けませんでした: picker offline');
+  });
+
+  test('#/documents のページ入力は再描画後も値とフォーカスを保つ', async () => {
+    const stub = createWindowStub({ currentProject: PROJECT, home: COUNTS_LOADED });
+    const { deps } = createFakeDeps([[...SHEET_HEADERS.Documents]]);
+    const store = (await bootstrapApp(asWindow(stub), deps))!;
+    stub.location.hash = '#/documents';
+    stub.fireHashChange();
+    await flush();
+    store.setState({
+      documents: {
+        ...store.getState().documents,
+        importing: true,
+        pageRangeDialog: { rows: [{ key: 'a', filename: 'a.pdf', total: 21, mode: 'pages', input: '', error: null }] },
+      },
+    });
+    const input = document.getElementById('page-range-0-input') as HTMLInputElement;
+    input.focus();
+    input.value = '1-2';
+    input.dispatchEvent(new Event('input'));
+    await flush();
+    expect(store.getState().documents.pageRangeDialog?.rows[0]?.input).toBe('1-2');
+    expect(document.activeElement).toBe(document.getElementById('page-range-0-input'));
   });
 
   test('#/documents のローカルファイル入力は importFromFiles へ配線されている（非 PDF 除外のトースト経路）', async () => {

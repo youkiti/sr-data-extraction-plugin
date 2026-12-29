@@ -102,3 +102,14 @@ export async function loadDisposablePdf(data: ArrayBuffer): Promise<DisposablePd
     destroy: () => doc.loadingTask.destroy(),
   };
 }
+
+/** 指定したページ（0 始まり）のみを独立した PDF にする。 */
+export async function extractPdfPages(data: ArrayBuffer, includePages: (number | number[])[]): Promise<ArrayBuffer> {
+  const pdf = await loadPdf(data);
+  try {
+    const bytes = await pdf.extractPages([{ document: null, includePages }]);
+    return new Uint8Array(bytes).buffer;
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+}

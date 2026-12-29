@@ -7,8 +7,12 @@ import { DEFAULT_DOCUMENT_ROLE, type DocumentRecord } from '../../domain/documen
 import type { StudyRecord } from '../../domain/study';
 import { copyFile, getFileBinary, uploadBinaryFile, uploadTextFile } from '../../lib/google/drive';
 import { GoogleApiError, googleApiErrorReasons, type GoogleApiDeps } from '../../lib/google/types';
+import { t } from '../../lib/i18n';
 import { nowIso8601 } from '../../utils/iso8601';
+import { md5Hex } from '../../utils/md5';
 import { generateUuid } from '../../utils/uuid';
+import { countPages, readSource } from './findLongPdfs';
+import { pageRangeNote, type PageRange } from './pageRange';
 import { detectRegistrationId } from './detectRegistrationId';
 import { detectPreviewWatermark } from './detectPreviewWatermark';
 import { appendDocuments } from './documentRepository';
@@ -25,6 +29,7 @@ export interface ImportSelection {
   filename: string;
   /** Documents.source_file_id。ローカル取り込みは出所 Drive ファイルが無いため null */
   sourceFileId: string | null;
+  pageRange?: PageRange;
   source: { kind: 'drive'; fileId: string } | { kind: 'local'; data: ArrayBuffer };
 }
 
@@ -59,6 +64,8 @@ export interface ImportDocumentsParams {
   /** プロジェクトの extracted_texts/ フォルダ ID */
   extractedTextsFolderId: string;
   selections: readonly ImportSelection[];
+  /** 既存の凍結コピーの MD5（ページ指定時の照合用） */
+  knownMd5?: ReadonlySet<string>;
   /** Documents.imported_by（ログイン中ユーザーの email） */
   importedBy: string;
 }
@@ -67,6 +74,7 @@ export interface ImportDocumentsDeps {
   google: GoogleApiDeps;
   /** lib/pdf/loadPdf.ts を注入する（テストは fake で完結） */
   loadPdf: (data: ArrayBuffer) => Promise<DisposablePdfDocument>;
+  extractPdfPages: (data: ArrayBuffer, includePages: PageRange['includePages']) => Promise<ArrayBuffer>;
   newUuid?: () => string;
   now?: () => string;
   onProgress?: (progress: ImportProgress) => void;
@@ -80,6 +88,8 @@ export interface ImportDocumentsResult {
   /** Documents タブへ追記済みのレコード（取り込み順） */
   imported: DocumentRecord[];
   failures: ImportFailure[];
+  /** 切り出した PDF が重複していた選択のキー */
+  duplicateKeys: string[];
 }
 
 /** study_label の初期値はファイル名（拡張子抜き）。AI 提案（suggest_study_label）は後続対応 */
@@ -108,12 +118,18 @@ export async function importDocuments(
   // imported と同じ添字で進捗キーを持つ（DocumentRecord は key を持たないため段階 3 の失敗記録に使う）
   const importedKeys: string[] = [];
   const failures: ImportFailure[] = [];
+  const duplicateKeys: string[] = [];
+  const knownMd5 = new Set(params.knownMd5);
 
   for (const [fileIndex, selection] of params.selections.entries()) {
+    const range = selection.pageRange;
+    const filename = range
+      ? selection.filename.replace(/(\.pdf)?$/i, ` (p. ${range.label.replaceAll(',', ', ')})$1`)
+      : selection.filename;
     const fail = (stage: ImportStage, err: unknown): void => {
       failures.push({
         key: selection.key,
-        filename: selection.filename,
+        filename,
         stage,
         detail: toDetail(err),
       });
@@ -123,35 +139,53 @@ export async function importDocuments(
         key: selection.key,
         fileIndex,
         totalFiles: params.selections.length,
-        filename: selection.filename,
+        filename,
         stage,
       });
     };
 
-    // 段階 1: documents/ へコピー（Drive）または新規アップロード（ローカル）し、
+    // 段階 1: documents/ へコピー（Drive）または新規アップロード（ローカル・ページ指定）し、
     // 以後はその結果（凍結スナップショット）だけを参照する
     notify('copy');
     let driveFileId: string;
     let pdfData: ArrayBuffer;
+    let rangeMd5: string | undefined;
+    let stage: ImportStage = 'copy';
     try {
-      if (selection.source.kind === 'drive') {
+      if (!range && selection.source.kind === 'drive') {
         const copied = await copyFile(
           selection.source.fileId,
-          { name: selection.filename, parentId: params.documentsFolderId },
+          { name: filename, parentId: params.documentsFolderId },
           deps.google,
         );
         driveFileId = copied.id;
         pdfData = await getFileBinary(copied.id, deps.google);
       } else {
-        pdfData = selection.source.data;
+        const original = await readSource(selection.source, deps);
+        if (range) {
+          stage = 'extract';
+          pdfData = await deps.extractPdfPages(original, range.includePages);
+          // アップロード前に出力を開き直す。検査用のコピーだけを worker へ渡す。
+          if ((await countPages(pdfData.slice(0), deps)) !== range.count) {
+            throw new Error(t('documents.pageMismatch'));
+          }
+          rangeMd5 = md5Hex(pdfData);
+          if (knownMd5.has(rangeMd5)) {
+            duplicateKeys.push(selection.key);
+            continue;
+          }
+          stage = 'copy';
+        } else {
+          pdfData = original;
+        }
         const uploaded = await uploadBinaryFile(
-          { name: selection.filename, data: pdfData, parentId: params.documentsFolderId },
+          { name: filename, data: pdfData, parentId: params.documentsFolderId },
           deps.google,
         );
         driveFileId = uploaded.id;
       }
     } catch (err) {
-      fail('copy', err);
+      fail(stage, err);
       continue;
     }
 
@@ -193,7 +227,7 @@ export async function importDocuments(
     importedStudies.push({
       studyId,
       reviewSet: null,
-      studyLabel: defaultStudyLabel(selection.filename),
+      studyLabel: defaultStudyLabel(filename),
       registrationId,
       createdAt: now(),
       createdBy: params.importedBy,
@@ -205,7 +239,7 @@ export async function importDocuments(
       documentRole: DEFAULT_DOCUMENT_ROLE,
       driveFileId,
       sourceFileId: selection.sourceFileId,
-      filename: selection.filename,
+      filename,
       pmid: null,
       doi: null,
       textRef,
@@ -214,15 +248,17 @@ export async function importDocuments(
       charCount,
       importedAt: now(),
       importedBy: params.importedBy,
-      note: null,
+      note: range ? pageRangeNote(range) : null,
       excluded: false,
       exclusionReason: null,
       exclusionNote: null,
       excludedAt: null,
     });
+    // 先行分が失敗した場合は後続の同じ内容を取り込めるようにする。
+    if (rangeMd5 !== undefined) knownMd5.add(rangeMd5);
     importedKeys.push(selection.key);
     if (preview) {
-      previewFilenames.push(selection.filename);
+      previewFilenames.push(filename);
     }
   }
 
@@ -243,9 +279,9 @@ export async function importDocuments(
           detail: toDetail(err),
         });
       });
-      return { importedStudies: [], imported: [], failures, previewFilenames: [] };
+      return { importedStudies: [], imported: [], failures, duplicateKeys, previewFilenames: [] };
     }
   }
 
-  return { importedStudies, imported, failures, previewFilenames };
+  return { importedStudies, imported, failures, duplicateKeys, previewFilenames };
 }

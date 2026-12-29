@@ -685,6 +685,13 @@
   max-width: 560px;
 }
 
+.documents__page-range {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .documents__merge-warning {
   color: var(--color-danger);
   font-weight: 700;

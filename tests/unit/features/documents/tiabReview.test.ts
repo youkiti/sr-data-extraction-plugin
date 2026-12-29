@@ -486,6 +486,43 @@ describe('planTiabImport', () => {
     expect(plan.phase).toBe('fulltext');
   });
 
+  test.each([
+    [2, 2],
+    [2, 1],
+    [1, 2],
+  ])('同じ原本を指す include が %i 件、切り出し文書が %i 件なら原本 ID では結び付けない', (refs, docs) => {
+    const plan = planTiabImport({
+      adopted: adoptedOf(Array.from({ length: refs }, (_, i) => makeRef({
+        refId: 'ref-' + i, pmid: String(i), fulltextUrl: 'https://drive.google.com/file/d/src-1/view',
+      }))),
+      studies: [makeStudy()],
+      documents: Array.from({ length: docs }, (_, i) => makeDoc({
+        documentId: 'doc-' + i, note: `pdf_pages=${i + 1}/21`,
+      })),
+    });
+    expect(plan.items.map((item) => item.status)).toEqual(Array(refs).fill('unmatched'));
+    expect(plan.studyUpdates).toEqual([]);
+    expect(plan.documentUpdates).toEqual([]);
+  });
+
+  test('切り出し文書と include が一対一なら原本 ID で照合する', () => {
+    const ref = makeRef({ fulltextUrl: 'https://drive.google.com/file/d/src-1/view', pmid: '123' });
+    const doc = makeDoc({ note: 'pdf_pages=1/21' });
+    const plan = planTiabImport({ adopted: adoptedOf([ref]), studies: [makeStudy()], documents: [doc] });
+    expect(plan.documentUpdates).toEqual([{ ...doc, pmid: '123' }]);
+  });
+
+  test('原本が共通でもファイル名タグのある切り出し文書は該当する include に結び付く', () => {
+    const fulltextUrl = 'https://drive.google.com/file/d/src-1/view';
+    const doc = makeDoc({ filename: '抄録 [abcdef12] (p. 2).pdf', note: 'pdf_pages=2/21' });
+    const plan = planTiabImport({
+      adopted: adoptedOf([makeRef({ fulltextUrl, pmid: '111' }), makeRef({ fulltextUrl, refId: 'abcdef123', pmid: '222' })]),
+      studies: [makeStudy()],
+      documents: [doc],
+    });
+    expect(plan.documentUpdates).toEqual([{ ...doc, pmid: '222' }]);
+  });
+
   test('ファイル名の [ref_id 先頭 8 桁] タグで突き合わせる', () => {
     const ref = makeRef({ refId: 'abcdef1234567890' });
     const doc = makeDoc({ filename: 'Effect of X on Y [abcdef12].pdf', sourceFileId: null });

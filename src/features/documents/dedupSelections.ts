@@ -13,6 +13,7 @@ import type { DocumentRecord } from '../../domain/document';
 import { getFileMd5, listFolderPdfs } from '../../lib/google/drive';
 import type { GoogleApiDeps } from '../../lib/google/types';
 import { md5Hex } from '../../utils/md5';
+import { readPageRangeNote } from './pageRange';
 import type { ImportSelection } from './importDocuments';
 
 /** スキップ理由（ui-states.md §3「重複スキップ」） */
@@ -36,6 +37,8 @@ export interface DedupSelectionsResult {
   accepted: ImportSelection[];
   /** 重複のためスキップした選択 */
   skipped: SkippedSelection[];
+  /** 切り出し後の照合用。今回選択された原本は含めない */
+  knownMd5: ReadonlySet<string>;
 }
 
 export interface DedupSelectionsParams {
@@ -43,7 +46,7 @@ export interface DedupSelectionsParams {
   /** 既存の Documents 一覧（source_file_id / drive_file_id の突き合わせ元） */
   existingDocuments: readonly DocumentRecord[];
   /** プロジェクトの documents/ フォルダ ID（凍結コピーの md5 一覧の取得元） */
-  documentsFolderId: string;
+  documentsFolderId: string | null;
 }
 
 export interface DedupSelectionsDeps {
@@ -64,6 +67,8 @@ export async function dedupSelections(
   // ① 同一 Drive ファイルの再取り込み（API 呼び出しなしで判定できるため先に済ませる）
   const existingSourceIds = new Set(
     params.existingDocuments
+      // 切り出し分しかない場合は同じ原本から別の論文も取り込める。
+      .filter((doc) => readPageRangeNote(doc.note) === null)
       .map((doc) => doc.sourceFileId)
       .filter((id): id is string => id !== null),
   );
@@ -76,13 +81,13 @@ export async function dedupSelections(
     }
   }
   if (contentCandidates.length === 0) {
-    return { accepted, skipped };
+    return { accepted, skipped, knownMd5: new Set<string>() };
   }
 
   // ② 内容同一（md5）。既存の凍結コピーの md5 集合を 1 回の files.list で取得する
   //   （既存 0 件なら Drive を読まない = 初回取り込みに余計な API 呼び出しを足さない）
   const knownMd5 = new Set<string>();
-  if (params.existingDocuments.length > 0) {
+  if (params.existingDocuments.length > 0 && params.documentsFolderId !== null) {
     const frozenCopyIds = new Set(params.existingDocuments.map((doc) => doc.driveFileId));
     const entries = await listFolderPdfs(params.documentsFolderId, deps.google);
     for (const entry of entries) {
@@ -91,6 +96,7 @@ export async function dedupSelections(
       }
     }
   }
+  const frozenMd5 = new Set(knownMd5);
   for (const selection of contentCandidates) {
     const md5 =
       selection.source.kind === 'drive'
@@ -106,5 +112,5 @@ export async function dedupSelections(
     }
     accepted.push(selection);
   }
-  return { accepted, skipped };
+  return { accepted, skipped, knownMd5: frozenMd5 };
 }

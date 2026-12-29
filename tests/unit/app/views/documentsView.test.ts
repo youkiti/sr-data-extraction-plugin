@@ -76,6 +76,7 @@ function makeCtx(): { ctx: ViewContext; callbacks: jest.Mocked<DocumentsViewCall
     onOpenMerge: jest.fn(),
     onOpenMergeCandidate: jest.fn(),
     onIgnoreCandidate: jest.fn(),
+    onPageRange: jest.fn(),
     onUpdateMergeLabel: jest.fn(),
     onUpdateMergeRegistration: jest.fn(),
     onConfirmMerge: jest.fn(),
@@ -1647,4 +1648,38 @@ describe('統合時の担当セット選択', () => {
       renderDocumentsView(state, ctx).querySelectorAll('#merge-review-set option'),
     ).toHaveLength(2);
   });
+});
+
+test('確認中の進捗・ページ指定の初期値・行別エラー・操作を表示する', () => {
+  const { ctx, callbacks } = makeCtx();
+  const state = makeState({
+    importing: true,
+    importRows: [{ key: 'd', filename: 'd.pdf', status: 'check', detail: null }],
+    pageRangeDialog: { rows: [
+      { key: 'a', filename: 'a.pdf', total: 21, mode: 'all', input: '', error: null },
+      { key: 'b', filename: 'b.pdf', total: 22, mode: 'pages', input: 'x', error: 'format' },
+      { key: 'c', filename: 'c.pdf', total: 23, mode: 'pages', input: '24', error: 'bounds' },
+    ] },
+  });
+  const view = renderDocumentsView(state, ctx);
+  expect(view.textContent).toContain('ページ数を確認中…');
+  const dialog = view.querySelector('#page-range-dialog')!;
+  expect(dialog.getAttribute('role')).toBe('alertdialog');
+  expect(dialog.textContent).toContain('a.pdf（全 21 ページ）');
+  expect(dialog.querySelector<HTMLInputElement>('#page-range-0-all')?.checked).toBe(true);
+  expect(dialog.querySelector<HTMLInputElement>('#page-range-0-input')?.disabled).toBe(true);
+  expect(dialog.querySelector('#page-range-1-error')?.textContent).toContain('1-2, 5');
+  expect(dialog.querySelector('#page-range-2-error')?.textContent).toContain('1〜23');
+  dialog.querySelector('#page-range-0-pages')!.dispatchEvent(new Event('change'));
+  expect(callbacks.onPageRange).toHaveBeenCalledWith({ key: 'a', patch: { mode: 'pages' } });
+  const input = dialog.querySelector<HTMLInputElement>('#page-range-1-input')!;
+  expect(input.disabled).toBe(false);
+  expect(input.value).toBe('x');
+  input.value = '1-2';
+  input.dispatchEvent(new Event('input'));
+  expect(callbacks.onPageRange).toHaveBeenCalledWith({ key: 'b', patch: { input: '1-2' } });
+  dialog.querySelector<HTMLButtonElement>('#page-range-confirm')!.click();
+  dialog.querySelector<HTMLButtonElement>('#page-range-cancel')!.click();
+  expect(callbacks.onPageRange).toHaveBeenCalledWith('confirm');
+  expect(callbacks.onPageRange).toHaveBeenCalledWith('cancel');
 });

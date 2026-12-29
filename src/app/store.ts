@@ -1,3 +1,5 @@
+import type { LongPdf } from '../features/documents/findLongPdfs';
+import type { PageRange, PageRangeError } from '../features/documents/pageRange';
 import type { OutcomeListContext } from '../features/schema/outcomeListContext';
 import type { QuoteSetRow } from '../domain/quoteSet';
 import type { CriteriaState } from './services/acceptanceCriteriaService';
@@ -144,8 +146,19 @@ export interface ReviewSetsState {
   confirmingResplit: { calibrationCount: number; groupCount: number } | null;
 }
 
+export interface PageRangeRow extends LongPdf {
+  mode: 'all' | 'pages' | 'skip';
+  input: string;
+  error: PageRangeError | null;
+}
+
+export type PageRangeAction =
+  | { key: string; patch: Partial<Pick<PageRangeRow, 'mode' | 'input'>> }
+  | 'confirm'
+  | 'cancel';
+
 /** 取り込み進捗 1 行の段階（ui-states.md §3「コピー → テキスト抽出の 2 段階表示」+ 前後の状態 + 重複スキップ〔issue #102〕） */
-export type ImportRowStatus = 'queued' | 'copy' | 'extract' | 'done' | 'failed' | 'skipped';
+export type ImportRowStatus = 'check' | 'queued' | 'copy' | 'extract' | 'done' | 'failed' | 'skipped';
 
 export interface ImportRow {
   /** 進捗行の突き合わせキー（Drive/ローカル共通。features/documents/importDocuments.ts の ImportSelection.key） */
@@ -231,6 +244,7 @@ export interface DocumentsState {
   importing: boolean;
   /** 直近の取り込みの進捗行（次の取り込み開始まで残す） */
   importRows: ImportRow[];
+  pageRangeDialog?: { rows: PageRangeRow[]; choices?: Map<string, PageRange | null> };
   /** 直近の取り込みでプレビュー版の疑いがあったファイル名。 */
   previewFilenames?: string[];
   /** 統合のために選択中の study_id（2 件以上でダイアログを開ける） */

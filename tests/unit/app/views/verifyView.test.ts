@@ -60,6 +60,7 @@ function makeCtx(): { ctx: ViewContext; callbacks: jest.Mocked<VerifyViewCallbac
         onOpenMerge: jest.fn(),
         onOpenMergeCandidate: jest.fn(),
         onIgnoreCandidate: jest.fn(),
+        onPageRange: jest.fn(),
         onUpdateMergeLabel: jest.fn(),
         onUpdateMergeRegistration: jest.fn(),
         onConfirmMerge: jest.fn(),
