@@ -1,6 +1,6 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { countPages } from '../features/documents/findLongPdfs';
+import { extractTextLayer } from '../features/documents/extractTextLayer';
 import type { ImportSelection } from '../features/documents/importDocuments';
 import { LONG_PDF_PAGE_THRESHOLD } from '../features/documents/pageRange';
 import { toEditorOutcomesPerRequest } from '../features/extraction/outcomeChunking';
@@ -14,9 +14,7 @@ import { extractDocxText } from '../lib/docx/extractDocxText';
 import type { WriteArgs } from './args';
 import { loadPdf } from './nodePdf';
 
-export async function offline(): Promise<never> {
-  throw new Error('手元の検査中は通信できません。');
-}
+class PdfOpenError extends Error {}
 
 async function pdfPaths(input: string) {
   const pdf = /\.pdf$/i;
@@ -36,9 +34,19 @@ async function openLocalPdf(data: ArrayBuffer) {
     return await loadPdf(data);
   } catch (error) {
     const { name, message } = error as Error;
-    throw new Error(name === 'PasswordException'
+    throw new PdfOpenError(name === 'PasswordException'
       ? 'パスワードで保護された PDF です。'
       : `PDF を開けません（${message}）。`);
+  }
+}
+
+async function checkPdf(data: ArrayBuffer) {
+  try {
+    const { pages } = await extractTextLayer(data, { loadPdf: openLocalPdf });
+    return pages.length;
+  } catch (error) {
+    if (error instanceof PdfOpenError) throw error;
+    throw new Error(`本文を読み出せません（${(error as Error).message}）。`);
   }
 }
 
@@ -97,13 +105,15 @@ export async function readInputs(args: WriteArgs, print: (line: string) => void)
       await check(key, async filename => {
         const data = new Uint8Array(await readFile(filename)).buffer;
         if (!data.byteLength) throw new Error('空の PDF です。');
-        // PDF.js がバッファを転送するため、検査にはコピーを渡す。
-        const pages = await countPages(data.slice(0), { google: { fetch: offline, getAccessToken: offline }, loadPdf: openLocalPdf });
+        // PDF.js がバッファを転送するため、取り込みに原本を使う場合だけコピーを渡す。
+        const pages = await checkPdf(args.dryRun ? data : data.slice(0));
         print(`${filename}: ${pages} ページ`);
         if (pages > LONG_PDF_PAGE_THRESHOLD) {
           print('全ページを取り込みます。画面の文献一覧の「ページを指定し直す」でページを選び直せます。');
         }
-        selections.push({ key, filename: path.basename(filename), sourceFileId: null, source: { kind: 'local', data } });
+        if (!args.dryRun) {
+          selections.push({ key, filename: path.basename(filename), sourceFileId: null, source: { kind: 'local', data } });
+        }
       });
     }
   }

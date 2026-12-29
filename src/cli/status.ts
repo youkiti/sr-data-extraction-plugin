@@ -10,8 +10,16 @@ export function sheetUrl(id: string) {
   return `https://docs.google.com/spreadsheets/d/${id}/edit`;
 }
 
+export async function loadCheckedProjectMeta(id: string, google: GoogleApiDeps) {
+  const meta = await loadProjectMeta(id, google);
+  if (meta.spreadsheetId !== id) {
+    throw new Error(`このシートは別のプロジェクトのコピーのようです。Meta に記録された ID（${meta.spreadsheetId}）と、指定した ID（${id}）が違います。元のプロジェクトを使うときは、記録された ID を指定してください。`);
+  }
+  return meta;
+}
+
 export async function status(id: string, json: boolean, google: GoogleApiDeps) {
-  const { spreadsheetId, projectTitle: title, createdBy, createdAt } = await loadProjectMeta(id, google);
+  const { spreadsheetId, projectTitle: title, createdBy, createdAt } = await loadCheckedProjectMeta(id, google);
   const { documents } = await readProgressCounts(spreadsheetId, google);
   const protocols = await listProtocols(spreadsheetId, google);
   const versions = await listSchemaVersions(spreadsheetId, google);

@@ -1,4 +1,4 @@
-import { rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,12 +17,18 @@ function run(...args) {
 }
 
 function launch(args) {
-  const output = path.join(root, '.tmp/cli');
-  rmSync(output, { recursive: true, force: true });
-  const code = run(path.join(root, 'node_modules/typescript/bin/tsc'), '--project', path.join(root, 'src/cli/tsconfig.json'));
-  if (code !== 0) return code;
-  if (needsEnv(args)) dotenv.config({ path: path.join(root, '.env'), override: false, quiet: true });
-  return run(path.join(output, 'src/cli/bin.js'), ...args);
+  const tmp = path.join(root, '.tmp');
+  mkdirSync(tmp, { recursive: true });
+  const output = mkdtempSync(path.join(tmp, 'cli-'));
+  try {
+    const code = run(path.join(root, 'node_modules/typescript/bin/tsc'),
+      '--project', path.join(root, 'src/cli/tsconfig.json'), '--outDir', output);
+    if (code !== 0) return code;
+    if (needsEnv(args)) dotenv.config({ path: path.join(root, '.env'), override: false, quiet: true });
+    return run(path.join(output, 'src/cli/bin.js'), ...args);
+  } finally {
+    rmSync(output, { recursive: true, force: true });
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

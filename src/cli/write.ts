@@ -3,7 +3,6 @@ import { readDocuments } from '../features/documents/documentRepository';
 import { importDocuments } from '../features/documents/importDocuments';
 import { ensureStudyDataColumns } from '../features/extraction/annotationRepository';
 import { createProject } from '../features/project/createProject';
-import { loadProjectMeta } from '../features/project/selectProject';
 import { saveProtocol } from '../features/protocol/saveProtocol';
 import { saveSchemaVersion } from '../features/schema/saveSchemaVersion';
 import { ensureChildFolder } from '../lib/google/drive';
@@ -11,7 +10,7 @@ import { GoogleApiError, type GoogleApiDeps } from '../lib/google/types';
 import type { WriteArgs } from './args';
 import type { Inputs } from './inputs';
 import { extractPdfPages, loadPdf } from './nodePdf';
-import { sheetUrl } from './status';
+import { loadCheckedProjectMeta, sheetUrl } from './status';
 
 const stageLabels = { copy: 'コピー', extract: '本文の抽出', save: '一覧への追記' };
 
@@ -61,8 +60,7 @@ export async function writeProject(args: WriteArgs, inputs: Inputs, ctx: Context
       rawProtocolsFolderId = project.subfolders.rawProtocols.id;
       done.push('プロジェクト作成済み');
     } else {
-      const meta = await loadProjectMeta(id, google);
-      id = meta.spreadsheetId;
+      const meta = await loadCheckedProjectMeta(id, google);
       folderId = meta.driveFolderId;
       folder = `https://drive.google.com/drive/folders/${folderId}`;
       stage = '文献フォルダの準備';

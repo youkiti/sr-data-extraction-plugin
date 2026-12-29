@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { promisify } from 'node:util';
+import { execFile, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +15,32 @@ test('引数なし、ヘルプ、手元の検査では .env を読まない', ()
     assert.equal(needsEnv(args), false);
   }
   assert.equal(needsEnv(['status', 'sheet']), true);
+});
+
+test('ヘルプを並列に起動しても出力先が重ならず、終了後に各フォルダが消える', async t => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'srde-cli-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  // 同時に走る別の CLI を数えないよう、子プロセスの tsc に渡った出力先だけを記録する。
+  writeFileSync(path.join(cwd, 'trace.cjs'), `
+    const index = process.argv.indexOf('--outDir');
+    if (index !== -1) console.log('outDir=' + process.argv[index + 1]);
+  `);
+  const env = { ...process.env, NODE_OPTIONS: '--require ./trace.cjs' };
+  const run = fileURLToPath(new URL('run.mjs', import.meta.url));
+  const tmp = fileURLToPath(new URL('../../.tmp', import.meta.url));
+  const launch = promisify(execFile);
+  const results = await Promise.all(Array.from({ length: 3 }, () =>
+    launch(process.execPath, [run, '--help'], { cwd, env, timeout: 120000 })));
+  const outputs = results.map(({ stdout }) => {
+    assert.match(stdout, /使い方/);
+    const output = stdout.match(/^outDir=(.+)$/m)?.[1];
+    assert.ok(output);
+    assert.equal(path.dirname(output), tmp);
+    assert.match(path.basename(output), /^cli-/);
+    assert.equal(existsSync(output), false);
+    return output;
+  });
+  assert.equal(new Set(outputs).size, 3);
 });
 
 function pdf(label) {

@@ -6,7 +6,7 @@ import { EventEmitter } from 'node:events';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { usage } from '../../../src/cli/args';
 import { main, openBrowser } from '../../../src/cli/main';
-import { offline } from '../../../src/cli/inputs';
+import { readInputs } from '../../../src/cli/inputs';
 import { extractPdfPages } from '../../../src/cli/nodePdf';
 import * as oauth from '../../../src/cli/oauth';
 import * as documents from '../../../src/features/documents/importDocuments';
@@ -27,11 +27,16 @@ jest.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
       ? Promise.reject(Object.assign(new Error('Password required'), { name: 'PasswordException' }))
       : data[0] === 255 ? Promise.reject(new Error('Invalid PDF structure.')) : Promise.resolve({
       numPages: data[0],
-      getPage: async () => ({
-        getViewport: () => ({ width: 100, height: 200 }),
-        getTextContent: async () => ({ items: [{ str: 'A clinical trial of a new intervention for pain.' }] }),
-        cleanup: jest.fn(),
-      }),
+      getPage: async (page: number) => {
+        if (data[1] === page) throw new Error('Invalid page');
+        return {
+          getViewport: () => ({ width: 100, height: 200 }),
+          getTextContent: async () => ({
+            items: data[1] === 0 ? [] : [{ str: 'A clinical trial of a new intervention for pain.' }],
+          }),
+          cleanup: jest.fn(),
+        };
+      },
     }),
     destroy: jest.fn(),
   }),
@@ -141,8 +146,27 @@ test('ヘルプ、手元の検査、環境変数不足では認証しない', as
   expect(read.mock.calls.some(([name]) => name === file('auth'))).toBe(false);
   expect(auth).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
-  await expect(offline()).rejects.toThrow('通信');
   await expect(extractPdfPages()).rejects.toThrow('切り出せません');
+});
+
+test('途中のページが読めない PDF は通常実行でも dry-run でも通信前に拒否する', async () => {
+  await fs.writeFile(file('broken.pdf'), Buffer.of(3, 2));
+  for (const args of [create, ['import', 'sheet']]) {
+    for (const flags of [[], ['--dry-run']]) {
+      const result = await run([...args, '--pdf', file('broken.pdf'), ...flags]);
+      expect(result.code).toBe(1);
+      expect(result.err).toContain('broken.pdf: 本文を読み出せません（Invalid page）。');
+    }
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test('画像だけの PDF も検査でき、dry-run では PDF を保持しない', async () => {
+  await fs.writeFile(file('scan.pdf'), Buffer.of(2, 0));
+  const print = jest.fn();
+  const inputs = await readInputs({ command: 'create', title: '調査', id: '', pdf: dir, dryRun: true }, print);
+  expect(print).toHaveBeenCalledWith(`${file('scan.pdf')}: 2 ページ`);
+  expect(inputs.selections).toEqual([]);
 });
 
 test('全ファイルの問題をまとめて表示し、予約名も作成前に拒否する', async () => {
@@ -214,6 +238,21 @@ test.each(['csv', 'json'])('画面と CLI の保存行が一致する (%s)', asy
   expect(ui.state.tabs.SchemaOutcomes).toHaveLength(format === 'csv' ? 1 : 2);
   for (const tab of ['SchemaVersions', 'SchemaFields', 'SchemaOutcomes']) {
     expect(fake.state.tabs[tab]).toEqual(ui.state.tabs[tab]);
+  }
+});
+
+test('コピーしたシートは Meta の読み込みで停止し、書き込まない', async () => {
+  expect((await run(create)).code).toBe(0);
+  const meta = fake.state.tabs.Meta!;
+  meta[1]![meta[0]!.indexOf('spreadsheet_id')] = 'original';
+  for (const args of [['import', 'sheet', '--pdf', file('a.pdf')], ['status', 'sheet', '--json']]) {
+    fake.state.calls.length = 0;
+    const result = await run(args);
+    expect(result.code).toBe(1);
+    expect(result.err).toContain('このシートは別のプロジェクトのコピーのようです。Meta に記録された ID（original）と、指定した ID（sheet）が違います。元のプロジェクトを使うときは、記録された ID を指定してください。');
+    expect(fake.state.calls).toEqual([
+      'POST /token', 'GET /oauth2/v3/userinfo', 'GET /v4/spreadsheets/sheet', 'GET /v4/spreadsheets/sheet/values/Meta',
+    ]);
   }
 });
 
