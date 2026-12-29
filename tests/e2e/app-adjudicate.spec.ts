@@ -149,12 +149,13 @@ const STUDY1_DECISIONS = [
 ];
 
 // study-3: A・B は study レベル 2 項目を判定済み（群構成は未確定 = arm セルは進捗分母に入らない）。
-// C は StudyData 行のみで判定 0 件 → A×B の組だけがゲート達成になる（issue #63 のペア選択）
+// C は 2 項目中 1 項目だけ判定済み → A×B の組だけがゲート達成になる（issue #63 のペア選択）
 const STUDY3_DECISIONS = [
   decisionRow('f-mortality', '-', REVIEWER_A, 'accept', '10', '', 'study-3'),
   decisionRow('f-mortality', '-', REVIEWER_B, 'accept', '10', '', 'study-3'),
   decisionRow('f-age', '-', REVIEWER_A, 'accept', '60', '', 'study-3'),
   decisionRow('f-age', '-', REVIEWER_B, 'edit', '61', '', 'study-3'),
+  decisionRow('f-mortality', '-', REVIEWER_C, 'accept', '10', '', 'study-3'),
 ];
 
 // issue #63: 裁定 PDF ペインの Evidence ハイライト表示の確認用（表示する run = ExtractionRuns の
@@ -426,7 +427,7 @@ test('レビュアー間一致度カード: 一致率・κ・不一致一覧の�
 
   // 全体: study-1 の 3 セル中 2 一致（死亡率・群名は一致、平均年齢は不一致）
   // po=2/3≈66.7%、pe=2/9 → κ=(2/3-2/9)/(1-2/9)=(4/9)/(7/9)=4/7≈0.57
-  await expect(card.locator('#agreement-summary-line')).toContainText('対象研究 1 件');
+  await expect(card.locator('#agreement-summary-line')).toContainText('対象研究 1 件（相談前の判定で計算）');
   await expect(card.locator('#agreement-summary-line')).toContainText('66.7%');
   await expect(card.locator('#agreement-summary-line')).toContainText('0.57');
 
@@ -559,9 +560,9 @@ test('3 名以上のレビュアー: 一覧のペア選択でゲート達成の 
   await expect(select.locator('option')).toHaveCount(4);
   await expect(select.locator('option').nth(1)).toHaveText(`${REVIEWER_A} × ${REVIEWER_B}`);
 
-  // C を含む組はゲート未達（C は判定 0 件）→ 開始ボタンが出ない
+  // C を含む組はゲート未達（C は 1/2）→ 開始ボタンが出ない
   await select.selectOption('1'); // reviewer-a × reviewer-c
-  await expect(study3Row).toContainText('0/2');
+  await expect(study3Row).toContainText('1/2');
   await expect(study3Row.locator('.adjudicate__open-button')).toHaveCount(0);
 
   // A×B は両者 2/2 → 開始できる

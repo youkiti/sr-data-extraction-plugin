@@ -68,8 +68,6 @@ export interface DashboardRow {
   /** DashboardData.sections と同順。当該 study のスキーマにない section は null */
   cells: (DashboardSectionCell | null)[];
   progress: { decided: number; total: number };
-  /** AI 精度の内訳（判定済みセルを人の判定種別で分類） */
-  accuracy: AccuracyBreakdown;
   /** anchor 失敗率: 分子 = anchor_status = failed、分母 = anchor_status 非 null（アンカリング対象） */
   anchor: RateCount;
   /** not_reported 率: quoteSeq が null または 1 の行を対象に、分子 = not_reported = TRUE、分母 = 対象行数 */
@@ -82,7 +80,6 @@ export interface DashboardData {
   rows: DashboardRow[];
   totals: {
     progress: { decided: number; total: number };
-    accuracy: AccuracyBreakdown;
     anchor: RateCount;
     notReported: RateCount;
   };
@@ -224,7 +221,6 @@ export function accuracyCategory(
 function buildRow(
   input: DashboardStudyInput,
   sections: readonly string[],
-  runStartedAt: ReadonlyMap<string, string | null>,
 ): DashboardRow {
   const own = documentSections(input.fields);
   const bySection = new Map<string, DashboardSectionCell>(
@@ -232,13 +228,6 @@ function buildRow(
   );
   let decided = 0;
   let total = 0;
-  const accuracy: AccuracyBreakdown = {
-    accept: 0,
-    edit: 0,
-    reject: 0,
-    notReported: 0,
-    decided: 0,
-  };
   const tabs = orderedTabs(input);
   for (const cell of tabs.flatMap((tab) => tab.cells)) {
     // セルはスキーマ項目から作られるため、その section は必ず bySection に存在する
@@ -251,11 +240,6 @@ function buildRow(
       entry.decided += 1;
       decided += 1;
     }
-    const category = accuracyCategory(cell, runStartedAt);
-    if (category !== null) {
-      accuracy.decided++;
-      accuracy[category]++;
-    }
   }
   const anchored = input.evidence.filter((item) => item.anchorStatus !== null);
   const reportedRows = input.evidence.filter((item) => item.quoteSeq === null || item.quoteSeq === 1);
@@ -267,7 +251,6 @@ function buildRow(
     studyLabel: input.studyLabel,
     cells: sections.map((section) => bySection.get(section) ?? null),
     progress: { decided, total },
-    accuracy,
     anchor: {
       numerator: anchored.filter((item) => item.anchorStatus === 'failed').length,
       denominator: anchored.length,
@@ -281,14 +264,10 @@ function buildRow(
 
 /**
  * ダッシュボードの表示データを組み立てる。
- * inputs は Evidence がある study のみ（verifyService の検証対象一覧と同じ母集団）。
- * runStartedAt は run_id → started_at（完了 run の ExtractionRuns 由来。旧プロトコルの
- * 未記録行は null）の全 study 共通 map（isAiAccuracyEligible が使う。field ごとに表示 run が
- * 異なりうるため study 単位ではなく run_id 単位で持つ）
+ * AI 抽出結果がない研究も検証対象なら進捗に含める。
  */
 export function buildDashboard(
   inputs: readonly DashboardStudyInput[],
-  runStartedAt: ReadonlyMap<string, string | null>,
 ): DashboardData {
   const sections: string[] = [];
   for (const input of inputs) {
@@ -298,19 +277,12 @@ export function buildDashboard(
       }
     }
   }
-  const rows = inputs.map((input) => buildRow(input, sections, runStartedAt));
+  const rows = inputs.map((input) => buildRow(input, sections));
   const included = rows.filter((row) => !row.excluded);
   const totals = {
     progress: {
       decided: included.reduce((sum, row) => sum + row.progress.decided, 0),
       total: included.reduce((sum, row) => sum + row.progress.total, 0),
-    },
-    accuracy: {
-      accept: included.reduce((sum, row) => sum + row.accuracy.accept, 0),
-      edit: included.reduce((sum, row) => sum + row.accuracy.edit, 0),
-      reject: included.reduce((sum, row) => sum + row.accuracy.reject, 0),
-      notReported: included.reduce((sum, row) => sum + row.accuracy.notReported, 0),
-      decided: included.reduce((sum, row) => sum + row.accuracy.decided, 0),
     },
     anchor: {
       numerator: included.reduce((sum, row) => sum + row.anchor.numerator, 0),

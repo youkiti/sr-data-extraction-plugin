@@ -1828,7 +1828,7 @@ describe('persistVerifyRelocateQuote（issue #94）', () => {
     async (status) => {
       const evidence = makeEvidence({ anchorStatus: 'failed', quote: null, page: null });
       const store = makeStore({ verify: { verification: makeVerificationData({ evidence: [evidence] }) } });
-      const data = buildDashboard([], new Map());
+      const data = buildDashboard([]);
       store.setState({ dashboard: { ...store.getState().dashboard, data } });
       relocateQuoteMock.mockResolvedValue(
         status === 'relocated'

@@ -18,6 +18,7 @@ import { renderAdjudicateQuotes } from './adjudicateQuotes';
 //   出所文書へ切替え + ハイライトへジャンプする。あわせて各レビュアーの Decisions.note
 //   （あれば）を A / B の値の横に表示する。オフラインキュー退避中の裁定書き込み件数
 //   （検証側と共有する 'decisions' キュー）はヘッダにバナー表示する
+import { formatKappa } from './dashboardAgreement';
 import type { AgreementDisagreement, AgreementReport, FieldAgreement } from '../../features/adjudication/agreement';
 import { unmappedBArms } from '../../features/adjudication/armMatch';
 import { indexEvidenceByCellKey, type AdjudicationCell } from '../../features/adjudication/cellMatch';
@@ -740,10 +741,6 @@ function formatAgreementPercent(rate: number | null): string {
   return rate === null ? '—' : `${(rate * 100).toFixed(1)}%`;
 }
 
-function formatKappa(kappa: number | null): string {
-  return kappa === null ? '—' : kappa.toFixed(2);
-}
-
 function renderAgreementFieldRow(field: FieldAgreement): HTMLElement {
   return el('tr', {}, [
     el('td', { text: field.fieldLabel }),
@@ -831,6 +828,10 @@ function renderAgreementResult(report: AgreementReport, ctx: ViewContext): HTMLE
     el('h4', { text: t('adjudicate.disagreementsTitle') }),
     renderAgreementDisagreements(report),
     el('div', { className: 'adjudicate__agreement-actions' }, [summaryCsvButton, disagreementsCsvButton]),
+    el('p', {
+      className: 'adjudicate__agreement-note',
+      text: t('adjudicate.agreementTiming'),
+    }),
     el('p', {
       className: 'adjudicate__agreement-note',
       text: t('adjudicate.agreementNote1'),

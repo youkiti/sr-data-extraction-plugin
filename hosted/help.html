@@ -119,8 +119,8 @@
             </li>
             <li>
               <a href="#dashboard"
-                ><span class="ja" lang="ja">ダッシュボードで進捗を見る</span
-                ><span class="en" lang="en">Track progress</span></a
+                ><span class="ja" lang="ja">ダッシュボードで進捗と一致を確かめる</span
+                ><span class="en" lang="en">Track progress and agreement</span></a
               >
             </li>
             <li>
@@ -2129,8 +2129,8 @@
 
         <section id="dashboard">
           <h2>
-            <span class="ja" lang="ja">9. ダッシュボードで進捗を見る</span>
-            <span class="en" lang="en">9. Track progress</span>
+            <span class="ja" lang="ja">9. ダッシュボードで進捗と一致を確かめる</span>
+            <span class="en" lang="en">9. Track progress and agreement</span>
           </h2>
           <div class="help-when">
             <p class="help-when-label">
@@ -2143,24 +2143,39 @@
                 <span class="en" lang="en">I want to see which studies still need verification</span>
               </li>
               <li>
-                <span class="ja" lang="ja">AI の値をそのまま採用した割合を知りたい</span>
-                <span class="en" lang="en">I want to see the proportion of AI values accepted without changes</span>
+                <span class="ja" lang="ja">AI と人、人と人の一致を相談の前後で比べたい</span>
+                <span class="en" lang="en">I want to compare agreement with AI and between reviewers before and after discussion</span>
               </li>
             </ul>
           </div>
           <p>
-            <span class="ja" lang="ja"
-              >study × section の検証進捗マトリクスに加え、AI 採用率（人が無修正で承認した割合）・anchor
-              失敗率・not_reported 率を表示します。セルをクリックすると該当箇所の検証画面へ直接飛べます。AI
-              も「報告なし」と出していた項目を人が未報告と判定した場合は、AI と一致として承認に数えます。判定がまだ 1
-              件もないときは、内訳を「—」と表示します。</span
-            >
-            <span class="en" lang="en"
-              >A study × section progress matrix plus AI acceptance rate (values approved unchanged), anchor failure rate
-              and not_reported rate. Click a cell to jump straight to that spot in the verification screen. When the AI
-              also said “not reported” and the reviewer judged the value not reported, it counts as agreeing with the AI
-              (approved). With no decisions yet, the breakdown shows “—”.</span
-            >
+            <span class="ja" lang="ja">見出しを押すと、進捗と一致の区画をそれぞれ開閉できます。一致の区画はオーナーと裁定者に表示されます。</span>
+            <span class="en" lang="en">Select a heading to expand or collapse its section. Owners and adjudicators can see agreement results.</span>
+          </p>
+
+          <h3 id="dashboard-progress">
+            <span class="ja" lang="ja">検証の進捗</span>
+            <span class="en" lang="en">Verification progress</span>
+          </h3>
+          <div class="help-when">
+            <p class="help-when-label">
+              <span class="ja" lang="ja">こんなとき</span>
+              <span class="en" lang="en">When to read this</span>
+            </p>
+            <ul>
+              <li>
+                <span class="ja" lang="ja">自分の判定がどこまで進んだか知りたい</span>
+                <span class="en" lang="en">I want to check my progress</span>
+              </li>
+              <li>
+                <span class="ja" lang="ja">表から検証画面を開きたい</span>
+                <span class="en" lang="en">I want to open verification from the table</span>
+              </li>
+            </ul>
+          </div>
+          <p>
+            <span class="ja" lang="ja">担当セットがあるときはその進捗に続いて、自分の判定済みセルの割合、anchor 失敗率、not_reported 率を表示します。研究と section ごとの表で「判定済み / 総セル」を押すと検証画面に移ります。「除外済み・集計外」の研究は行だけを残し、合計に含めません。</span>
+            <span class="en" lang="en">The summary shows your share of verified cells, the anchor failure rate and the not_reported rate. If you use review sets, their progress appears first. Select a count in the study and section table to open verification. Excluded studies remain visible but do not count toward totals.</span>
           </p>
           <figure class="shot shot--screen">
             <a href="screenshots/help-09-dashboard.png" target="_blank" rel="noopener noreferrer">
@@ -2178,6 +2193,43 @@
               <span class="en" lang="en">The dashboard. Check the study × section progress matrix and the cost and usage figures.</span>
             </figcaption>
           </figure>
+
+          <h3 id="dashboard-agreement">
+            <span class="ja" lang="ja">AI と人、人と人の一致</span>
+            <span class="en" lang="en">Agreement with AI and between reviewers</span>
+          </h3>
+          <div class="help-when">
+            <p class="help-when-label">
+              <span class="ja" lang="ja">こんなとき</span>
+              <span class="en" lang="en">When to read this</span>
+            </p>
+            <ul>
+              <li>
+                <span class="ja" lang="ja">論文に載せる一致率と κ を確認したい</span>
+                <span class="en" lang="en">I need the agreement rate and κ for my paper</span>
+              </li>
+              <li>
+                <span class="ja" lang="ja">相談後も値がそろわない研究を開きたい</span>
+                <span class="en" lang="en">I want to open studies with unresolved cells</span>
+              </li>
+            </ul>
+          </div>
+          <p>
+            <span class="ja" lang="ja">相談前は、その研究で 2 人とも初めて検証を終えた時点の判定です。後から判定を直しても変わりません。相談後は今の最終値です。「不一致の解消」で決めた値を優先し、裁定がなければ今の 2 人の値がそろったときにその値を使います。</span>
+            <span class="en" lang="en">Before discussion uses the decisions recorded when both reviewers first finished verifying each study. Later edits do not change them. After discussion shows the current final value from “Resolve conflicts” or, if no one adjudicated the cell, the value both reviewers now agree on.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">「AI と人」の相談前は、AI の値を無修正で承認した判定の割合です。1 セルにつき判定者ごとに 1 件と数え、AI と人がともに「報告なし」なら承認に含めます。相談後は、比較できるセルのうち最終値が AI と同じ割合です。未解消のセルは除きます。</span>
+            <span class="en" lang="en">The AI row first shows how often reviewers accepted AI values unchanged. Each reviewer counts once per cell. If both AI and the reviewer said “not reported,” that counts as acceptance. After discussion, the row shows how often final values match AI among comparable cells. Unresolved cells are excluded.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">「人と人」の相談前は、両者が値を入れたセルの一致率と κ です。κ は相談前だけに出ます。論文で評価者間の一致を報告するときはこの 2 つを使います。2 人とも AI を見た研究は独立した一致ではありません。相談後は未解消の数と、判定の修正や裁定などの内訳を示します。研究名か研究別の未解消数を押すと「不一致の解消」を開けます。</span>
+            <span class="en" lang="en">The reviewer row shows the agreement rate and κ for cells both reviewers filled in before discussion. Use these two figures for interrater agreement in your paper. Decisions are not independent if both reviewers saw AI values. After discussion, the row shows unresolved cells and a breakdown of edits and adjudications. There is no post-discussion κ. Select a study name or an unresolved count to open “Resolve conflicts.”</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">検証が終わっていない研究、3 人以上が判定して組が決まらない研究、除外済みの研究は含めません。キャリブレーションは「不一致の解消」で別に集計します。担当セットを使わず判定者が 1 人だけなら、検証を終えたときの最初の判定と今の値を AI と比べ、人同士の一致は出しません。</span>
+            <span class="en" lang="en">The table omits unfinished studies, studies with three or more reviewers and no assigned pair, and excluded studies. Calibration results appear separately under “Resolve conflicts.” With one reviewer and no active review sets, the table compares AI with the initial decisions at completion and with current values. There is no reviewer pair to compare.</span>
+          </p>
 
           <h3 id="dashboard-ai-compare">
             <span class="ja" lang="ja">AI と人の抽出の比較</span>
@@ -2362,14 +2414,14 @@
               <span class="ja" lang="ja"
                 >2 名の検証が揃った試験は「不一致の解消」画面で処理します。群構成を突き合わせ、一致セルは一括採用、不一致セルは個別に裁定して
                 consensus（確定版）を作ります。2 名とも空のセルは比べられないため、一致には数えず「両者とも未入力」として別に件数を出し、一括採用の対象からも外します（「不一致のみ表示」でも表示されるので、個別に裁定してください）。レビュアー間一致度（κ）も確認できます。一致度は 2
-                名とも検証を終えた試験だけで計算し、比べられるセルが 1 件もないときは「比べられるセルがありません」と表示します。裁定の記録にはどちらの値を採ったか・その値が AI の値の accept だったかが残り、2 人とも AI を見ながら検証した研究は一致度カードに「独立の一致ではない」と表示されます（κ には含めます）。</span
+                名とも検証を終えた時点の相談前の判定で計算し、比べられるセルが 1 件もないときは「比べられるセルがありません」と表示します。裁定の記録にはどちらの値を採ったか・その値が AI の値の accept だったかが残り、2 人とも AI を見ながら検証した研究は一致度カードに「独立の一致ではない」と表示されます（κ には含めます）。</span
               >
               <span class="en" lang="en"
                 >Once both reviewers are done, the “Resolve conflicts” screen matches the arm structures, bulk-accepts agreeing
                 cells and lets you settle each disagreement into a consensus row. Cells empty on both sides cannot be
                 compared: they are not counted as matching, are shown with their own count as “Both empty”, are left out
                 of the bulk accept, and still appear under “Show mismatches only” so you can settle them one by one.
-                Inter-reviewer agreement (κ) is shown as well. It uses only studies both reviewers have finished, and
+                Inter-reviewer agreement (κ) is shown as well. It uses decisions before discussion, recorded when both reviewers finished verification, and
                 shows “No cells to compare” when no cell has values from both reviewers. Adjudication records retain whose value was adopted and whether it came from accepting the AI value; studies where both reviewers viewed AI values are marked as not independent agreement in the agreement card (still included in κ).</span
               >
             </li>

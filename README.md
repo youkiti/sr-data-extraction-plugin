@@ -57,7 +57,7 @@
 | S8 検証（根拠ハイライト） | S9 ダッシュボード |
 |---|---|
 | [![S8 検証](docs/store/screenshots/s8-verify-highlight.png)](docs/store/screenshots/s8-verify-highlight.png) | [![S9 ダッシュボード](docs/store/screenshots/s9-dashboard.png)](docs/store/screenshots/s9-dashboard.png) |
-| PDF ビューア上で AI の根拠 quote をハイライトし、accept / edit / reject / not_reported で判定。 | study × section の検証進捗・AI 採用率・anchor 失敗率・not_reported 率を俯瞰。 |
+| PDF ビューア上で AI の根拠 quote をハイライトし、accept / edit / reject / not_reported で判定。 | study × section の検証進捗・AI と人、人と人の一致・anchor 失敗率・not_reported 率を俯瞰。 |
 
 ## データフロー（サーバーレス構成）
 

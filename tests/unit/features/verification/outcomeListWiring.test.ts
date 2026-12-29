@@ -29,7 +29,7 @@ test('進捗・ダッシュボード・フォーカス表示は同じ一覧の�
   const units = buildFocusUnits('outcome_result', model, { armStructure });
   expect(units.flatMap((unit) => unit.columns).map((column) => column.entityKey)).toEqual(['outcome:new_outcome|arm:1', 'outcome:pain|arm:1']);
   expect(units.reduce((total, unit) => total + unitProgress(unit).total, 0)).toBe(2);
-  const dashboard = buildDashboard([{ studyId: 'study', studyLabel: 'study', fields: [field], evidence: ai, ownDecisions: [], ...options }], new Map());
+  const dashboard = buildDashboard([{ studyId: 'study', studyLabel: 'study', fields: [field], evidence: ai, ownDecisions: [], ...options }]);
   expect(dashboard.rows[0]?.progress.total).toBe(2);
 });
 

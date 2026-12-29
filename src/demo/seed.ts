@@ -25,7 +25,7 @@
 //   録画中に実際に動かして見せるための「素の状態」として残す
 // - デモ論文 3: AI 抽出済み・群構成確定済みで、owner 単独（独立二重レビューなし）が
 //   24 セット中 14 セル前後を判定済みの「検証途中」状態にする。#/dashboard の進捗
-//   マトリクス・AI 採用率・AI 精度内訳と、#/export の未検証セル残存警告の実演用
+//   マトリクスと、#/export の未検証セル残存警告の実演用
 import { CURRENT_SCHEMA_VERSION } from '../domain/project';
 import { NOT_REPORTED_TOKEN } from '../domain/annotation';
 import type { AnnotatorType, ResultsDataRow, StudyDataRow } from '../domain/annotation';
@@ -385,7 +385,7 @@ function buildOwnerPartialPlan(specs: readonly OwnerPartialDecisionSpec[]): Anno
 
 /**
  * デモ論文 3（owner 単独検証）の判定内訳。24 セル中 14 セルを判定し、
- * AI 精度内訳（#/dashboard）が意味のある数字になるよう内訳を散らす:
+ * 判定の種類が偏らないよう内訳を散らす:
  * accept 8・edit 3・reject 1・not_reported 2（残り 10 セルは未検証のまま）。
  * entity_key は utils/entityKey.ts の形式（study は '-'、outcome_result は
  * `outcome:<slug>|<arm>`）に合わせている
@@ -786,7 +786,7 @@ export async function seedDemoData(empty = false): Promise<void> {
   // ===========================================================================
   // デモ論文 3（2 群）: AI 抽出済み・群構成確定済みで、owner 単独（独立二重レビューなし）が
   // 24 セル中 14 セル前後を判定済みの「検証途中」までシードする（このモジュール冒頭コメント参照）。
-  // #/dashboard の進捗マトリクス・AI 採用率・AI 精度内訳と、#/export の未検証セル残存警告の
+  // #/dashboard の進捗マトリクスと、#/export の未検証セル残存警告の
   // 実演用。study 1 はこの用途には使えない（owner 自身の判定行を持たせると独立二重レビューの
   // human 系 annotator が 3 名になり κ 一致度レポートが自動表示されなくなるため。study 1 の
   // 「判定（独立レビュアー 2 名のみ）」ブロック冒頭コメント参照）
@@ -867,7 +867,7 @@ export async function seedDemoData(empty = false): Promise<void> {
 
   // --- 判定（owner 単独。24 セル中 14 セルだけ判定し、残りは未検証のまま残す） ---
   // PAPER3_OWNER_DECISION_SPECS 冒頭コメント参照。accept 8 / edit 3 / reject 1 /
-  // not_reported 2 に散らし、ダッシュボードの AI 精度内訳が意味のある数字になるようにする
+  // not_reported 2 に散らし、複数の判定種別を実演できるようにする
   const ownerPlan = buildOwnerPartialPlan(PAPER3_OWNER_DECISION_SPECS);
   const {
     decisions: ownerDecisions,

@@ -30,7 +30,7 @@ Beyond the core loop, the extension provides:
 - **Risk-of-bias templates** (RoB 2, ROBINS-I) inserted as schema presets, with a dedicated `rob_domain` entity level.
 - **Independent dual review and adjudication**: a second reviewer can extract blind to the AI output, disagreements are resolved on the S12 adjudication screen, and agreement rates with Cohen's κ are computed on demand.
 - **Automation-bias safeguards**: human cells start empty, even *accept* requires an explicit action, and exports warn about unverified cells.
-- **Numeric consistency checks**, a copy-ready **Methods paragraph** for your manuscript, batch extraction with an offline queue and retry, a progress dashboard (verification progress, AI acceptance rate, anchor failure rate, not_reported rate), and an English / Japanese UI.
+- **Numeric consistency checks**, a copy-ready **Methods paragraph** for your manuscript, batch extraction with an offline queue and retry, a progress dashboard (verification progress, agreement with AI and between reviewers, anchor failure rate, not_reported rate), and an English / Japanese UI.
 
 > There is no limit on the number of schema fields. The "suggest roughly 10–40 items" instruction inside the drafting prompt only guides how many fields the AI proposes at once; you can add as many as you need.
 
@@ -66,7 +66,7 @@ The flow is: import → schema design → verification → progress dashboard. I
 | S8 Verify (evidence highlight) | S9 Dashboard |
 |---|---|
 | [![S8 Verify](docs/store/screenshots/s8-verify-highlight.png)](docs/store/screenshots/s8-verify-highlight.png) | [![S9 Dashboard](docs/store/screenshots/s9-dashboard.png)](docs/store/screenshots/s9-dashboard.png) |
-| The AI's quote is highlighted in the PDF viewer; decide accept / edit / reject / not_reported. | Verification progress by study × section, AI acceptance rate, anchor failure rate, not_reported rate. |
+| The AI's quote is highlighted in the PDF viewer; decide accept / edit / reject / not_reported. | Verification progress by study × section, agreement with AI and between reviewers, anchor failure rate, not_reported rate. |
 
 ## Data flow (serverless)
 

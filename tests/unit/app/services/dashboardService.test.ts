@@ -176,7 +176,6 @@ describe('invalidateDashboard', () => {
           rows: [],
           totals: {
             progress: { decided: 0, total: 0 },
-            accuracy: { accept: 0, edit: 0, reject: 0, notReported: 0, decided: 0 },
             anchor: { numerator: 0, denominator: 0 },
             notReported: { numerator: 0, denominator: 0 },
           },
@@ -209,7 +208,7 @@ describe('loadDashboard', () => {
     });
   });
 
-  test('AI 抽出結果なし（Evidence 0 件）の study の手入力は buildDashboard で AI 精度内訳に加算されない', async () => {
+  test('AI 抽出結果なし（Evidence 0 件）の study の手入力も進捗に含める', async () => {
     const material = makeMaterial();
     material.target.aiExtractionStatus = 'no_result';
     material.target.evidence = [];
@@ -233,13 +232,6 @@ describe('loadDashboard', () => {
     await loadDashboard(store, makeDeps());
     const { dashboard } = store.getState();
     expect(dashboard.data?.rows[0]?.progress).toEqual({ decided: 1, total: 1 });
-    expect(dashboard.data?.rows[0]?.accuracy).toEqual({
-      accept: 0,
-      edit: 0,
-      reject: 0,
-      notReported: 0,
-      decided: 0,
-    });
   });
 
   describe('要相談の一覧の範囲（issue #424）', () => {
@@ -285,11 +277,11 @@ describe('loadDashboard', () => {
     });
   });
 
-  test('readVerifyTargetMaterials の runStartedAt を buildDashboard へそのまま渡す（PR #190 レビュー対応: セル単位の AI 精度算入判定）', async () => {
+  test('表示中の抽出より前の判定も進捗に含める', async () => {
     const material = makeMaterial(); // evidence の runId は既定 'run-1'
     material.ownDecisions = [
       {
-        decidedAt: '2026-07-19T00:00:00Z', // 表示 run の started_at より前 = 未算入
+        decidedAt: '2026-07-19T00:00:00Z', // 表示 run の started_at より前
         decidedBy: 'me@example.com',
         studyId: 'study-doc-1',
         fieldId: 'f-total',
@@ -310,13 +302,6 @@ describe('loadDashboard', () => {
     await loadDashboard(store, makeDeps());
     const { dashboard } = store.getState();
     expect(dashboard.data?.rows[0]?.progress).toEqual({ decided: 1, total: 1 });
-    expect(dashboard.data?.rows[0]?.accuracy).toEqual({
-      accept: 0,
-      edit: 0,
-      reject: 0,
-      notReported: 0,
-      decided: 0,
-    });
   });
 
   test('プロジェクト未選択・読込中・読込済みはスキップし、force で再読込する', async () => {
@@ -333,7 +318,6 @@ describe('loadDashboard', () => {
           rows: [],
           totals: {
             progress: { decided: 0, total: 0 },
-            accuracy: { accept: 0, edit: 0, reject: 0, notReported: 0, decided: 0 },
             anchor: { numerator: 0, denominator: 0 },
             notReported: { numerator: 0, denominator: 0 },
           },

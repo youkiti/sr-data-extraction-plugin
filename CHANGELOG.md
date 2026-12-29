@@ -13,6 +13,11 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ## 未リリース / Unreleased
 
+### AI の結果に影響する変更 / Changes that affect AI output
+
+- 一致率・κ・不一致セル一覧を、2 人とも検証を終えた時点の判定で計算するようにしました。以前は現在値を使っていたため、相談後に判定を直すと κ が上がることがありました。過去の研究も判定履歴から計算し直すので、数が変わる場合があります。ダッシュボードの「AI 採用率」を相談前後の一致の表に置き換え、除外済みの研究を集計から外しました（2026-12-30、PR #000）。<br>
+  The agreement rate, κ, and list of disagreements now use decisions recorded when both reviewers finished verification. Previously, editing current values after discussion could inflate κ. Results for past studies may change because the extension recalculates them from decision history. The dashboard now shows agreement before and after discussion in place of the AI acceptance rate. Excluded studies no longer count toward totals (2026-12-30, PR #000).
+
 ### その他の変更 / Other changes
 
 - 表のデザインの確定に失敗しても、項目が空の版が現行版にならないようにしました。すでに空の版がある場合も、項目のある最新の版を表示します。「前の版の内容に戻す」で、戻し元の項目名が予約名でもそのまま確定できるようにしました（2026-12-30、PR #666）。  

@@ -163,7 +163,6 @@ export async function loadDashboard(
           ? { reviewerDecisions: material.studyDecisions, self: annotator ?? '' }
           : {}),
       })),
-      runStartedAt,
     );
     let progress = null;
     let sets = store.getState().reviewSets.sets ?? [];
