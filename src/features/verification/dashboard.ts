@@ -49,6 +49,7 @@ export interface DashboardSectionCell {
 /** マトリクス 1 行 = 1 study */
 /** 要相談の一覧の 1 行（issue #401 / #424） */
 export interface DashboardConsult {
+  hidden: boolean;
   fieldLabel: string;
   entityKey: string;
   cellKey: string;
@@ -87,6 +88,7 @@ export interface DashboardData {
 
 /** 1 study ぶんの集計素材（verifyService の検証対象と同じ束 + 自分の判定） */
 export interface DashboardStudyInput {
+  revealOthers?: boolean;
   excluded?: boolean;
   studyId: string;
   /** 表示ラベル（Studies 由来） */
@@ -138,7 +140,9 @@ function buildConsults(input: DashboardStudyInput): DashboardConsult[] {
     const cellKey = cellKeyOf(flag.fieldId, flag.entityKey);
     const value = statesOf(flag.annotator).get(cellKey)?.value ?? null;
     const own = all === undefined || flag.annotator === (input.self ?? '');
-    return [{ index, consult: { fieldLabel: field.fieldLabel, entityKey: flag.entityKey, cellKey, value, flag, own } }];
+    const hidden = !own && !input.revealOthers;
+    return [{ index, consult: { fieldLabel: field.fieldLabel, entityKey: flag.entityKey, cellKey, own, hidden,
+      value: hidden ? null : value, flag: hidden ? { ...flag, value: null, note: null } : flag } }];
   });
   consults.sort((a, b) => a.index - b.index ||
     a.consult.entityKey.localeCompare(b.consult.entityKey) ||

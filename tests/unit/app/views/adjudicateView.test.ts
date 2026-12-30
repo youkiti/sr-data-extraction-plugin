@@ -66,6 +66,7 @@ function makeCtx(): { ctx: ViewContext; callbacks: jest.Mocked<AdjudicateViewCal
   const callbacks: jest.Mocked<AdjudicateViewCallbacks> = {
     onSelectStudy: jest.fn(),
     onBackToList: jest.fn(),
+    onOpenEarly: jest.fn(),
     onSelectPair: jest.fn(),
     onArmMappingChange: jest.fn(),
     onRetryLoad: jest.fn(),
@@ -354,6 +355,7 @@ function makeRow(overrides: Partial<AdjudicateStudyRow> = {}): AdjudicateStudyRo
       progressB: { annotator: 'b@example.com', decided: 4, total: 4, complete: true },
       ready: true,
     },
+    openedAt: null, openingCounts: null,
     pairOptions: null,
     ...overrides,
   };
@@ -372,6 +374,7 @@ function makeSelectableRow(overrides: Partial<AdjudicateStudyRow> = {}): Adjudic
     study: makeStudy(),
     pair: { kind: 'selectable', annotators: ['a@example.com', 'b@example.com', 'c@example.com'] },
     gate: null,
+    openedAt: null, openingCounts: null,
     pairOptions: [
       { annotatorA: 'a@example.com', annotatorB: 'b@example.com', gate: gateReady('a@example.com', 'b@example.com') },
       { annotatorA: 'a@example.com', annotatorB: 'c@example.com', gate: gateReady('a@example.com', 'c@example.com') },
@@ -423,6 +426,7 @@ function makeAgreementReport(overrides: Partial<AgreementReport> = {}): Agreemen
   return {
     withAiStudyCount: 0,
     studyCount: 1,
+    openedStudyCount: 0, afterOpeningCount: 0,
     incompleteStudyCount: 0,
     fields: [
       {
@@ -1739,4 +1743,74 @@ describe('二重レビューのツアー対象', () => {
     expect(root.querySelectorAll('[data-tour="dual-review-agreement"]')).toHaveLength(1);
     expect(target?.querySelector(patch.agreement ? '#agreement-table' : patch.agreementLoading ? '#agreement-loading' : '#agreement-load')).not.toBeNull();
   });
+});
+
+test('両者が開始し検証中の研究だけ途中で開ける。保存中は無効', () => {
+  const { ctx, callbacks } = makeCtx();
+  const row = makeRow({ openingCounts: () => ({ usable: 1, rest: 3 }) });
+  row.gate!.ready = false;
+  Object.assign(row.gate!.progressA, { decided: 1, complete: false });
+  const rows = [row, makeRow(), makeSelectableRow(), makeRow({ pair: { kind: 'waiting', annotators: ['a'] }, gate: null })];
+  const root = render(makeState({ rows }), ctx);
+  const buttons = root.querySelectorAll<HTMLButtonElement>('.adjudicate__open-early');
+  expect(buttons).toHaveLength(1);
+  const button = buttons[0]!;
+  expect(button.closest('tr')!.className).not.toContain('dimmed');
+  expect(button.closest('tr')!.querySelector('small')?.textContent).toBe('両者の検証完了待ちです');
+  button.click();
+  expect(callbacks.onOpenEarly).toHaveBeenCalledWith('study-1');
+  expect(render(makeState({ rows, saving: true }), ctx).querySelector<HTMLButtonElement>('.adjudicate__open-early')!.disabled)
+    .toBe(true);
+});
+
+test('一致度の計算中は途中で開けず、保存中は計算ボタンが無効になる', () => {
+  const { ctx } = makeCtx();
+  const row = makeRow({ openingCounts: () => ({ usable: 0, rest: 1 }) });
+  row.gate!.ready = false;
+  const rows = [row];
+  const loading = render(makeState({ rows, agreementLoading: true }), ctx);
+  expect(loading.querySelector<HTMLButtonElement>('.adjudicate__open-early')?.disabled).toBe(true);
+  const saving = render(makeState({ rows, saving: true }), ctx);
+  expect(saving.querySelector<HTMLButtonElement>('#agreement-load')?.disabled).toBe(true);
+});
+
+test('片方の群構成が未確定なら群のカードには見出しと案内だけを出す', () => {
+  const { ctx } = makeCtx();
+  const working = makeWorking({ needsArmConfirmation: true, armsPending: true,
+    armsA: [{ armKey: 'arm:1', armName: '介入群' }], armMapping: [null] });
+  const root = render(makeState({ rows: [makeRow()], working }), ctx);
+  const card = root.querySelector('#adjudicate-arm-card')!;
+  expect(card.children).toHaveLength(2);
+  expect(card.querySelector('h4')?.textContent).toBe('群構成の突き合わせ');
+  expect(card.querySelector('p')?.textContent)
+    .toBe('2 人とも群構成を確定するまで、群の対応は決められません。確定した後に、この研究を開き直してください。');
+  expect(card.querySelector('table, button, input, select')).toBeNull();
+});
+
+test('途中で開いた日時を表示し、検証途中でもペアが決まれば裁定できる', () => {
+  const { ctx } = makeCtx();
+  const openedAt = '2026-12-30T12:00:00.000Z';
+  const row = makeRow({ openedAt });
+  row.gate!.ready = false;
+  Object.assign(row.gate!.progressA, { decided: 1, complete: false });
+  for (const study of [row, makeSelectableRow({ openedAt })]) {
+    const root = render(makeState({ rows: [study],
+      pairSelections: { 'study-1': { annotatorA: 'b@example.com', annotatorB: 'c@example.com' } },
+    }), ctx);
+    expect(root.querySelector('.adjudicate__list-label')?.textContent)
+      .toContain('途中で開いた（' + new Intl.DateTimeFormat('ja', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(openedAt)) + '）');
+    expect(root.querySelector('.adjudicate__open-button')).not.toBeNull();
+    expect(root.querySelector('.adjudicate__open-early')).toBeNull();
+  }
+});
+
+test('途中で開いた研究と除外数を示し、較正表にも研究数を添える', () => {
+  const { ctx } = makeCtx();
+  const report = makeAgreementReport({ openedStudyCount: 1, afterOpeningCount: 5 });
+  const root = render(makeState({ rows: [makeRow()], agreement: report, calibrationAgreement: [{
+    annotatorA: 'a', annotatorB: 'b', studyCount: 3, agreementRate: 1, kappa: null, report,
+  }] }), ctx);
+  expect(root.querySelector('#adjudicate-agreement-opened')?.textContent)
+    .toBe('途中で開いた 1 件の研究は、開いた時点の判定で計算しています。途中で開いた後の判定 5 セルは含みません。');
+  expect(root.querySelector('#adjudicate-calibration-agreement tbody td')?.textContent).toContain('（途中で開いた 1 件を含む）');
 });

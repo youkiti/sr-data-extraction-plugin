@@ -175,6 +175,7 @@ interface RouteRecorder {
 }
 
 interface SetupRoutesOptions {
+  studyDecisions?: string[][];
   /**
    * issue #63: オフラインキュー退避 → 復帰後再送の E2E 検証用。マッチする最初の :append 呼び出し
    * だけをネットワーク失敗（route.abort）にし、以降は通常どおり成功させる
@@ -231,7 +232,7 @@ async function setupRoutes(page: Page, options: SetupRoutesOptions = {}): Promis
       } else if (url.includes('values:batchGet') && url.includes('Decisions')) {
         await route.fulfill({ json: { valueRanges: [{ values: [SHEET_HEADERS.Decisions] }] } });
       } else if (url.includes('/values/Decisions')) {
-        await route.fulfill({ json: { values: [DECISIONS_HEADERS, ...STUDY1_DECISIONS, ...STUDY3_DECISIONS] } });
+        await route.fulfill({ json: { values: [DECISIONS_HEADERS, ...(options.studyDecisions ?? STUDY1_DECISIONS), ...STUDY3_DECISIONS] } });
       } else if (url.includes('/values/ExtractionRuns')) {
         await route.fulfill({ json: { values: [EXTRACTION_RUNS_HEADERS, EXTRACTION_RUN_ROW] } });
       } else if (url.includes('/values/QuoteSets')) {
@@ -250,7 +251,12 @@ async function setupRoutes(page: Page, options: SetupRoutesOptions = {}): Promis
         return;
       }
       const postData = route.request().postData() ?? '{}';
-      appends.push({ url, body: JSON.parse(postData) as Record<string, unknown> });
+      const body = JSON.parse(postData) as Record<string, unknown>;
+      appends.push({ url, body });
+      if (options.studyDecisions && url.includes('Decisions')) {
+        const rows = body['values'] as (string | number | null)[][];
+        options.studyDecisions.push(...rows.map((row) => row.map((cell) => String(cell ?? ''))));
+      }
     }
     await route.fulfill({ json: {} });
   });
@@ -668,3 +674,35 @@ test('両者の引用から最終の根拠を選び consensus の引用スナッ
   expect(row[14]).toBe(REVIEWER_A);
   await expect(block).toContainText('最終の根拠 1 件');
 });
+
+for (const past of [false, true]) {
+  test(`検証中に相談開始を記録して裁定へ進む（${past ? '過去の日時' : '今から'}）`, async ({ page }) => {
+    const studyDecisions = STUDY1_DECISIONS.slice(0, 3).map((row) => ['2024-06-01T00:00:00.000Z', ...row.slice(1)]);
+    const { appends } = await setupRoutes(page, { studyDecisions });
+    await initApp(page);
+    await page.locator('tr[data-study-id="study-1"] .adjudicate__open-early').click();
+    const dialog = page.getByRole('dialog', { name: 'Smith 2020 を途中で開きますか？' });
+    await expect(dialog).toContainText('値を入れたセル 1 個');
+    await expect(dialog).toContainText('まだ 2 人の判定がそろっていない 2 セル');
+    const local = '2024-05-01T14:30';
+    if (past) {
+      await dialog.getByLabel('すでに相談した', { exact: false }).check();
+      await dialog.locator('input[type="datetime-local"]').fill(local);
+      await expect(dialog).toContainText('値を入れたセル 0 個');
+      await expect(dialog).toContainText('まだ 2 人の判定がそろっていない 3 セル');
+    }
+    expect((await new AxeBuilder({ page }).include('#open-early').analyze()).violations).toEqual([]);
+    await dialog.getByRole('button', { name: '開いて記録する' }).click();
+    await expect(page.locator('#adjudicate-working')).toBeVisible();
+    const writes = appends.filter((entry) => entry.url.includes('Decisions') && entry.url.includes(':append'));
+    expect(writes).toHaveLength(1);
+    const rows = writes[0]!.body['values'] as string[][];
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    const at = past ? await page.evaluate((value) => new Date(value).toISOString(), local) : row[0];
+    expect(row.slice(0, 11).map(String)).toEqual([
+      expect.stringMatching(/^\d{4}-.*Z$/), OWNER, 'study-1', '__discussion_opened__', '-', 'consensus',
+      'consensus', '1', 'flag_consult', at, 'discussion_opened',
+    ]);
+  });
+}

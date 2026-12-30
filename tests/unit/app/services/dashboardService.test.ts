@@ -1,5 +1,7 @@
 import { getSchemaFieldsByVersion, listSchemaVersions } from '../../../../src/features/schema/schemaRepository';
-import { decision } from '../../features/review/reviewSetFixtures';
+import { buildDiscussionOpening } from '../../../../src/features/adjudication/discussionOpening';
+import { readReviewSetProgressMaterials } from '../../../../src/app/services/reviewSetService';
+import { decision, reviewSet } from '../../features/review/reviewSetFixtures';
 import { invalidateDashboard, loadDashboard } from '../../../../src/app/services/dashboardService';
 import type { VerificationDeps } from '../../../../src/app/services/verificationService';
 import {
@@ -14,6 +16,11 @@ import type { StudyRecord } from '../../../../src/domain/study';
 
 jest.mock('../../../../src/features/schema/schemaRepository', () => ({
   listSchemaVersions: jest.fn(), getSchemaFieldsByVersion: jest.fn(),
+}));
+
+jest.mock('../../../../src/app/services/reviewSetService', () => ({
+  ...jest.requireActual('../../../../src/app/services/reviewSetService'),
+  readReviewSetProgressMaterials: jest.fn(),
 }));
 
 jest.mock('../../../../src/app/services/verifyService', () => ({
@@ -245,6 +252,47 @@ describe('loadDashboard', () => {
       material.studyDecisions = [...material.ownDecisions, decision('a@example.com', 'accept'), decision('a@example.com', 'flag_consult')];
       return material;
     }
+    test.each(['途中', '完了', '相談開始', '担当ペア'])('全除外でも %s の状態に応じて他人の値とメモを扱う', async (mode) => {
+      const store = makeStore();
+      const material = materialWithFlags();
+      material.target.documents = [makeDocument({ excluded: true })];
+      const studyId = material.target.study.studyId;
+      const me = 'me@example.com';
+      const other = 'a@example.com';
+      const openedAt = '2026-12-30T01:00:00.000Z';
+      material.studyDecisions = [
+        ...material.ownDecisions, { ...decision(other, 'flag_consult'), value: '秘密', note: '秘密のメモ' },
+        ...(mode === '途中' || mode === '相談開始' ? [] : [decision(other, 'accept')]),
+      ];
+      if (mode === '相談開始') material.studyDecisions.push(buildDiscussionOpening({
+        studyId, decidedAt: openedAt, openedAt, decidedBy: me, schemaVersion: 2,
+      }));
+      if (mode === '担当ペア') {
+        material.studyDecisions.push({ ...decision('third', 'accept'), fieldId: 'old' });
+        store.setState({ reviewSets: { ...store.getState().reviewSets,
+          sets: [reviewSet({ studyIds: [studyId], reviewerEmails: [me, other] })] } });
+        jest.mocked(readReviewSetProgressMaterials).mockResolvedValueOnce({
+          activeStudies: [], studies: [], fields: [], decisions: [], armStructures: new Map(),
+          aiEvidenceByStudy: new Map(), outcomeList: null,
+        });
+      }
+      readMaterialsMock.mockResolvedValue({ ...makeMaterialsResult([material]), annotator: me,
+        agreementSource: { studies: [makeStudy()], documents: material.target.documents,
+          decisions: material.studyDecisions, armRows: [], evidenceByStudy: new Map(), outcomeList: null } });
+      jest.mocked(listSchemaVersions).mockResolvedValueOnce([{ schemaVersion: 2, parentVersion: 1,
+        protocolVersion: 1, createdByType: 'user_edit', createdAt: 't1', createdBy: 'owner', note: null }]);
+      jest.mocked(getSchemaFieldsByVersion).mockResolvedValueOnce([makeField()]);
+      await loadDashboard(store, makeDeps());
+      const consults = store.getState().dashboard.data?.rows[0]?.consults;
+      expect(consults?.[1]).toMatchObject({ own: true, hidden: false, value: '120' });
+      if (mode === '途中') {
+        expect(consults?.[0]).toMatchObject({ hidden: true, value: null, flag: { note: null, value: null } });
+        expect(JSON.stringify(store.getState().dashboard)).not.toContain('秘密');
+      } else {
+        expect(consults?.[0]).toMatchObject({ hidden: false, flag: { note: '秘密のメモ' } });
+      }
+    });
+
     const annotatorsOf = (store: Store) =>
       store.getState().dashboard.data?.rows[0]?.consults?.map((cell) => [cell.flag.annotator, cell.own]);
 

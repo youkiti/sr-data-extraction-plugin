@@ -6,6 +6,7 @@ import type { StudyRecord } from '../../domain/study';
 import type { Evidence } from '../../domain/evidence';
 import type { RunAuditInfo } from '../../domain/extractionRun';
 import type { SchemaField } from '../../domain/schemaField';
+import { isDiscussionOpening } from '../adjudication/discussionOpening';
 import { bundleEvidence, type EvidenceBundle } from '../verification/evidenceBundles';
 import { derivedCellView } from '../verification/derivedCell';
 import { cellKeyOf } from '../verification/cellState';
@@ -206,7 +207,7 @@ export function buildAuditCsv(
       if (decision.studyId !== study.studyId) {
         continue;
       }
-      if (isEntityInstanceDeclaration(decision)) {
+      if (isEntityInstanceDeclaration(decision) || isDiscussionOpening(decision)) {
         continue;
       }
       const cell = cellKey(decision.fieldId, decision.entityKey);

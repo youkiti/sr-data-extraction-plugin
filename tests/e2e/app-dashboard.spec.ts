@@ -472,6 +472,8 @@ test('オーナーのダッシュボードに他のレビュアーの印が担�
     ['t2', 'e2e@example.com', 'study-1', 'f-total', '-', 'e2e@example.com', 'human_with_ai', '1', 'flag_consult', '12', '自分の相談'],
     ['t1', other, 'study-1', 'f-total', '-', other, 'human_with_ai', '1', 'edit', '15', ''],
     ['t2', other, 'study-1', 'f-total', '-', other, 'human_with_ai', '1', 'flag_consult', '15', '表と本文で迷う'],
+    ['t3', 'e2e@example.com', 'study-1', 'f-arm-n', 'arm:1', 'e2e@example.com', 'human_with_ai', '1', 'not_reported', 'NR', ''],
+    ['t3', other, 'study-1', 'f-arm-n', 'arm:1', other, 'human_with_ai', '1', 'not_reported', 'NR', ''],
   ];
   await setupRoutes(page, decisions);
   await initApp(page, '#/dashboard');
@@ -506,4 +508,30 @@ test('2 人が検証を終えた研究の相談前後の一致と両区画のア
   for (const id of ['#dashboard-progress', '#dashboard-agreement']) {
     expect((await new AxeBuilder({ page }).include(id).analyze()).violations).toEqual([]);
   }
+});
+
+test('途中で開いた研究の集計と、未完了の別研究での他人の要相談の盲検', async ({ page }) => {
+  const self = 'e2e@example.com';
+  const other = 'other@example.com';
+  const before = '2025-01-01T12:00:00.000Z';
+  const opened = '2025-01-02T12:00:00.000Z';
+  const after = '2025-01-03T12:00:00.000Z';
+  await setupRoutes(page, [
+    [before, self, 'study-1', 'f-total', '-', self, 'human_with_ai', '1', 'accept', '12', ''],
+    [before, other, 'study-1', 'f-total', '-', other, 'human_with_ai', '1', 'edit', '15', ''],
+    [opened, self, 'study-1', '__discussion_opened__', '-', 'consensus', 'consensus', '1', 'flag_consult', opened, 'discussion_opened'],
+    [after, self, 'study-1', 'f-arm-n', 'arm:1', self, 'human_with_ai', '1', 'not_reported', 'NR', ''],
+    [after, other, 'study-1', 'f-arm-n', 'arm:1', other, 'human_with_ai', '1', 'not_reported', 'NR', ''],
+    [before, other, 'study-2', 'f-total', '-', other, 'human_with_ai', '1', 'edit', '98.321', ''],
+    [opened, other, 'study-2', 'f-total', '-', other, 'human_with_ai', '1', 'flag_consult', '98.321', '要確認の原文'],
+  ]);
+  await initApp(page, '#/dashboard');
+  const notice = page.locator('#dashboard-agreement-opened');
+  await expect(notice).toContainText('途中で開いた研究: 1 件（Smith 2020）');
+  await expect(notice).toContainText('人と人から 1 セル');
+  await expect(page.locator('#dashboard-consults tbody tr')).toContainText(other);
+  await expect(page.locator('body')).not.toContainText('98.321');
+  await expect(page.locator('body')).not.toContainText('要確認の原文');
+  expect((await new AxeBuilder({ page }).include('#dashboard-agreement').include('#dashboard-consults').analyze()).violations)
+    .toEqual([]);
 });

@@ -4,13 +4,14 @@ import { setUiLanguage } from '../../../../src/lib/i18n';
 
 function sample(): AgreementOverview {
   const totals = {
+    excludedAfterOpening: { aiHuman: 0, humanHuman: 0 },
     aiBefore: { accept: 6, decided: 10, edit: 1, reject: 2, notReported: 1, ownAccept: 2, ownDecided: 5 },
     aiAfter: { compared: 5, same: 3, different: 1, notReported: 1, unresolved: 1 },
     humanBefore: { pairCount: 22, agreementCount: 18, kappa: 0.617, oneSided: 1 },
-    humanAfter: { same: 18, corrected: 2, adjudicated: 2, unresolved: 1, later: 2, differed: 5, differedResolved: 4 },
+    humanAfter: { same: 18, corrected: 2, opened: 0, adjudicated: 2, unresolved: 1, later: 2, differed: 5, differedResolved: 4 },
   };
   return {
-    mode: 'pair', totals, rows: [{ studyId: 'a b', studyLabel: 'Smith', ...totals }],
+    mode: 'pair', openedStudies: [], totals, rows: [{ opened: false, studyId: 'a b', studyLabel: 'Smith', ...totals }],
     withAiStudyCount: 1, incompleteCount: 2, selectableCount: 3, calibrationCount: 4,
     excludedStudies: [{ studyId: 'x', studyLabel: 'X' }, { studyId: 'y', studyLabel: 'Y' }],
   };
@@ -50,7 +51,7 @@ test('相談前後の母数、内訳、注記と裁定へのリンクを示す',
   expect(root.querySelectorAll('#dashboard-agreement-notes li')).toHaveLength(4);
   expect([...root.querySelectorAll('b')].slice(-2).map((b) => b.textContent)).toEqual(['相談前', '相談後']);
   const excluded = root.querySelector('#dashboard-agreement-excluded')!.textContent;
-  for (const text of ['2 人とも検証を終えていない 2', '3 人以上が判定した 3', 'キャリブレーションの 4', '除外済みの 2 件の研究（X、Y）']) {
+  for (const text of ['2 人とも検証を終えておらず、途中で開いてもいない 2', '3 人以上が判定した 3', 'キャリブレーションの 4', '除外済みの 2 件の研究（X、Y）']) {
     expect(excluded).toContain(text);
   }
   const studies = root.querySelector('#dashboard-agreement-studies')!;
@@ -84,7 +85,7 @@ test('比較セルがないときは棒・凡例を出さず、対象外がな�
   const data = sample();
   data.incompleteCount = data.selectableCount = data.calibrationCount = data.withAiStudyCount = 0;
   data.excludedStudies = [];
-  data.totals.humanAfter = { same: 0, corrected: 0, adjudicated: 0, later: 0, unresolved: 0, differed: 0, differedResolved: 0 };
+  data.totals.humanAfter = { same: 0, corrected: 0, opened: 0, adjudicated: 0, later: 0, unresolved: 0, differed: 0, differedResolved: 0 };
   data.totals.humanBefore = { pairCount: 0, agreementCount: 0, kappa: null, oneSided: 0 };
   const root = render(data);
   expect(root.querySelector('.dashboard__bar, .dashboard__legend, #dashboard-agreement-excluded')).toBeNull();
@@ -108,10 +109,11 @@ test('1 人なら人同士の列を省き、初回と現在の値を示す', () 
 test.each(['single', 'pair'] as const)('対象なしでも含まない研究を示す %s', (mode) => {
   const root = render({ ...sample(), mode, rows: [] });
   expect(root.querySelector('table, #dashboard-agreement-notes')).toBeNull();
-  const prefix = mode === 'pair' ? '2 人とも' : '';
-  expect(root.querySelector('#dashboard-agreement-empty')?.textContent).toBe(
-    prefix + '検証を終えた研究がまだありません。終えた研究から順に、ここに入ります。');
-  expect(root.querySelector('#dashboard-agreement-excluded')?.textContent?.startsWith(prefix + '検証を終えていない 2')).toBe(true);
+  expect(root.querySelector('#dashboard-agreement-empty')?.textContent).toBe(mode === 'pair'
+    ? '2 人とも検証を終えた研究がまだありません。終えた研究か途中で開いた研究から順に、ここに入ります。'
+    : '検証を終えた研究がまだありません。終えた研究から順に、ここに入ります。');
+  expect(root.querySelector('#dashboard-agreement-excluded')?.textContent?.startsWith(mode === 'pair'
+    ? '2 人とも検証を終えておらず、途中で開いてもいない 2' : '検証を終えていない 2')).toBe(true);
 });
 
 test('英語では除外研究名をコンマで区切る', () => {
@@ -121,4 +123,23 @@ test('英語では除外研究名をコンマで区切る', () => {
   } finally {
     setUiLanguage('ja');
   }
+});
+
+test('途中で開いた研究の名前・除外数・集計時点を明示し、該当セルだけ棒と凡例に加える', () => {
+  const data = sample();
+  const before = render(data);
+  expect(before.querySelector('#dashboard-agreement-opened, .dashboard__part--opened')).toBeNull();
+  expect(before.querySelector('#dashboard-agreement-notes')?.textContent).not.toContain('途中で開いた');
+  data.rows[0]!.opened = true;
+  data.openedStudies = [data.rows[0]!];
+  data.totals.excludedAfterOpening = { aiHuman: 5, humanHuman: 3 };
+  data.totals.humanAfter!.opened = 3;
+  const root = render(data);
+  expect(root.querySelector('#dashboard-agreement-opened strong')?.textContent).toBe('途中で開いた研究: 1 件（Smith）');
+  expect(root.querySelector('#dashboard-agreement-opened')?.textContent).toContain('AI と人から 5 件、人と人から 3 セル');
+  expect(root.querySelector('#dashboard-agreement-notes li')?.textContent).toContain('途中で開いた研究は、開いた時点の判定です。');
+  expect(root.querySelector('.dashboard__bar')?.getAttribute('aria-label')).toContain('未解消 1、途中で開いた後の判定 3、後から');
+  expect(root.querySelector('.dashboard__bar .dashboard__part--opened')?.textContent).toBe('3');
+  expect(root.querySelector('.dashboard__legend')?.textContent).toContain('途中で開いた後の判定 3');
+  expect(root.querySelector('#dashboard-agreement-studies tbody th')?.textContent).toBe('Smith途中で開いた');
 });

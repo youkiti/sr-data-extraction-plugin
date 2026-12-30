@@ -11,7 +11,7 @@
 // 不一致として扱うため、そのままフィルタなしで不一致一覧に使い回せる）。
 // 両者とも空のセル（cellMatch の `bothEmpty`）は比べられないため、統計にも不一致一覧にも入れない（issue #381）。
 //
-// 【対象の研究】2 名の検証が一度でもそろった研究だけを渡す。
+// 【対象の研究】2 名の検証がそろった研究と途中で開いた研究を渡す。
 //
 // 【Cohen's κ（Cohen, J. 1960. "A coefficient of agreement for nominal scales."
 // Educational and Psychological Measurement, 20(1), 37-46.）】
@@ -39,6 +39,8 @@ export type { CalibrationArmRemap } from './agreementStudies';
 
 /** 1 study ぶんの突き合わせ済みセル（cellMatch.buildAdjudicationCells の出力をそのまま渡す） */
 export interface AgreementStudyInput {
+  opened?: boolean;
+  afterOpening?: number;
   bothWithAi?: boolean;
   studyId: string;
   studyLabel: string;
@@ -71,8 +73,10 @@ export interface AgreementDisagreement {
 }
 
 export interface AgreementReport {
-  /** レポート対象（ready ペアで 2 名とも検証を終えた）の study 数 */
+  /** レポート対象（途中で開いた研究を含む）の study 数 */
   studyCount: number;
+  openedStudyCount: number;
+  afterOpeningCount: number;
   withAiStudyCount: number;
   /** ready ペアだが 2 名の検証が終わっていないため対象外にした study 数（issue #381） */
   incompleteStudyCount: number;
@@ -176,6 +180,8 @@ export function buildAgreementReport(
 
   return {
     studyCount: studies.length,
+    openedStudyCount: studies.filter((study) => study.opened).length,
+    afterOpeningCount: studies.reduce((sum, study) => sum + (study.afterOpening ?? 0), 0),
     withAiStudyCount: studies.filter((study) => study.bothWithAi).length,
     incompleteStudyCount,
     fields: fieldAgreements,
@@ -287,6 +293,7 @@ export function computeCalibrationAgreement(
           pairs.set(key, pair);
         }
         pair.studies.push({ studyId: study.studyId, studyLabel: study.studyLabel,
+          opened: comparison.opened, afterOpening: comparison.afterOpening,
           cells: comparison.before, bothWithAi: comparison.bothWithAi });
       }
     }
