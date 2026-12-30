@@ -178,6 +178,8 @@ export const scenes = [
         title: 'S9 ダッシュボード',
         async run(shot) {
             await goTo(shot, '#/dashboard', '#dashboard-matrix');
+            // 「検証済みの人数」は後から読み込まれる。読み込み中の「—」が図に入らないように待つ
+            await shot.page.locator('.dashboard__completed-reviewers a').first().waitFor({ state: 'visible', timeout: 10000 });
             await shot.snap();
         },
     },
