@@ -1190,7 +1190,7 @@ export const jaApp = {
   'dashboard.acceptedInitial': 'AI を無修正で承認（最初の判定）',
   'dashboard.sameCurrent': '最終値が AI と同じ（今の値）',
   'dashboard.agreedBefore': '2 人の値が同じ（相談前）',
-  'dashboard.differed': '値が違った',
+  'dashboard.differed': '値が違ったか片方だけ',
   'dashboard.resolved': '解消済み',
   'dashboard.rate': '{numerator} / {denominator}（{percent}%）',
   'dashboard.summaryAnchor': 'anchor 失敗率',

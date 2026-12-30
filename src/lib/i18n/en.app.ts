@@ -1202,7 +1202,7 @@ export const enApp: Record<keyof typeof jaApp, string> = {
   'dashboard.acceptedInitial': 'AI accepted unchanged (initial decisions)',
   'dashboard.sameCurrent': 'Final value matches AI (current values)',
   'dashboard.agreedBefore': 'Reviewers agreed (before discussion)',
-  'dashboard.differed': 'Disagreed',
+  'dashboard.differed': 'Different or one entry',
   'dashboard.resolved': 'Resolved',
   'dashboard.rate': '{numerator} / {denominator} ({percent}%)',
   'dashboard.summaryAnchor': 'anchor failure rate',

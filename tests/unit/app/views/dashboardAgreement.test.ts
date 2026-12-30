@@ -71,7 +71,7 @@ test('一部だけが AI を参照し、片側入力や未解消がない場合'
   expect(root.textContent).toContain('1 件の研究は 2 人とも AI');
   expect(root.textContent).toContain('κ —');
   expect(root.textContent).toContain('値が違った 4 セルのうち、4 セルは解消済み');
-  expect(root.textContent).not.toMatch(/うち自分|片方だけ|未解消の|後から足した/);
+  expect(root.textContent).not.toMatch(/うち自分|片方だけ(?:が|だった)|未解消の|後から足した/);
   expect(root.querySelectorAll('a')).toHaveLength(0);
   expect(root.querySelectorAll('.dashboard__bar span')).toHaveLength(3);
   expect(root.querySelectorAll('.dashboard__legend li')).toHaveLength(4);
