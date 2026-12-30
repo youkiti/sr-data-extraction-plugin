@@ -15,15 +15,15 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ### AI の結果に影響する変更 / Changes that affect AI output
 
-- 検証の途中で研究を開いて相談できるようにしました。途中で開いた研究では、開いた後の判定を一致率・κ・不一致セル一覧から外します（2026-12-30、PR #000）。<br>
-  You can now open a study early to discuss it. Decisions made after opening are excluded from the agreement rate, κ, and the list of disagreements (2026-12-30, PR #000).
+- 検証の途中で研究を開いて相談できるようにしました。途中で開いた研究では、開いた後の判定を一致率・κ・不一致セル一覧から外します（2026-12-30、PR #669）。<br>
+  You can now open a study early to discuss it. Decisions made after opening are excluded from the agreement rate, κ, and the list of disagreements (2026-12-30, PR #669).
 - 一致率・κ・不一致セル一覧を、2 人とも検証を終えた時点の判定で計算するようにしました。以前は現在値を使っていたため、相談後に判定を直すと κ が上がることがありました。過去の研究も判定履歴から計算し直すので、数が変わる場合があります。ダッシュボードの「AI 採用率」を相談前後の一致の表に置き換え、除外済みの研究を集計から外しました（2026-12-30、PR #668）。<br>
   The agreement rate, κ, and list of disagreements now use decisions recorded when both reviewers finished verification. Previously, editing current values after discussion could inflate κ. Results for past studies may change because the extension recalculates them from decision history. The dashboard now shows agreement before and after discussion in place of the AI acceptance rate. Excluded studies no longer count toward totals (2026-12-30, PR #668).
 
 ### その他の変更 / Other changes
 
-- 要相談の一覧で、2 人とも検証を終えるか途中で開くまで、ほかの人の値とメモを隠すようにしました。以前はオーナーに見えていました（2026-12-30、PR #000）。<br>
-  The discussion list now hides other reviewers’ values and notes until both reviewers finish verification or the study is opened early. Owners could previously see them (2026-12-30, PR #000).
+- 要相談の一覧で、2 人とも検証を終えるか途中で開くまで、ほかの人の値とメモを隠すようにしました。以前はオーナーに見えていました（2026-12-30、PR #669）。<br>
+  The discussion list now hides other reviewers’ values and notes until both reviewers finish verification or the study is opened early. Owners could previously see them (2026-12-30, PR #669).
 - 表のデザインの確定に失敗しても、項目が空の版が現行版にならないようにしました。すでに空の版がある場合も、項目のある最新の版を表示します。「前の版の内容に戻す」で、戻し元の項目名が予約名でもそのまま確定できるようにしました（2026-12-30、PR #666）。  
   If saving a table design fails, an empty version no longer becomes current. If empty versions already exist, the latest version with fields is shown. You can also restore an earlier version and confirm it even if it contains reserved field names (2026-12-30, PR #666).
 
