@@ -28,6 +28,8 @@ This is the public changelog of this extension. Any change that can alter AI out
   If saving a table design fails, an empty version no longer becomes current. If empty versions already exist, the latest version with fields is shown. You can also restore an earlier version and confirm it even if it contains reserved field names (2026-12-30, PR #666).
 - 検証画面で「要相談」のメモを入力している間に、直前の保存が終わっても、続きの入力が失われないようにしました。複数のセルに印があるとき、入力中の文字が別のセルのメモ欄に入ることも防ぎます。保存ボタンを押している間に直前の保存が終わっても、メモが保存されます（2026-12-30、PR #672）。  
   Text typed into a “Needs discussion” note on the verification screen is no longer lost when the previous save finishes while you are typing. The text also no longer ends up in another cell's note when several cells are flagged. The note is also saved if the previous save finishes while you are pressing the save button (2026-12-30, PR #672).
+- 検証画面で、承認・棄却・未報告などのボタンを押している間に直前の保存が終わっても、クリックが無視されないようにしました。ほかの画面のボタンやリンクも同じです（2026-12-31、PR #674）。  
+  Clicks on Accept, Reject, Not reported and other buttons on the verification screen are no longer ignored when the previous save finishes while you are pressing the button. The same applies to buttons and links on other screens (2026-12-31, PR #674).
 
 ## v0.42.0（2026-12-29）
 
