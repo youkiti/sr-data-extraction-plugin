@@ -3,7 +3,7 @@
      正典はこのファイル（master の hosted/）。デプロイ手順は hosted/README.md を参照。
      内容はワークフローレベルに留める（画面細部はアプリ内のリード文が担う。issue #214 §3）。
      文言は ja / en を両方持ち、表示は lang.js + CSS が片方だけに絞る（併記しない）。
-     version: 2026-12-29 -->
+     version: 2026-12-30 -->
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
@@ -53,8 +53,8 @@
           <span class="en" lang="en">User guide</span>
         </h1>
         <p class="last-updated">
-          <span class="ja" lang="ja">最終更新: 2026-12-29 / 対象バージョン: v0.42.0</span>
-          <span class="en" lang="en">Last updated: 2026-12-29 / Covers v0.42.0</span>
+          <span class="ja" lang="ja">最終更新: 2026-12-30 / 対象バージョン: v0.42.0</span>
+          <span class="en" lang="en">Last updated: 2026-12-30 / Covers v0.42.0</span>
         </p>
 
         <nav class="toc" aria-label="目次" data-en-aria-label="Table of contents">
@@ -119,8 +119,8 @@
             </li>
             <li>
               <a href="#dashboard"
-                ><span class="ja" lang="ja">ダッシュボードで進捗を見る</span
-                ><span class="en" lang="en">Track progress</span></a
+                ><span class="ja" lang="ja">ダッシュボードで進捗と一致を確かめる</span
+                ><span class="en" lang="en">Track progress and agreement</span></a
               >
             </li>
             <li>
@@ -2129,8 +2129,8 @@
 
         <section id="dashboard">
           <h2>
-            <span class="ja" lang="ja">9. ダッシュボードで進捗を見る</span>
-            <span class="en" lang="en">9. Track progress</span>
+            <span class="ja" lang="ja">9. ダッシュボードで進捗と一致を確かめる</span>
+            <span class="en" lang="en">9. Track progress and agreement</span>
           </h2>
           <div class="help-when">
             <p class="help-when-label">
@@ -2143,41 +2143,93 @@
                 <span class="en" lang="en">I want to see which studies still need verification</span>
               </li>
               <li>
-                <span class="ja" lang="ja">AI の値をそのまま採用した割合を知りたい</span>
-                <span class="en" lang="en">I want to see the proportion of AI values accepted without changes</span>
+                <span class="ja" lang="ja">AI と人、人と人の一致を相談の前後で比べたい</span>
+                <span class="en" lang="en">I want to compare agreement with AI and between reviewers before and after discussion</span>
               </li>
             </ul>
           </div>
           <p>
-            <span class="ja" lang="ja"
-              >study × section の検証進捗マトリクスに加え、AI 採用率（人が無修正で承認した割合）・anchor
-              失敗率・not_reported 率を表示します。セルをクリックすると該当箇所の検証画面へ直接飛べます。AI
-              も「報告なし」と出していた項目を人が未報告と判定した場合は、AI と一致として承認に数えます。判定がまだ 1
-              件もないときは、内訳を「—」と表示します。</span
-            >
-            <span class="en" lang="en"
-              >A study × section progress matrix plus AI acceptance rate (values approved unchanged), anchor failure rate
-              and not_reported rate. Click a cell to jump straight to that spot in the verification screen. When the AI
-              also said “not reported” and the reviewer judged the value not reported, it counts as agreeing with the AI
-              (approved). With no decisions yet, the breakdown shows “—”.</span
-            >
+            <span class="ja" lang="ja">見出しを押すと、進捗と一致の区画をそれぞれ開閉できます。ダッシュボードはオーナーだけが開けます。裁定者は「不一致の解消」で一致度を確かめられます。</span>
+            <span class="en" lang="en">Select a heading to expand or collapse its section. Only owners can open the dashboard. Adjudicators can check agreement in “Resolve conflicts.”</span>
+          </p>
+
+          <h3 id="dashboard-progress">
+            <span class="ja" lang="ja">検証の進捗</span>
+            <span class="en" lang="en">Verification progress</span>
+          </h3>
+          <div class="help-when">
+            <p class="help-when-label">
+              <span class="ja" lang="ja">こんなとき</span>
+              <span class="en" lang="en">When to read this</span>
+            </p>
+            <ul>
+              <li>
+                <span class="ja" lang="ja">自分の判定がどこまで進んだか知りたい</span>
+                <span class="en" lang="en">I want to check my progress</span>
+              </li>
+              <li>
+                <span class="ja" lang="ja">表から検証画面を開きたい</span>
+                <span class="en" lang="en">I want to open verification from the table</span>
+              </li>
+            </ul>
+          </div>
+          <p>
+            <span class="ja" lang="ja">担当セットがあるときはその進捗に続いて、自分の判定済みセルの割合、anchor 失敗率、not_reported 率を表示します。研究と section ごとの表で「判定済み / 総セル」を押すと検証画面に移ります。「除外済み・集計外」の研究は行だけを残し、合計に含めません。</span>
+            <span class="en" lang="en">The summary shows your share of verified cells, the anchor failure rate and the not_reported rate. If you use review sets, their progress appears first. Select a count in the study and section table to open verification. Excluded studies remain visible but do not count toward totals.</span>
           </p>
           <figure class="shot shot--screen">
             <a href="screenshots/help-09-dashboard.png" target="_blank" rel="noopener noreferrer">
               <img
                 src="screenshots/help-09-dashboard.png"
-                alt="ダッシュボード。検証の進捗の集計、試験 × section の進捗マトリクス、費用・使用量の表"
-                data-en-alt="Dashboard: the verification progress summary, the study × section progress matrix, and the cost and usage tables"
+                alt="ダッシュボード。「検証の進捗」の集計と試験 × section の進捗マトリクス、その下に「AI と人、人と人の一致」の表の上部"
+                data-en-alt="Dashboard: the verification progress summary and the study × section progress matrix, with the top of the agreement table below"
                 width="1280"
                 height="800"
                 loading="lazy"
               />
             </a>
             <figcaption>
-              <span class="ja" lang="ja">ダッシュボード。試験 × section の進捗マトリクスと、費用・使用量を確かめます。</span>
-              <span class="en" lang="en">The dashboard. Check the study × section progress matrix and the cost and usage figures.</span>
+              <span class="ja" lang="ja">ダッシュボード。試験 × section の進捗マトリクスと、AI と人、人と人の一致を確かめます。</span>
+              <span class="en" lang="en">The dashboard. Check the study × section progress matrix and the agreement with AI and between reviewers.</span>
             </figcaption>
           </figure>
+
+          <h3 id="dashboard-agreement">
+            <span class="ja" lang="ja">AI と人、人と人の一致</span>
+            <span class="en" lang="en">Agreement with AI and between reviewers</span>
+          </h3>
+          <div class="help-when">
+            <p class="help-when-label">
+              <span class="ja" lang="ja">こんなとき</span>
+              <span class="en" lang="en">When to read this</span>
+            </p>
+            <ul>
+              <li>
+                <span class="ja" lang="ja">論文に載せる一致率と κ を確認したい</span>
+                <span class="en" lang="en">I need the agreement rate and κ for my paper</span>
+              </li>
+              <li>
+                <span class="ja" lang="ja">相談後も値がそろわない研究を開きたい</span>
+                <span class="en" lang="en">I want to open studies with unresolved cells</span>
+              </li>
+            </ul>
+          </div>
+          <p>
+            <span class="ja" lang="ja">相談前は、その研究で 2 人とも初めて検証を終えた時点の判定です。途中で開いた研究は、開いた時点の判定を使います。表の下に研究名と、開いた後の判定を除いた件数（AI と人は判定数、人と人はセル数）を示します。後から判定を直しても変わりません。相談後は今の最終値です。「不一致の解消」で決めた値を優先し、裁定がなければ今の 2 人の値がそろったときにその値を使います。</span>
+            <span class="en" lang="en">Before discussion uses the decisions recorded when both reviewers first finished verifying each study. For studies opened early, it uses decisions as of opening. Below the table you can see the study names and how many later decisions were excluded for AI comparisons and how many cells for reviewer comparisons. Later edits do not change them. After discussion shows the current final value from “Resolve conflicts” or, if no one adjudicated the cell, the value both reviewers now agree on.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">「AI と人」の相談前は、AI の値を無修正で承認した判定の割合です。1 セルにつき判定者ごとに 1 件と数え、AI と人がともに「報告なし」なら承認に含めます。相談後は、比較できるセルのうち最終値が AI と同じ割合です。未解消のセルは除きます。</span>
+            <span class="en" lang="en">The AI row first shows how often reviewers accepted AI values unchanged. Each reviewer counts once per cell. If both AI and the reviewer said “not reported,” that counts as acceptance. After discussion, the row shows how often final values match AI among comparable cells. Unresolved cells are excluded.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">「人と人」の相談前は、両者が値を入れたセルの一致率と κ です。κ は相談前だけに出ます。論文で評価者間の一致を報告するときはこの 2 つを使います。2 人とも AI を見た研究は独立した一致ではありません。相談後は未解消の数と、判定の修正や裁定などの内訳を示します。研究名か研究別の未解消数を押すと「不一致の解消」を開けます。</span>
+            <span class="en" lang="en">The reviewer row shows the agreement rate and κ for cells both reviewers filled in before discussion. Use these two figures for interrater agreement in your paper. Decisions are not independent if both reviewers saw AI values. After discussion, the row shows unresolved cells and a breakdown of edits and adjudications. There is no post-discussion κ. Select a study name or an unresolved count to open “Resolve conflicts.”</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">検証が終わらず途中で開いてもいない研究、3 人以上が判定して組が決まらない研究、除外済みの研究は含めません。キャリブレーションは「不一致の解消」で別に集計します。担当セットを使わず判定者が 1 人だけなら、検証を終えたときの最初の判定と今の値を AI と比べ、人同士の一致は出しません。</span>
+            <span class="en" lang="en">The table omits unfinished studies unless opened early, studies with three or more reviewers and no assigned pair, and excluded studies. Calibration results appear separately under “Resolve conflicts.” With one reviewer and no active review sets, the table compares AI with the initial decisions at completion and with current values. There is no reviewer pair to compare.</span>
+          </p>
 
           <h3 id="dashboard-ai-compare">
             <span class="ja" lang="ja">AI と人の抽出の比較</span>
@@ -2228,8 +2280,8 @@
             </ul>
           </div>
           <p>
-            <span class="ja" lang="ja">「要相談」が付いたセルを study・項目・現在の値・メモ・判定者の一覧で確認できます。レビュアーには自分の印だけが出ます。オーナーと裁定者には、全レビュアーの印が出ます（現在の値とメモは、印を付けたレビュアーのもの）。判定者が 2 人以上いるときは「判定者で絞り込み」で一人に絞れます。自分の印は study のリンクで該当セルへ移れます。他のレビュアーの印はリンクの代わりに「担当: メールアドレス」が出て、閲覧のみです。値を直すのは担当者で、印を外すのも本人です。印が外れると一覧から消えます。wide CSV の末尾には consult_fields 列を常に出し、確定 annotator の印がある項目名を表のデザインの項目順に | で連結します（印なしは空欄）。列名が既存列と重なる場合は _2、_3 … を付けます。long の flag 列は有効な印を consult、印なしを空欄で出します。audit.csv には付け外しが各 1 行で出ます。</span>
-            <span class="en" lang="en">Cells marked “Needs discussion” are listed with study, field, current value, note and reviewer. Reviewers see only their own marks. Owners and adjudicators see the marks of all reviewers, with the value and note of the reviewer who added the mark. When two or more reviewers have marks, use “Filter by reviewer” to show one of them. For your own marks, follow the study link to the exact cell. Marks by other reviewers show “Assigned to: email” instead of a link and are view-only; only that reviewer can change the value or clear the mark. Clearing a mark removes it from the list. Wide CSV always ends with consult_fields, listing the flagged study field names for the final annotator in schema field order, separated by | (blank when none). If the column name is already used, it receives a suffix such as _2 or _3. The long CSV flag column contains consult for active flags, otherwise blank. audit.csv contains one row per flag or clear event.</span>
+            <span class="ja" lang="ja">「要相談」が付いたセルを study・項目・現在の値・メモ・判定者の一覧で確認できます。レビュアーには自分の印だけが出ます。オーナーと裁定者には、全レビュアーの印が出ます。ほかの人の値とメモは、2 人とも検証を終えるか途中で開くまで表示されません。印が付いたことは見えます。判定者が 2 人以上いるときは「判定者で絞り込み」で一人に絞れます。自分の印は study のリンクで該当セルへ移れます。他のレビュアーの印はリンクの代わりに「担当: メールアドレス」が出て、閲覧のみです。値を直すのは担当者で、印を外すのも本人です。印が外れると一覧から消えます。wide CSV の末尾には consult_fields 列を常に出し、確定 annotator の印がある項目名を表のデザインの項目順に | で連結します（印なしは空欄）。列名が既存列と重なる場合は _2、_3 … を付けます。long の flag 列は有効な印を consult、印なしを空欄で出します。audit.csv には付け外しが各 1 行で出ます。</span>
+            <span class="en" lang="en">Cells marked “Needs discussion” are listed with study, field, current value, note and reviewer. Reviewers see only their own marks. Owners and adjudicators see the marks of all reviewers. Other reviewers’ values and notes stay hidden until both reviewers finish verification or the study is opened early. When two or more reviewers have marks, use “Filter by reviewer” to show one of them. For your own marks, follow the study link to the exact cell. Marks by other reviewers show “Assigned to: email” instead of a link and are view-only; only that reviewer can change the value or clear the mark. Clearing a mark removes it from the list. Wide CSV always ends with consult_fields, listing the flagged study field names for the final annotator in schema field order, separated by | (blank when none). If the column name is already used, it receives a suffix such as _2 or _3. The long CSV flag column contains consult for active flags, otherwise blank. audit.csv contains one row per flag or clear event.</span>
           </p>
           <h3 id="dashboard-warnings">
             <span class="ja" lang="ja">警告が残っている研究</span>
@@ -2362,14 +2414,14 @@
               <span class="ja" lang="ja"
                 >2 名の検証が揃った試験は「不一致の解消」画面で処理します。群構成を突き合わせ、一致セルは一括採用、不一致セルは個別に裁定して
                 consensus（確定版）を作ります。2 名とも空のセルは比べられないため、一致には数えず「両者とも未入力」として別に件数を出し、一括採用の対象からも外します（「不一致のみ表示」でも表示されるので、個別に裁定してください）。レビュアー間一致度（κ）も確認できます。一致度は 2
-                名とも検証を終えた試験だけで計算し、比べられるセルが 1 件もないときは「比べられるセルがありません」と表示します。裁定の記録にはどちらの値を採ったか・その値が AI の値の accept だったかが残り、2 人とも AI を見ながら検証した研究は一致度カードに「独立の一致ではない」と表示されます（κ には含めます）。</span
+                名とも検証を終えた時点の相談前の判定で計算し、比べられるセルが 1 件もないときは「比べられるセルがありません」と表示します。裁定の記録にはどちらの値を採ったか・その値が AI の値の accept だったかが残り、2 人とも AI を見ながら検証した研究は一致度カードに「独立の一致ではない」と表示されます（κ には含めます）。</span
               >
               <span class="en" lang="en"
                 >Once both reviewers are done, the “Resolve conflicts” screen matches the arm structures, bulk-accepts agreeing
                 cells and lets you settle each disagreement into a consensus row. Cells empty on both sides cannot be
                 compared: they are not counted as matching, are shown with their own count as “Both empty”, are left out
                 of the bulk accept, and still appear under “Show mismatches only” so you can settle them one by one.
-                Inter-reviewer agreement (κ) is shown as well. It uses only studies both reviewers have finished, and
+                Inter-reviewer agreement (κ) is shown as well. It uses decisions before discussion, recorded when both reviewers finished verification, and
                 shows “No cells to compare” when no cell has values from both reviewers. Adjudication records retain whose value was adopted and whether it came from accepting the AI value; studies where both reviewers viewed AI values are marked as not independent agreement in the agreement card (still included in κ).</span
               >
             </li>
@@ -2404,6 +2456,43 @@
               >
             </li>
           </ul>
+
+          <h3 id="dual-review-open-early">
+            <span class="ja" lang="ja">途中で開いて相談する</span>
+            <span class="en" lang="en">Open early to discuss</span>
+          </h3>
+          <div class="help-when">
+            <p class="help-when-label">
+              <span class="ja" lang="ja">こんなとき</span>
+              <span class="en" lang="en">When to read this</span>
+            </p>
+            <ul>
+              <li>
+                <span class="ja" lang="ja">検証を続ける前に、判断に迷う項目を相談したい</span>
+                <span class="en" lang="en">We need to discuss a difficult field before we can continue</span>
+              </li>
+              <li>
+                <span class="ja" lang="ja">検証の途中で、すでにアプリの外で相談した</span>
+                <span class="en" lang="en">We already discussed the study outside the app during verification</span>
+              </li>
+            </ul>
+          </div>
+          <p>
+            <span class="ja" lang="ja">オーナーと裁定者は「不一致の解消」の一覧で「途中で開いて相談する」を押せます。まだ片方しか始めていない研究や、3 人以上が判定して組を選ぶ研究には出ません。</span>
+            <span class="en" lang="en">Owners and adjudicators can select “Open early to discuss” under “Resolve conflicts.” The button is hidden if only one reviewer has started or if you need to choose a pair from three or more reviewers.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">すでにアプリの外で相談した場合は「すでに相談した」を選び、相談した日時を現地時刻で入力します。件数を確かめて「開いて記録する」を押すと、2 人の値が見えるようになります。開いた人と日時が記録され、取り消せません。</span>
+            <span class="en" lang="en">If you already discussed the study outside the app, select “Already discussed outside the app” and enter the local date and time of that discussion. Check the counts and select “Open and record” to see both reviewers’ values. The app records who opened the study and when. You cannot undo this.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">2 人とも群構成を確定するまで、群の対応は決められません。確定後に研究を開き直してください。論文単位の項目は先に裁定できます。</span>
+            <span class="en" lang="en">You can adjudicate study-level items right away. To match arms, reopen the study once both reviewers have confirmed their arm structures.</span>
+          </p>
+          <p>
+            <span class="ja" lang="ja">一致率と κ には、開いた時点で 2 人とも値を入れたセルだけを使います。どちらかが棄却したセルや両方とも空のセルは除きます。確認画面の残りは、判定がそろっていないセル数です。そのうち、開いた後の判定か裁定が今も有効で、値か裁定があるセルを「途中で開いた後の判定」に数えます。できれば相談の前に 2 人とも検証を終えてください。一致率に使えるセルが多く、論文でも説明しやすくなります。途中で開いた研究があれば、その件数も報告してください。</span>
+            <span class="en" lang="en">Agreement and κ use only cells where both reviewers entered values by the time of opening. Cells rejected by either reviewer and cells with two blank values are excluded. The confirmation dialog counts cells still awaiting one or both decisions. Of these, only cells with a current value or adjudication count as decisions after opening, and only if a decision or adjudication made after opening is still in effect. If possible, both reviewers should finish verification before discussing the study. This gives you more cells for agreement and makes the method easier to explain in your paper. Report how many studies you opened early.</span>
+          </p>
 
           <h3 id="dual-review-mode-change">
             <span class="ja" lang="ja">作業開始後のレビューモード</span>
