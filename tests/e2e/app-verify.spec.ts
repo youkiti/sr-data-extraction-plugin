@@ -152,6 +152,78 @@ test('要相談: 初回の案内・判定ボタンの列のトグル・表の札
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
+async function startPendingConsult(page: Page) {
+  await setupRoutes(page, { schemaRows: [STUDY_FIELD_ROW], evidenceRows: [EVIDENCE_ROW_1] });
+  const decisions: string[][] = [];
+  let firstConsult = true;
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('https://sheets.googleapis.com/**', async (route) => {
+    const request = route.request();
+    if (request.method() === 'POST' && decodeURIComponent(request.url()).includes('Decisions!A1:append')) {
+      const { values } = request.postDataJSON() as { values: string[][] };
+      decisions.push(...values);
+      if (firstConsult && values.some((row) => row.includes('flag_consult'))) {
+        firstConsult = false;
+        await pending;
+      }
+    }
+    await route.fallback();
+  });
+  await initApp(page, '#/verify?study=study-1');
+  await page.locator('.verify__action--accept').click();
+  await expect(page.locator('.verify__consult-hint')).toBeVisible();
+  await page.locator('body').press('q');
+  const note = page.locator('.verify__consult-note');
+  await expect(note).toBeVisible();
+  await expect.poll(() => decisions.some((row) => row.includes('flag_consult'))).toBe(true);
+
+  const finishSave = async (): Promise<void> => {
+    // 同じ欄が付け直されるため、表示の有無だけでは再描画を区別できない。
+    const observer = await note.evaluateHandle((input) => {
+      const done = new Promise<void>((resolve) => {
+        const mutations = new MutationObserver((records) => {
+          if (input.isConnected && records.some((record) =>
+            Array.from(record.addedNodes).some((node) => node.contains(input)))) {
+            mutations.disconnect();
+            resolve();
+          }
+        });
+        mutations.observe(document.body, { childList: true, subtree: true });
+      });
+      return { done };
+    });
+    release();
+    await observer.evaluate(({ done }) => done);
+    await observer.dispose();
+  };
+  return { note, decisions, finishSave };
+}
+
+test('要相談の保存応答をまたいでメモを入力しても判定が増えず全文が保存される', async ({ page }) => {
+  const { note, decisions, finishSave } = await startPendingConsult(page);
+  await note.click();
+  await page.keyboard.type('first ');
+  await finishSave();
+  await page.keyboard.type('and last');
+  await expect(note).toHaveValue('first and last');
+  await page.locator('.verify__consult-save').click();
+  await expect.poll(() => decisions.length).toBe(3);
+  const action = decisions[0]!.indexOf('accept');
+  expect(decisions.map((row) => row[action])).toEqual(['accept', 'flag_consult', 'flag_consult']);
+  expect(decisions[2]![SHEET_HEADERS.Decisions.indexOf('note')]).toBe('first and last');
+});
+
+test('要相談のメモ保存ボタンを押している間に保存応答が返っても保存できる', async ({ page }) => {
+  const { note, decisions, finishSave } = await startPendingConsult(page);
+  await note.fill('相談内容');
+  await page.locator('.verify__consult-save').hover();
+  await page.mouse.down();
+  await finishSave();
+  await page.mouse.up();
+  await expect.poll(() => decisions.filter((row) => row.includes('flag_consult')).length).toBe(2);
+});
+
 test('実 PDF のテキスト層で選んだ文字列を根拠として追加できる', async ({ page }) => {
   await setupRoutes(page, { schemaRows: [STUDY_FIELD_ROW], evidenceRows: [EVIDENCE_ROW_1],
     pdfBuilder: () => minimalPdf('Human selected sentence'), extractedText: 'Human selected sentence' });

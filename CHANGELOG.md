@@ -22,6 +22,8 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 - 表のデザインの確定に失敗しても、項目が空の版が現行版にならないようにしました。すでに空の版がある場合も、項目のある最新の版を表示します。「前の版の内容に戻す」で、戻し元の項目名が予約名でもそのまま確定できるようにしました（2026-12-30、PR #666）。  
   If saving a table design fails, an empty version no longer becomes current. If empty versions already exist, the latest version with fields is shown. You can also restore an earlier version and confirm it even if it contains reserved field names (2026-12-30, PR #666).
+- 検証画面で「要相談」のメモを入力している間に、直前の保存が終わっても、続きの入力が失われないようにしました。複数のセルに印があるとき、入力中の文字が別のセルのメモ欄に入ることも防ぎます。保存ボタンを押している間に直前の保存が終わっても、メモが保存されます（2026-12-30、PR #672）。  
+  Text typed into a “Needs discussion” note on the verification screen is no longer lost when the previous save finishes while you are typing. The text also no longer ends up in another cell's note when several cells are flagged. The note is also saved if the previous save finishes while you are pressing the save button (2026-12-30, PR #672).
 
 ## v0.42.0（2026-12-29）
 

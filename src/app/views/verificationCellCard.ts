@@ -932,7 +932,23 @@ export function renderConsultNote(
     text: t('verify.consultNoteSave'),
     attributes: { type: 'button' },
   });
-  saveButton.addEventListener('click', save);
+  // 押下中にボタンが付け直されると click だけが届かないことがある。
+  let pressed = false;
+  saveButton.addEventListener('pointerdown', (event) => {
+    pressed = event.button === 0;
+  });
+  saveButton.addEventListener('click', () => {
+    pressed = false;
+    save();
+  });
+  saveButton.addEventListener('pointerup', () => {
+    if (!pressed) return;
+    setTimeout(() => {
+      if (!pressed) return;
+      pressed = false;
+      save();
+    }, 0);
+  });
   return el('div', { className: 'verify__consult' }, [note, saveButton]);
 }
 

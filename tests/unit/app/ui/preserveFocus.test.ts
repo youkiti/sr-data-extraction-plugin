@@ -207,7 +207,74 @@ describe('restoreFocusState', () => {
     expect(wrongTag.value).toBe(''); // 触れられていない
   });
 
-  test('復元先が退避時と同一インスタンスなら何もしない（再接続だけで作り直されていない）', () => {
+  test('付け直した入力欄の値を変えずに選択範囲とフォーカスを戻し、blur で合成 change を送らない', () => {
+    const input = document.createElement('input');
+    input.id = 'memo';
+    input.value = 'draft';
+    document.body.append(input);
+    input.focus();
+    input.setSelectionRange(1, 3, 'backward');
+    const snapshot = captureFocusState(document);
+    input.remove();
+    input.value = 'updated';
+    document.body.append(input);
+    const change = jest.fn();
+    input.addEventListener('change', change);
+    const focus = jest.spyOn(input, 'focus');
+    restoreFocusState(document, snapshot);
+    expect(document.activeElement).toBe(input);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(input.value).toBe('updated');
+    expect([input.selectionStart, input.selectionEnd, input.selectionDirection]).toEqual([1, 3, 'backward']);
+    input.blur();
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  test('同じ aria-label の 2 番目を付け直しても先頭の値とフォーカスに触れない', () => {
+    const first = document.createElement('input');
+    const second = document.createElement('input');
+    first.setAttribute('aria-label', 'メモ');
+    second.setAttribute('aria-label', 'メモ');
+    first.value = 'one';
+    second.value = 'two';
+    document.body.append(first, second);
+    const focus = jest.spyOn(first, 'focus');
+    second.focus();
+    const snapshot = captureFocusState(document);
+    second.remove();
+    document.body.append(second);
+    restoreFocusState(document, snapshot);
+    expect(first.value).toBe('one');
+    expect(focus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(second);
+  });
+
+  test('付け直した email 欄は選択範囲を設定せずにフォーカスを戻す', () => {
+    const input = document.createElement('input');
+    input.type = 'email';
+    input.id = 'email';
+    document.body.append(input);
+    input.focus();
+    const snapshot = captureFocusState(document);
+    input.remove();
+    document.body.append(input);
+    const select = jest.spyOn(input, 'setSelectionRange');
+    restoreFocusState(document, snapshot);
+    expect(document.activeElement).toBe(input);
+    expect(select).not.toHaveBeenCalled();
+  });
+
+  test('フォーカスが残っていれば focus を呼ばない', () => {
+    const input = document.createElement('input');
+    input.id = 'memo';
+    document.body.append(input);
+    input.focus();
+    const focus = jest.spyOn(input, 'focus');
+    restoreFocusState(document, captureFocusState(document));
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  test('復元先が退避時と同一インスタンスなら値を上書きしない', () => {
     const input = document.createElement('input');
     input.type = 'text';
     input.id = 'same-instance';
