@@ -96,6 +96,13 @@ function annotationRows(fields: readonly SchemaField[], rows: Decision[]) {
   return { study, results, states };
 }
 
+function compareRows({ fields, outcomeList }: PreDiscussionInput, a: Decision[], b: Decision[]) {
+  const rowsA = annotationRows(fields, a);
+  const rowsB = annotationRows(fields, b);
+  const cells = buildAdjudicationCells(fields, rowsA.study, rowsB.study, rowsA.results, rowsB.results, a, b, outcomeList);
+  return { cells, statesA: rowsA.states, statesB: rowsB.states };
+}
+
 export interface CalibrationArmRemap {
   annotatorA: string;
   annotatorB: string;
@@ -108,7 +115,7 @@ export function comparePair(
 ): PairComparison | null {
   const snapshot = preDiscussionDecisions(input, [annotatorA, annotatorB]);
   if (!snapshot) return null;
-  const { fields, studyDecisions, outcomeList } = input;
+  const { studyDecisions } = input;
   const mapping = saved === null ? null : {
     annotatorB: saved.annotatorB,
     remap: escapeArmKeyRemapCollisions(saved.remap, armKeysInUse([
@@ -120,26 +127,25 @@ export function comparePair(
     mapping?.annotatorB === annotator
       ? rows.map((row) => ({ ...row, entityKey: remapArmEntityKey(row.entityKey, mapping.remap) }))
       : rows;
-  const compare = (left: Decision[], right: Decision[], bothRequired: boolean) => {
-    const a = mapped(left, annotatorA);
-    const b = mapped(right, annotatorB);
-    const rowsA = annotationRows(fields, a);
-    const rowsB = annotationRows(fields, b);
-    const cells = buildAdjudicationCells(fields, rowsA.study, rowsB.study, rowsA.results, rowsB.results, a, b, outcomeList);
-    return bothRequired
-      ? cells.filter(({ cellKey }) => rowsA.states.has(cellKey) && rowsB.states.has(cellKey))
-      : cells;
-  };
+  const compare = (left: Decision[], right: Decision[]) =>
+    compareRows(input, mapped(left, annotatorA), mapped(right, annotatorB));
   const a = snapshot.byAnnotator.get(annotatorA) as Decision[];
   const b = snapshot.byAnnotator.get(annotatorB) as Decision[];
   const opened = snapshot.openedEarly;
-  const before = compare(a, b, opened);
-  const current = compare(studyDecisions.filter((row) => row.annotator === annotatorA),
-    studyDecisions.filter((row) => row.annotator === annotatorB), false);
+  const prior = compare(a, b);
+  const before = opened
+    ? prior.cells.filter(({ cellKey }) => prior.statesA.has(cellKey) && prior.statesB.has(cellKey))
+    : prior.cells;
+  const { cells: current, statesA, statesB } = compare(studyDecisions.filter((row) => row.annotator === annotatorA),
+    studyDecisions.filter((row) => row.annotator === annotatorB));
   const consensus = decidedStates(studyDecisions.filter((row) => row.annotatorType === 'consensus'));
   const keys = new Set(before.map((cell) => cell.cellKey));
   const afterOpening = opened ? current.filter(({ cellKey, bothEmpty }) =>
-    !keys.has(cellKey) && (!bothEmpty || consensus.has(cellKey))).length : 0;
+    !keys.has(cellKey) && (!bothEmpty || consensus.has(cellKey)) &&
+    [statesA, statesB, consensus].some((states) => {
+      const latest = states.get(cellKey)?.stack.at(-1);
+      return latest && latest.decidedAt > snapshot.asOf;
+    })).length : 0;
   return {
     studyId: study.studyId, studyLabel: study.studyLabel, annotatorA, annotatorB,
     bothWithAi: isBothWithAi(a, b), opened, afterOpening, before, current, consensus,
@@ -154,12 +160,13 @@ export function openingCounts(
   const required = requiredCells(input, [annotatorA, annotatorB]);
   if (!required) return { usable: 0, rest: 0 };
   const keys = new Set([...required.values()].flatMap((set) => [...set]));
-  const at = (annotator: string) => decidedStates(input.studyDecisions.filter((row) =>
-    row.studyId === study.studyId && row.annotator === annotator && row.decidedAt <= openedAt));
-  const a = at(annotatorA);
-  const b = at(annotatorB);
-  const usable = [...keys].filter((key) => a.has(key) && b.has(key)).length;
-  return { usable, rest: keys.size - usable };
+  const at = (annotator: string) => input.studyDecisions.filter((row) =>
+    row.studyId === study.studyId && row.annotator === annotator && row.decidedAt <= openedAt);
+  const { cells, statesA, statesB } = compareRows(input, at(annotatorA), at(annotatorB));
+  const usable = cells.filter(({ cellKey, valueA, valueB, bothEmpty }) =>
+    keys.has(cellKey) && valueA !== null && valueB !== null && !bothEmpty).length;
+  const rest = [...keys].filter((key) => !statesA.has(key) || !statesB.has(key)).length;
+  return { usable, rest };
 }
 
 export function collectAgreementStudies(source: AgreementMaterials): AgreementCollection {

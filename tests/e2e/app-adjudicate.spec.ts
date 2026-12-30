@@ -682,14 +682,14 @@ for (const past of [false, true]) {
     await initApp(page);
     await page.locator('tr[data-study-id="study-1"] .adjudicate__open-early').click();
     const dialog = page.getByRole('dialog', { name: 'Smith 2020 を途中で開きますか？' });
-    await expect(dialog).toContainText('判定済みの 1 セル');
-    await expect(dialog).toContainText('残りの 2 セル');
+    await expect(dialog).toContainText('値を入れたセル 1 個');
+    await expect(dialog).toContainText('まだ 2 人の判定がそろっていない 2 セル');
     const local = '2024-05-01T14:30';
     if (past) {
       await dialog.getByLabel('すでに相談した', { exact: false }).check();
       await dialog.locator('input[type="datetime-local"]').fill(local);
-      await expect(dialog).toContainText('判定済みの 0 セル');
-      await expect(dialog).toContainText('残りの 3 セル');
+      await expect(dialog).toContainText('値を入れたセル 0 個');
+      await expect(dialog).toContainText('まだ 2 人の判定がそろっていない 3 セル');
     }
     expect((await new AxeBuilder({ page }).include('#open-early').analyze()).violations).toEqual([]);
     await dialog.getByRole('button', { name: '開いて記録する' }).click();

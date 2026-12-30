@@ -277,7 +277,7 @@ export async function openStudyForDiscussion(
 ): Promise<boolean> {
   const { currentProject, role, adjudicate } = store.getState();
   const actor = role.role ?? 'owner';
-  if (!currentProject || adjudicate.saving || (actor !== 'owner' && actor !== 'adjudicator')) return false;
+  if (!currentProject || adjudicate.saving || adjudicate.agreementLoading || (actor !== 'owner' && actor !== 'adjudicator')) return false;
   const row = adjudicate.rows?.find((item) => item.study.studyId === studyId);
   if (!row?.openingCounts) return false;
   const decidedAt = (deps.now ?? nowIso8601)();
@@ -292,7 +292,14 @@ export async function openStudyForDiscussion(
     if (!latest) throw new Error(t('adjudicate.svcNoSchema'));
     const decision = buildDiscussionOpening({ studyId, openedAt: at, decidedAt, decidedBy,
       schemaVersion: latest.schemaVersion });
-    await withSpreadsheetWriteLock(spreadsheetId, () => appendDecisionRows(spreadsheetId, [decision], deps.google));
+    await withSpreadsheetWriteLock(spreadsheetId, async () => {
+      const rows = await readAllDecisions(spreadsheetId, deps.google);
+      if (discussionOpenedAt(rows.filter((item) => item.studyId === studyId)) !== null) {
+        showToast(t('adjudicate.alreadyOpened'));
+        return;
+      }
+      await appendDecisionRows(spreadsheetId, [decision], deps.google);
+    });
     patchAdjudicate(store, { saving: false, rows: null, agreement: null, calibrationAgreement: null, agreementOutsideCount: 0 });
     invalidateDashboard(store);
     await loadAdjudicateTargets(store, deps, { force: true });
@@ -430,8 +437,11 @@ export async function openAdjudicateStudy(
     // issue #63: セル一覧の「A/B のメモ」表示に使う（各自の Decisions を noteA/noteB へ畳み込む）
     const decisionsA = decisions.filter((d) => d.studyId === studyId && d.annotator === annotatorA);
     const decisionsB = decisions.filter((d) => d.studyId === studyId && d.annotator === annotatorB);
-    const armsA = latestArmStructure(studyArmRows, annotatorA)?.arms ?? [];
-    const armsB = latestArmStructure(studyArmRows, annotatorB)?.arms ?? [];
+    const structureA = latestArmStructure(studyArmRows, annotatorA);
+    const structureB = latestArmStructure(studyArmRows, annotatorB);
+    const armsA = structureA?.arms ?? [];
+    const armsB = structureB?.arms ?? [];
+    const needsArms = needsArmConfirmation(fields);
     const consensusArmStructure = latestArmStructure(studyArmRows, 'consensus');
     // issue #63（arm 並べ替えマッピング）: 確定済み consensus 版の note に永続化した辞書が
     // あればそれを復元し、無ければ既定マッピング（名称一致 → 位置対応 → 残り物同士）を使う
@@ -517,7 +527,8 @@ export async function openAdjudicateStudy(
       schemaVersion: latest.schemaVersion,
       armsA,
       armsB,
-      needsArmConfirmation: needsArmConfirmation(fields),
+      needsArmConfirmation: needsArms,
+      armsPending: !effectivePair.gate.ready && needsArms && (structureA === null || structureB === null),
       armMapping,
       armsMatched: armsMatch(armsA, armsB, armMapping),
       consensusArmStructure,
@@ -661,7 +672,7 @@ export async function confirmAdjudicateArms(
 ): Promise<void> {
   const project = store.getState().currentProject;
   const working = store.getState().adjudicate.working;
-  if (!project || working === null) {
+  if (!project || working === null || working.armsPending) {
     return;
   }
   if (arms.length === 0 || arms.some((arm) => arm.armName.trim() === '')) {
@@ -960,7 +971,7 @@ async function collectReadyStudyInputs(
 export async function loadAgreementReport(store: Store, deps: AdjudicationServiceDeps): Promise<void> {
   const state = store.getState();
   const project = state.currentProject;
-  if (!project || state.adjudicate.agreementLoading) {
+  if (!project || state.adjudicate.agreementLoading || state.adjudicate.saving) {
     return;
   }
   patchAdjudicate(store, { agreementLoading: true, agreementError: null });

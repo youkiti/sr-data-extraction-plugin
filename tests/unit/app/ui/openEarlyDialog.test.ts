@@ -49,11 +49,11 @@ test('過去を選ぶと空・不正・未来は確定不可。現地日時で�
   const openedAt = new Date(local).toISOString();
   expect(counts).toHaveBeenLastCalledWith(openedAt);
   expect(document.activeElement).toBe(date);
-  expect(panel.querySelector('[aria-live="polite"]')?.textContent).toContain('判定済みの 1 セル');
-  expect(panel.textContent).toContain('残りの 3 セル');
+  expect(panel.querySelector('[aria-live="polite"]')?.textContent).toContain('値を入れたセル 1 個');
+  expect(panel.textContent).toContain('まだ 2 人の判定がそろっていない 3 セル');
   expect(panel.textContent).not.toContain('今より前');
   current.click();
-  expect(panel.textContent).toContain('残りの 1 セル');
+  expect(panel.textContent).toContain('まだ 2 人の判定がそろっていない 1 セル');
   past.click();
   expect(confirm.disabled).toBe(false);
   confirm.click();

@@ -87,3 +87,30 @@ test('指定した時刻で両者の判定が残るセルを数える', () => {
   expect(openingCounts(study(), input, 'a', 'b', 't1')).toEqual({ usable: 1, rest: 0 });
   expect(openingCounts(study(), input, 'a', 'b', 't2')).toEqual({ usable: 0, rest: 1 });
 });
+
+test('片方か両方が棄却したセルと両者とも空のセルは使用数にも残りにも入れない', () => {
+  const values: [string | null, string | null][] = [
+    [null, 'X'], ['X', null], [null, null], [' ', ''], ['', 'X'], ['X', ' '],
+  ];
+  const fields = values.map((_, i) => field({ fieldId: String(i), fieldName: 'item' + i }));
+  const decisions = values.flatMap((pair, i) => pair.map((value, j) => decision({
+    fieldId: String(i), annotator: j === 0 ? 'a' : 'b', action: value === null ? 'reject' : 'edit', value,
+  })));
+  const input = studyInput({ ...materials(['s1']), fields, decisions }, 's1');
+  expect(openingCounts(study(), input, 'a', 'b', 't1')).toEqual({ usable: 2, rest: 0 });
+});
+
+test('対応づけ後の群で開いた後の判定を数え、取り消して開く前の値に戻ったら数えない', () => {
+  const b = decision({ annotator: 'b', entityKey: 'arm:2', decidedAt: 't1' });
+  const input = { ...studyInput({ ...materials(['s1']), fields: [field({ entityLevel: 'arm' })],
+    armRows: [{ studyId: 's1', version: 1, armKey: 'arm:1', armName: '群', annotator: 'a',
+      annotatorType: 'human_with_ai', confirmedAt: 't0', note: null }],
+    decisions: [b] }, 's1'), openedAt: 't1' };
+  const saved = { annotatorA: 'a', annotatorB: 'b', remap: new Map([['arm:2', 'arm:1']]) };
+  const rows = [b, decision({ ...b, action: 'edit', value: '訂正', decidedAt: 't2' })];
+  const pair = comparePair(study(), { ...input, studyDecisions: rows }, 'a', 'b', saved);
+  expect(pair).toMatchObject({ afterOpening: 1, current: [{ entityKey: 'arm:1', valueB: '訂正' }] });
+  rows.push(decision({ ...b, action: 'undo', decidedAt: 't3' }));
+  expect(comparePair(study(), { ...input, studyDecisions: rows }, 'a', 'b', saved))
+    .toMatchObject({ afterOpening: 0, current: [{ entityKey: 'arm:1', valueB: b.value }] });
+});

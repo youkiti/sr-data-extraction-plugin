@@ -756,6 +756,8 @@ export interface AdjudicateWorking {
   armsB: readonly { armKey: string; armName: string }[];
   /** 群構成が必要なスキーマか（arm / outcome_result 項目の有無） */
   needsArmConfirmation: boolean;
+  /** 途中で開いた研究で、群構成をまだ確定していない人がいる（そろうまで群の対応を決められない） */
+  armsPending?: boolean;
   /**
    * A の各群（index 順）に対応する B の armKey（null = 対応なし。issue #63 の並べ替えマッピング）。
    * 既定は名称一致 → 位置対応 → 残り物同士の自動対応。consensus 群構成の確定後は変更不可

@@ -1,3 +1,4 @@
+import { buildDiscussionOpening } from '../../../../src/features/adjudication/discussionOpening';
 import { readAllSchemaOutcomes } from '../../../../src/features/schema/schemaOutcomeRepository';
 import type { SchemaOutcome } from '../../../../src/domain/schemaOutcome';
 jest.mock('../../../../src/features/schema/schemaOutcomeRepository', () => ({ readAllSchemaOutcomes: jest.fn() }));
@@ -2469,7 +2470,67 @@ describe('途中で相談を開始する', () => {
     await openAdjudicateStudy(store, deps, 'study-1');
     expect(store.getState().adjudicate.working).not.toBeNull();
     await loadAgreementReport(store, deps);
-    expect(store.getState().adjudicate.agreement).toMatchObject({ openedStudyCount: 1, afterOpeningCount: 1 });
+    expect(store.getState().adjudicate.agreement).toMatchObject({ openedStudyCount: 1, afterOpeningCount: 0 });
+  });
+
+  const opening = buildDiscussionOpening({ studyId: 'study-1', openedAt: past, decidedAt: now,
+    decidedBy: JUDGE, schemaVersion: 1 });
+
+  test('一覧を読んだ後に別の人が開いていたら、前の記録を使って一覧を更新する', async () => {
+    const store = await pending();
+    readAllDecisionsMock.mockResolvedValue([makeDecision({ decidedAt: past }),
+      makeDecision({ annotator: B, action: 'flag_consult', decidedAt: past }), { ...opening, decidedBy: C }]);
+    expect(await openStudyForDiscussion(store, deps, 'study-1', null)).toBe(true);
+    expect(append).not.toHaveBeenCalled();
+    expect(toastTexts()).toContain('この研究はすでに途中で開かれています。前の記録を使います。');
+    expect(store.getState().adjudicate.rows?.[0]?.openedAt).toBe(past);
+  });
+
+  test('一致度の計算中は開けず、保存中は一致度を計算しない', async () => {
+    const store = await pending();
+    const { adjudicate } = store.getState();
+    readAllDecisionsMock.mockClear();
+    store.setState({ adjudicate: { ...adjudicate, agreementLoading: true } });
+    expect(await openStudyForDiscussion(store, deps, 'study-1', null)).toBe(false);
+    expect(append).not.toHaveBeenCalled();
+    store.setState({ adjudicate: { ...adjudicate, saving: true } });
+    await loadAgreementReport(store, deps);
+    expect(readAllDecisionsMock).not.toHaveBeenCalled();
+    expect(store.getState().adjudicate.agreement).toBeNull();
+  });
+
+  test('検証完了後は群構成の記録がなくても対応を確定できる', async () => {
+    const store = seedStore();
+    setupReversedArms();
+    readAllArmStructuresMock.mockResolvedValue([]);
+    await loadAdjudicateTargets(store, deps);
+    expect(store.getState().adjudicate.rows?.[0]?.gate?.ready).toBe(true);
+    await openAdjudicateStudy(store, deps, 'study-1');
+    expect(store.getState().adjudicate.working?.armsPending).toBe(false);
+    const arms = [{ armKey: 'arm:1', armName: '介入群' }];
+    appendArmVersionMock.mockResolvedValueOnce({ version: 1, arms });
+    await confirmAdjudicateArms(store, deps, arms);
+    expect(appendArmVersionMock).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([A, B])('途中で開き %s だけ群構成を確定済みなら、両者の確定後に開き直すまで対応を保存しない', async (annotator) => {
+    const store = seedStore();
+    setupReversedArms();
+    readAllDecisionsMock.mockResolvedValue([makeDecision({ annotator: A }), makeDecision({ annotator: B }), opening]);
+    readAllArmStructuresMock.mockResolvedValue([makeArmRow({ annotator })]);
+    await loadAdjudicateTargets(store, deps);
+    await openAdjudicateStudy(store, deps, 'study-1');
+    expect(store.getState().adjudicate.working?.armsPending).toBe(true);
+    const arms = [{ armKey: 'arm:1', armName: '介入群' }];
+    await confirmAdjudicateArms(store, deps, arms);
+    expect(appendArmVersionMock).not.toHaveBeenCalled();
+    readAllArmStructuresMock.mockResolvedValue([makeArmRow({ annotator: A }), makeArmRow({ annotator: B })]);
+    await openAdjudicateStudy(store, deps, 'study-1');
+    expect(store.getState().adjudicate.working?.armsPending).toBe(false);
+    appendArmVersionMock.mockResolvedValueOnce({ version: 1, arms });
+    await confirmAdjudicateArms(store, deps, arms);
+    expect(appendArmVersionMock).toHaveBeenCalledTimes(1);
+    expect(store.getState().adjudicate.working?.consensusArmStructure?.arms).toEqual(arms);
   });
 
   test('対象外、未来、日時不正、権限不足では保存しない', async () => {

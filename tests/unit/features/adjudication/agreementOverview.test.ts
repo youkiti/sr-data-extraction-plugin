@@ -204,3 +204,18 @@ test('開いた時点で両者が棄却済みのセルに値が付いたら、�
   expect(result.totals).toMatchObject({ humanAfter: { later: 1, opened: 0 },
     excludedAfterOpening: { aiHuman: 0, humanHuman: 0 } });
 });
+
+test('開いた時点の片側だけの判定はそのままなら除外数に入れず、その後の片側・両側・裁定をセルごとに数える', () => {
+  const openedAt = '2026-12-30T01:00:00.000Z';
+  const later = { decidedAt: '2026-12-30T02:00:00.000Z' };
+  const opening = buildDiscussionOpening({ studyId: 's1', decidedBy: 'judge', schemaVersion: 1,
+    openedAt, decidedAt: openedAt });
+  const fields = ['untouched', 'one', 'both', 'judge'];
+  const initial = [opening, vote('a', 'untouched', 'X', { decidedAt: openedAt }),
+    vote('b', 'one', 'Y', { decidedAt: openedAt })];
+  expect(report(source(fields, initial)).afterOpeningCount).toBe(0);
+  const current = source(fields, [...initial, vote('b', 'one', 'Z', later),
+    vote('a', 'both', 'X', later), vote('b', 'both', 'X', later), vote('consensus', 'judge', 'X', later)]);
+  expect(report(current).afterOpeningCount).toBe(3);
+  expect(overview(current).totals.excludedAfterOpening.humanHuman).toBe(3);
+});

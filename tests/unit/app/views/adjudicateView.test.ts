@@ -1763,6 +1763,30 @@ test('両者が開始し検証中の研究だけ途中で開ける。保存中�
     .toBe(true);
 });
 
+test('一致度の計算中は途中で開けず、保存中は計算ボタンが無効になる', () => {
+  const { ctx } = makeCtx();
+  const row = makeRow({ openingCounts: () => ({ usable: 0, rest: 1 }) });
+  row.gate!.ready = false;
+  const rows = [row];
+  const loading = render(makeState({ rows, agreementLoading: true }), ctx);
+  expect(loading.querySelector<HTMLButtonElement>('.adjudicate__open-early')?.disabled).toBe(true);
+  const saving = render(makeState({ rows, saving: true }), ctx);
+  expect(saving.querySelector<HTMLButtonElement>('#agreement-load')?.disabled).toBe(true);
+});
+
+test('片方の群構成が未確定なら群のカードには見出しと案内だけを出す', () => {
+  const { ctx } = makeCtx();
+  const working = makeWorking({ needsArmConfirmation: true, armsPending: true,
+    armsA: [{ armKey: 'arm:1', armName: '介入群' }], armMapping: [null] });
+  const root = render(makeState({ rows: [makeRow()], working }), ctx);
+  const card = root.querySelector('#adjudicate-arm-card')!;
+  expect(card.children).toHaveLength(2);
+  expect(card.querySelector('h4')?.textContent).toBe('群構成の突き合わせ');
+  expect(card.querySelector('p')?.textContent)
+    .toBe('2 人とも群構成を確定するまで、群の対応は決められません。確定した後に、この研究を開き直してください。');
+  expect(card.querySelector('table, button, input, select')).toBeNull();
+});
+
 test('途中で開いた日時を表示し、検証途中でもペアが決まれば裁定できる', () => {
   const { ctx } = makeCtx();
   const openedAt = '2026-12-30T12:00:00.000Z';

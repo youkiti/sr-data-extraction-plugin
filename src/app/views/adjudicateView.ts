@@ -203,7 +203,7 @@ function renderListRow(row: AdjudicateStudyRow, state: AppState, ctx: ViewContex
     const button = el('button', {
       className: 'adjudicate__open-early', text: t('adjudicate.openEarly'), attributes: { type: 'button' },
     });
-    button.disabled = state.adjudicate.saving;
+    button.disabled = state.adjudicate.saving || state.adjudicate.agreementLoading;
     button.addEventListener('click', () => ctx.adjudicate.onOpenEarly(row.study.studyId));
     cells.push(el('td', {}, [button]));
   } else if (gate?.ready || row.openedAt !== null) {
@@ -350,6 +350,10 @@ function renderArmCard(working: AdjudicateWorking, ctx: ViewContext): HTMLElemen
     ]);
   }
   const children: HTMLElement[] = [el('h4', { text: t('adjudicate.armMatchTitle') })];
+  if (working.armsPending) {
+    children.push(el('p', { text: t('adjudicate.armsPending') }));
+    return el('section', { id: 'adjudicate-arm-card', className: 'adjudicate__arm-card' }, children);
+  }
   if (working.armsA.length > 0) {
     children.push(renderArmMappingTable(working, ctx));
   }
@@ -972,6 +976,7 @@ function renderAgreementCard(state: AppState, ctx: ViewContext): HTMLElement {
     text: t('adjudicate.agreementLoad'),
     attributes: { type: 'button' },
   });
+  loadButton.disabled = adjudicate.saving;
   loadButton.addEventListener('click', () => ctx.adjudicate.onLoadAgreement());
   children.push(loadButton);
   return el('section', { id: 'adjudicate-agreement-card', className: 'adjudicate__agreement-card', attributes: { 'data-tour': 'dual-review-agreement' } }, children);
