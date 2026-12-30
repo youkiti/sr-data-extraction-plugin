@@ -10,7 +10,7 @@ import { renderAdjudicateQuotes } from './adjudicateQuotes';
 //
 // issue #63 の追加分:
 // - 3 人以上のレビュアー対応: human annotator が 3 名以上の study はペア選択セレクト
-//   （.adjudicate__pair-select）で裁定する 2 名の組を選び、選択ペアのゲート達成時のみ開始できる
+//   （.adjudicate__pair-select）で裁定する 2 名の組を選び、選択ペアのゲート達成時か途中で開いた研究で開始できる
 // - arm 並べ替えマッピング: 群構成カードのマッピングテーブル（#adjudicate-arm-map）で
 //   A の各群に対応する B の群を選ぶ（既定は名称一致 → 位置対応 → 残り物同士の自動対応）
 // - PDF 参照ペイン（app/views/adjudicatePdfPane.ts）の Evidence 根拠ハイライト: セル一覧の
@@ -27,6 +27,7 @@ import { entityKeyLabel } from '../../features/verification/cells';
 import { canAskPaper } from '../../features/verification/chatAssist';
 import { deriveCellStates, emptyCellState, type CellState } from '../../features/verification/cellState';
 import { buildEnumCandidates, collectOtherValues } from '../../features/verification/enumOptions';
+import { formatPilotRunDate } from '../ui/formatPilotRunDate';
 import { t, type MessageKey } from '../../lib/i18n';
 import { STUDY_ENTITY_KEY } from '../../utils/entityKey';
 import type { AdjudicateStudyRow, AdjudicateWorking, AppState } from '../store';
@@ -102,6 +103,12 @@ function openButton(studyId: string, ctx: ViewContext): HTMLElement {
 
 function studyLabelCell(row: AdjudicateStudyRow): HTMLElement {
   const cell = el('td', { className: 'adjudicate__list-label', text: row.study.studyLabel });
+  if (row.openedAt !== null) {
+    cell.append(el('div', {}, [el('span', {
+      className: 'dashboard__excluded adjudicate__opened',
+      text: t('adjudicate.opened', { date: formatPilotRunDate(row.openedAt) }),
+    })]));
+  }
   if (row.outsideAnnotators.length > 0)
     cell.append(
       el('p', {
@@ -166,7 +173,8 @@ function renderSelectablePairRow(
   cells.push(el('td', {}, statusChildren));
 
   cells.push(
-    selected !== undefined && selected.gate.ready ? el('td', {}, [openButton(row.study.studyId, ctx)]) : el('td', {}),
+    selected !== undefined && (selected.gate.ready || row.openedAt !== null)
+      ? el('td', {}, [openButton(row.study.studyId, ctx)]) : el('td', {}),
   );
   return el('tr', { className: 'adjudicate__list-row', attributes: { 'data-study-id': row.study.studyId } }, cells);
 }
@@ -187,14 +195,24 @@ function renderListRow(row: AdjudicateStudyRow, state: AppState, ctx: ViewContex
   }
 
   const { gate } = row;
-  cells.push(el('td', { text: gate === null ? '' : gateProgressText(row.pair.annotatorA, row.pair.annotatorB, gate) }));
+  const status = el('td', { text: gate === null ? '' : gateProgressText(row.pair.annotatorA, row.pair.annotatorB, gate) });
+  cells.push(status);
 
-  if (gate !== null && gate.ready) {
+  if (row.openingCounts) {
+    status.append(el('br'), el('small', { text: t('adjudicate.waiting') }));
+    const button = el('button', {
+      className: 'adjudicate__open-early', text: t('adjudicate.openEarly'), attributes: { type: 'button' },
+    });
+    button.disabled = state.adjudicate.saving;
+    button.addEventListener('click', () => ctx.adjudicate.onOpenEarly(row.study.studyId));
+    cells.push(el('td', {}, [button]));
+  } else if (gate?.ready || row.openedAt !== null) {
     cells.push(el('td', {}, [openButton(row.study.studyId, ctx)]));
-    return el('tr', { className: 'adjudicate__list-row', attributes: { 'data-study-id': row.study.studyId } }, cells);
+  } else {
+    cells.push(el('td', {}));
+    return el('tr', { className: 'adjudicate__list-row adjudicate__list-row--dimmed' }, cells);
   }
-  cells.push(el('td', {}));
-  return el('tr', { className: 'adjudicate__list-row adjudicate__list-row--dimmed' }, cells);
+  return el('tr', { className: 'adjudicate__list-row', attributes: { 'data-study-id': row.study.studyId } }, cells);
 }
 
 function renderList(rows: readonly AdjudicateStudyRow[], state: AppState, ctx: ViewContext): HTMLElement {
@@ -828,6 +846,10 @@ function renderAgreementResult(report: AgreementReport, ctx: ViewContext): HTMLE
     el('h4', { text: t('adjudicate.disagreementsTitle') }),
     renderAgreementDisagreements(report),
     el('div', { className: 'adjudicate__agreement-actions' }, [summaryCsvButton, disagreementsCsvButton]),
+    ...(report.openedStudyCount > 0 ? [el('p', {
+      id: 'adjudicate-agreement-opened', className: 'view__notice',
+      text: t('adjudicate.agreementOpened', { n: report.openedStudyCount, m: report.afterOpeningCount }),
+    })] : []),
     el('p', {
       className: 'adjudicate__agreement-note',
       text: t('adjudicate.agreementTiming'),
@@ -903,7 +925,9 @@ function renderAgreementCard(state: AppState, ctx: ViewContext): HTMLElement {
                   attributes: { scope: 'row' },
                 }),
                 el('td', { text: String(pair.studyCount) + (pair.report.withAiStudyCount > 0
-                  ? t('adjudicate.calibrationWithAi', { n: pair.report.withAiStudyCount }) : '') }),
+                  ? t('adjudicate.calibrationWithAi', { n: pair.report.withAiStudyCount }) : '') +
+                  (pair.report.openedStudyCount > 0
+                    ? t('adjudicate.calibrationOpened', { n: pair.report.openedStudyCount }) : '') }),
                 el('td', { text: formatAgreementPercent(pair.agreementRate) }),
                 el('td', { text: formatKappa(pair.kappa) }),
               ]),

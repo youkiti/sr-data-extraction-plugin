@@ -19,6 +19,8 @@ import { showToast } from './ui/toast';
 import { createChromeAiDataConsentGate } from './ui/aiDataConsentDialog';
 import { captureScrollPositions, restoreScrollPositions } from './ui/preserveScroll';
 import { captureFocusState, restoreFocusState } from './ui/preserveFocus';
+import { nowIso8601 } from '../utils/iso8601';
+import { openEarlyDialog } from './ui/openEarlyDialog';
 import type { ViewContext } from './views/types';
 import {
   cancelExclusion,
@@ -167,6 +169,7 @@ import {
   loadAdjudicateTargets,
   loadAgreementReport,
   openAdjudicateStudy,
+  openStudyForDiscussion,
   removeAdjudicateArmDraftRow,
   setAdjudicateArmMapping,
   setAdjudicateMismatchOnlyFilter,
@@ -1038,6 +1041,16 @@ export async function bootstrapApp(
       },
     },
     adjudicate: {
+      onOpenEarly: async (studyId) => {
+        const row = store.getState().adjudicate.rows?.find((item) => item.study.studyId === studyId);
+        if (!row?.openingCounts) return;
+        const result = await openEarlyDialog(doc, {
+          studyLabel: row.study.studyLabel, counts: row.openingCounts, now: deps.now ?? nowIso8601,
+        });
+        if (result && await openStudyForDiscussion(store, deps, studyId, result.openedAt)) {
+          viewContext.adjudicate.onSelectStudy(studyId);
+        }
+      },
       onSelectStudy: (studyId) => {
         const hash = `#/adjudicate?study=${encodeURIComponent(studyId)}`;
         if (win.location.hash === hash) {

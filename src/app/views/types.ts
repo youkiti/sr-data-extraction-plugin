@@ -335,6 +335,7 @@ export interface DashboardViewCallbacks {
 
 /** `#/adjudicate`（S12）のユーザー操作コールバック */
 export interface AdjudicateViewCallbacks {
+  onOpenEarly(studyId: string): void;
   onConsensusQuotesChange(cellKey: string, quotes: readonly CellQuote[]): void;
   /** 一覧からの study 選択（URL ?study= と同期する） */
   onSelectStudy(studyId: string): void;

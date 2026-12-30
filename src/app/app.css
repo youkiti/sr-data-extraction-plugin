@@ -4663,6 +4663,7 @@ section.documents__tiab {
   --color-corrected: #3f7fa6;
   --color-adjudicated: #7b5ea7;
   --color-unresolved: #b3261e;
+  --color-opened: #8a5a00;
   --color-later: #6b7772;
 
   width: 100%;
@@ -4745,4 +4746,14 @@ section.documents__tiab {
 
 .dashboard__consult-hidden {
   color: var(--color-text-muted);
+}
+
+.dashboard__part--opened {
+  color: #fff;
+  background: var(--color-opened);
+}
+
+.adjudicate__opened {
+  margin-left: 0;
+  font-size: 12px;
 }

@@ -80,6 +80,7 @@ jest.mock('../../../src/app/services/adjudicationService', () => ({
   saveConsensusQuotes: jest.fn(),
   loadAdjudicateTargets: jest.fn(),
   openAdjudicateStudy: jest.fn(),
+  openStudyForDiscussion: jest.fn(),
   backToAdjudicateList: jest.fn(),
   updateAdjudicateArmDraftRow: jest.fn(),
   addAdjudicateArmDraftRow: jest.fn(),
@@ -110,6 +111,7 @@ import {
   loadAdjudicateTargets,
   loadAgreementReport,
   openAdjudicateStudy,
+  openStudyForDiscussion,
   removeAdjudicateArmDraftRow,
   setAdjudicateArmMapping,
   setAdjudicateMismatchOnlyFilter,
@@ -4544,6 +4546,47 @@ describe('bootstrapApp: #/adjudicate', () => {
     expect(loadAdjudicateTargetsMock).toHaveBeenCalledWith(expect.anything(), deps, {
       force: true,
     });
+  });
+
+  test.each(['成功', '失敗', 'やめる', '一覧更新'])('途中で開く操作は保存成功時だけ裁定へ進む（%s）', async (action) => {
+    const { study, annotatorA, annotatorB } = makeWorking();
+    const stub = createWindowStub({
+      currentProject: PROJECT, home: COUNTS_LOADED,
+      adjudicate: { ...createInitialState().adjudicate, rows: [{
+        study, pair: { kind: 'ready', annotatorA, annotatorB }, pairOptions: null, openedAt: null,
+        outsideAnnotators: [], annotatorProgress: [], openingCounts: () => ({ usable: 1, rest: 1 }),
+        gate: { ready: false,
+          progressA: { annotator: annotatorA, decided: 1, total: 2, complete: false },
+          progressB: { annotator: annotatorB, decided: 1, total: 2, complete: false } },
+      }] },
+    });
+    const { deps } = createFakeDeps([]);
+    const store = (await bootstrapApp(asWindow(stub), deps))!;
+    stub.location.hash = '#/adjudicate';
+    stub.fireHashChange();
+    await flush();
+    const save = jest.mocked(openStudyForDiscussion).mockClear().mockResolvedValue(action === '成功');
+    openAdjudicateStudyMock.mockClear();
+    const button = document.querySelector<HTMLButtonElement>('.adjudicate__open-early')!;
+    if (action === '一覧更新') store.setState({ adjudicate: { ...store.getState().adjudicate, rows: null } });
+    button.click();
+    if (action !== '一覧更新') {
+      const buttons = document.querySelectorAll<HTMLButtonElement>('#open-early button');
+      buttons[action === 'やめる' ? 1 : 0]!.click();
+    }
+    await flush();
+    if (action === '成功' || action === '失敗') expect(save).toHaveBeenCalledWith(store, deps, 'study-1', null);
+    else expect(save).not.toHaveBeenCalled();
+    expect(document.querySelector('#open-early')).toBeNull();
+    if (action === '成功') {
+      expect(stub.location.hash).toBe('#/adjudicate?study=study-1');
+      stub.fireHashChange();
+      await flush();
+      expect(openAdjudicateStudyMock).toHaveBeenCalledWith(store, deps, 'study-1');
+    } else {
+      expect(stub.location.hash).toBe('#/adjudicate');
+      expect(openAdjudicateStudyMock).not.toHaveBeenCalled();
+    }
   });
 
   test('一覧の「裁定を開始」は ?study= 付きハッシュへ遷移する', async () => {
