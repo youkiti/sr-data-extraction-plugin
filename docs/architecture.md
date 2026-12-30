@@ -90,6 +90,7 @@ src/
 │   │   └── exportView.ts
 │   └── ui/                        # DOM ヘルパ
 │       ├── dom.ts / toast.ts / modal.ts
+│       ├── pressGate.ts           # 押下中のストア更新による再描画を保留
 │       ├── statusChip.ts          # 判定チップ（tiab-review トンマナ）
 │       └── pdfViewer.ts           # PDF.js canvas + テキスト層 + ハイライトオーバーレイの UI コンポーネント
 │

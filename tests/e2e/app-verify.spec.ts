@@ -152,10 +152,10 @@ test('要相談: 初回の案内・判定ボタンの列のトグル・表の札
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
-async function startPendingConsult(page: Page) {
+async function holdFirstDecision(page: Page, action: 'accept' | 'flag_consult') {
   await setupRoutes(page, { schemaRows: [STUDY_FIELD_ROW], evidenceRows: [EVIDENCE_ROW_1] });
   const decisions: string[][] = [];
-  let firstConsult = true;
+  let held = false;
   let release!: () => void;
   const pending = new Promise<void>((resolve) => { release = resolve; });
   await page.route('https://sheets.googleapis.com/**', async (route) => {
@@ -163,13 +163,26 @@ async function startPendingConsult(page: Page) {
     if (request.method() === 'POST' && decodeURIComponent(request.url()).includes('Decisions!A1:append')) {
       const { values } = request.postDataJSON() as { values: string[][] };
       decisions.push(...values);
-      if (firstConsult && values.some((row) => row.includes('flag_consult'))) {
-        firstConsult = false;
+      if (!held && values.some((row) => row.includes(action))) {
+        held = true;
         await pending;
       }
     }
     await route.fallback();
   });
+  const finishWhilePressed = async (): Promise<void> => {
+    // 押下中は DOM が付け直されないため、保存表示が消えてから描画の機会を待つ。
+    release();
+    await expect(page.locator('#verify-saving')).toBeHidden();
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+  };
+  return { decisions, release, finishWhilePressed };
+}
+
+async function startPendingConsult(page: Page) {
+  const { decisions, release, finishWhilePressed } = await holdFirstDecision(page, 'flag_consult');
   await initApp(page, '#/verify?study=study-1');
   await page.locator('.verify__action--accept').click();
   await expect(page.locator('.verify__consult-hint')).toBeVisible();
@@ -197,7 +210,7 @@ async function startPendingConsult(page: Page) {
     await observer.evaluate(({ done }) => done);
     await observer.dispose();
   };
-  return { note, decisions, finishSave };
+  return { note, decisions, finishSave, finishWhilePressed };
 }
 
 test('要相談の保存応答をまたいでメモを入力しても判定が増えず全文が保存される', async ({ page }) => {
@@ -215,14 +228,38 @@ test('要相談の保存応答をまたいでメモを入力しても判定が�
 });
 
 test('要相談のメモ保存ボタンを押している間に保存応答が返っても保存できる', async ({ page }) => {
-  const { note, decisions, finishSave } = await startPendingConsult(page);
+  const { note, decisions, finishWhilePressed } = await startPendingConsult(page);
   await note.fill('相談内容');
   await page.locator('.verify__consult-save').hover();
   await page.mouse.down();
-  await finishSave();
+  await finishWhilePressed();
   await page.mouse.up();
   await expect.poll(() => decisions.filter((row) => row.includes('flag_consult')).length).toBe(2);
 });
+
+for (const [button, action] of [
+  ['accept', 'accept'], ['not-reported', 'not_reported'], ['undo', 'undo'], ['consult', 'flag_consult'],
+  ['edit', null], ['reject', null],
+] as const) {
+  test(`承認の保存応答が押下中に返っても ${button} が一度だけ届く`, async ({ page }) => {
+    const { decisions, finishWhilePressed } = await holdFirstDecision(page, 'accept');
+    await initApp(page, '#/verify?study=study-1');
+    await page.locator('.verify__action--accept').click();
+    await expect.poll(() => decisions.some((row) => row.includes('accept'))).toBe(true);
+    await page.locator(`#verify-focus-detail .verify__action--${button}`).hover();
+    await page.mouse.down();
+    await finishWhilePressed();
+    await page.mouse.up();
+    if (action === null) {
+      await expect(page.locator('.verify__editor')).toBeVisible();
+    } else {
+      await expect.poll(() => decisions.length).toBe(2);
+      await expect(page.locator('#verify-saving')).toBeHidden();
+      const column = decisions[0]!.indexOf('accept');
+      expect(decisions.map((row) => row[column])).toEqual(['accept', action]);
+    }
+  });
+}
 
 test('実 PDF のテキスト層で選んだ文字列を根拠として追加できる', async ({ page }) => {
   await setupRoutes(page, { schemaRows: [STUDY_FIELD_ROW], evidenceRows: [EVIDENCE_ROW_1],
