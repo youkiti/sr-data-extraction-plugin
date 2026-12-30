@@ -24,6 +24,23 @@ import { SQ_TRANSLATIONS_JA } from '../../../../src/lib/rob/sqTranslationsJa';
 describe('要相談のメモの保存ボタン', () => {
   afterEach(() => {
     jest.useRealTimers();
+    document.body.replaceChildren();
+  });
+
+  test.each(['pointerup', 'pointercancel'])('ボタンの外で %s した押下を、後の操作に持ち越さない', (type) => {
+    jest.useFakeTimers();
+    const cell = makeCell();
+    const onConsultNote = jest.fn();
+    const root = renderConsultNote(cell,
+      { consultFlags: new Map([[cell.cellKey, { note: null } as Decision]]) }, { onConsultNote })!;
+    document.body.append(root);
+    root.querySelector('input')!.value = '相談内容';
+    const save = root.querySelector('button')!;
+    save.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }));
+    document.body.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    save.dispatchEvent(new MouseEvent('pointerup', { button: 0, bubbles: true }));
+    jest.runOnlyPendingTimers();
+    expect(onConsultNote).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -37,10 +54,11 @@ describe('要相談のメモの保存ボタン', () => {
     const onConsultNote = jest.fn();
     const consultFlags = new Map([[cell.cellKey, { note: null } as Decision]]);
     const root = renderConsultNote(cell, { consultFlags }, { onConsultNote })!;
+    document.body.append(root);
     root.querySelector('input')!.value = '相談内容';
     const save = root.querySelector('button')!;
-    if (button !== null) save.dispatchEvent(new MouseEvent('pointerdown', { button }));
-    save.dispatchEvent(new MouseEvent('pointerup', { button: button ?? 0 }));
+    if (button !== null) save.dispatchEvent(new MouseEvent('pointerdown', { button, bubbles: true }));
+    save.dispatchEvent(new MouseEvent('pointerup', { button: button ?? 0, bubbles: true }));
     expect(onConsultNote).not.toHaveBeenCalled();
     if (click) save.click();
     jest.runOnlyPendingTimers();
