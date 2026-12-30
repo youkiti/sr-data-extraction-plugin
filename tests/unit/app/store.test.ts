@@ -203,6 +203,7 @@ describe('createInitialState', () => {
         conflictMessage: null,
       },
       dashboard: {
+        agreement: null,
         comparison: { loading: false, error: null, data: null },
         usage: {
           summary: null,

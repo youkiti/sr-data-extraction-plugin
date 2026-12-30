@@ -1,59 +1,27 @@
 // #/dashboard: ダッシュボード（S9 / ui-states.md §3。v0.10 フェーズ 3 = study 単位）。
-// 状態: 読み込み中 / 読み込み失敗 / 0 件 / 通常（サマリ + study × section マトリクス）。
+// 状態: 読み込み中 / 読み込み失敗 / 0 件 / 通常（検証の進捗と一致の折りたたみ区画）。
 // セルクリックは `#/verify?study={study_id}&entity={entity_key}` へのハッシュ遷移
 // （ui-flow.md §3 のセル単位ディープリンク）で、コールバックを介さない
 import { compareReviewSetIds } from '../../domain/reviewSet';
 import { countCompletedAnnotators } from '../../features/adjudication/gate';
 import type {
-  AccuracyBreakdown,
   DashboardData,
   DashboardRow,
   DashboardSectionCell,
-  RateCount,
 } from '../../features/verification/dashboard';
 import { currentReviewSets } from '../../features/review/reviewSets';
 import { resolveReviewSetStudies } from '../../features/documents/studyRepository';
 import { t, type MessageKey } from '../../lib/i18n';
 import { el } from '../ui/dom';
-import { headingWithHelp } from '../ui/helpButton';
+import { createHelpButton, headingWithHelp } from '../ui/helpButton';
 import type { AppState } from '../store';
 import { renderDashboardUsage } from './dashboardUsage';
+import { excludedBadge, rateText, renderDashboardAgreement, scrollTable } from './dashboardAgreement';
 import { renderDashboardComparison } from './dashboardComparison';
 import type { ViewContext } from './types';
 
-/** 率の表示（分母 0 は「—」。ui-states.md §3 `#/dashboard`） */
-export function rateText(rate: RateCount): string {
-  if (rate.denominator === 0) {
-    return '—';
-  }
-  const percent = Math.round((rate.numerator / rate.denominator) * 100);
-  return t('dashboard.rate', {
-    numerator: rate.numerator,
-    denominator: rate.denominator,
-    percent,
-  });
-}
-
 function verifyHref(studyId: string, entityKey: string): string {
   return `#/verify?study=${encodeURIComponent(studyId)}&entity=${encodeURIComponent(entityKey)}`;
-}
-
-/** AI 採用率（人が無修正で承認した割合）= accept / decided。判定 0 件は「—」 */
-export function acceptRateText(accuracy: AccuracyBreakdown): string {
-  return rateText({ numerator: accuracy.accept, denominator: accuracy.decided });
-}
-
-/** AI 精度の内訳（承認 / 修正 / 棄却 / 報告なし）を人向け文字列に。判定 0 件は「—」（issue #381） */
-export function accuracyBreakdownText(accuracy: AccuracyBreakdown): string {
-  if (accuracy.decided === 0) {
-    return '—';
-  }
-  return t('dashboard.accuracyBreakdown', {
-    accept: accuracy.accept,
-    edit: accuracy.edit,
-    reject: accuracy.reject,
-    notReported: accuracy.notReported,
-  });
 }
 
 function renderSummary(data: DashboardData): HTMLElement {
@@ -67,8 +35,6 @@ function renderSummary(data: DashboardData): HTMLElement {
       t('dashboard.summaryProgress'),
       rateText({ numerator: totals.progress.decided, denominator: totals.progress.total }),
     ),
-    ...item(t('dashboard.summaryAcceptRate'), acceptRateText(totals.accuracy)),
-    ...item(t('dashboard.summaryAccuracy'), accuracyBreakdownText(totals.accuracy)),
     ...item(t('dashboard.summaryAnchor'), rateText(totals.anchor)),
     ...item(t('dashboard.summaryNotReported'), rateText(totals.notReported)),
   ]);
@@ -99,35 +65,29 @@ function renderSectionCell(row: DashboardRow, cell: DashboardSectionCell | null)
   return td;
 }
 
-function renderMatrix(data: DashboardData, state: AppState): HTMLElement {
+function renderMatrix(data: DashboardData, state: AppState): HTMLTableElement {
   const owner = (state.role.role ?? 'owner') === 'owner';
   const headRow = el('tr', {}, [
     el('th', { text: t('dashboard.headStudy'), attributes: { scope: 'col' } }),
     ...data.sections.map((section) => el('th', { text: section, attributes: { scope: 'col' } })),
-    el('th', { text: t('dashboard.headAcceptRate'), attributes: { scope: 'col' } }),
     el('th', { text: t('dashboard.summaryAnchor'), attributes: { scope: 'col' } }),
     el('th', { text: t('dashboard.summaryNotReported'), attributes: { scope: 'col' } }),
     ...(owner ? [el('th', { text: t('dashboard.completedReviewers'), attributes: { scope: 'col' } })] : []),
   ]);
   const bodyRows = data.rows.map((row) =>
-    el('tr', { className: 'dashboard__row' }, [
+    el('tr', { className: row.excluded ? 'dashboard__row dashboard__row--excluded' : 'dashboard__row' }, [
       el('th', {
         className: 'dashboard__doc',
         text: `${row.studyLabel}（${row.progress.decided} / ${row.progress.total}）`,
         attributes: { scope: 'row' },
-      }),
+      }, row.excluded ? [excludedBadge()] : []),
       ...row.cells.map((cell) => renderSectionCell(row, cell)),
-      el('td', {
-        className: 'dashboard__rate',
-        text: acceptRateText(row.accuracy),
-        attributes: { title: accuracyBreakdownText(row.accuracy) },
-      }),
       el('td', { className: 'dashboard__rate', text: rateText(row.anchor) }),
       el('td', { className: 'dashboard__rate', text: rateText(row.notReported) }),
       ...(owner ? [renderCompletedReviewers(state, row.studyId)] : []),
     ]),
   );
-  return el('table', { id: 'dashboard-matrix', className: 'dashboard__matrix', attributes: { 'data-tour': 'export-data-progress' } }, [
+  return el('table', { id: 'dashboard-matrix', className: 'dashboard__matrix' }, [
     el('caption', {
       className: 'dashboard__matrix-caption',
       text: t('dashboard.caption'),
@@ -286,6 +246,19 @@ function renderWarnings(data: DashboardData, role: AppState['role']['role']): HT
   return el('section', { id: 'dashboard-warnings' }, children);
 }
 
+// 開閉は画面の再描画をまたいで保持する。保存はしない。
+const foldOpen = { 'dashboard-progress': true, 'dashboard-agreement': true };
+
+function fold(id: keyof typeof foldOpen, title: string, help: HTMLElement, content: HTMLElement[],
+  attributes: Record<string, string> = {}): HTMLElement {
+  const details = el('details', {}, [el('summary', { className: 'dashboard__fold-summary' }, [el('h3', { className: 'dashboard__fold-title', text: title })]), ...content]);
+  details.open = foldOpen[id];
+  details.addEventListener('toggle', () => {
+    foldOpen[id] = details.open;
+  });
+  return el('section', { id, className: 'dashboard__fold', attributes }, [details, help]);
+}
+
 export function renderDashboardView(state: AppState, ctx: ViewContext): HTMLElement {
   const children: HTMLElement[] = [
     headingWithHelp('h2', t('app.navDashboard'), 'dashboard'),
@@ -331,23 +304,27 @@ export function renderDashboardView(state: AppState, ctx: ViewContext): HTMLElem
   }
 
   const reviewSets = renderReviewSetProgress(state);
-  if (reviewSets !== null) children.push(reviewSets);
-
-  if (dashboard.data.rows.length === 0) {
+  const hasProgress = dashboard.data.rows.length > 0;
+  if (!hasProgress) {
+    if (reviewSets !== null) children.push(reviewSets);
     children.push(
       el('div', { id: 'dashboard-empty', className: 'dashboard__empty' }, [
         el('p', { text: t('dashboard.emptyBody') }),
         el('a', { text: t('dashboard.emptyLink'), attributes: { href: '#/extract' } }),
       ]),
     );
-    return finish();
+  } else {
+    children.push(fold('dashboard-progress', t('dashboard.progress'), createHelpButton('dashboardProgress'), [
+      ...(reviewSets === null ? [] : [reviewSets]),
+      renderSummary(dashboard.data),
+      scrollTable(renderMatrix(dashboard.data, state)),
+      renderConsults(dashboard.data),
+      renderWarnings(dashboard.data, state.role.role),
+    ], { 'data-tour': 'export-data-progress' }));
   }
-
-  children.push(
-    renderSummary(dashboard.data),
-    renderMatrix(dashboard.data, state),
-    renderConsults(dashboard.data),
-    renderWarnings(dashboard.data, state.role.role),
-  );
+  if (dashboard.agreement !== null && (hasProgress || dashboard.agreement.rows.length > 0)) {
+    children.push(fold('dashboard-agreement', t('dashboard.agreement'), createHelpButton('dashboardAgreement'),
+      renderDashboardAgreement(dashboard.agreement)));
+  }
   return finish();
 }

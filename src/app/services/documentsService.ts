@@ -60,6 +60,7 @@ import type {
   Store,
   TiabHandoffState,
 } from '../store';
+import { invalidateDashboard } from './dashboardService';
 import { showToast } from '../ui/toast';
 import { isReviewSetsActive } from '../../features/review/reviewSets';
 import { requireReviewSets, replaceReviewSetStudies } from './reviewSetService';
@@ -940,6 +941,16 @@ export function cancelExclusion(store: Store): void {
   patchDocuments(store, { exclusionDialog: null });
 }
 
+function invalidateAfterExclusion(store: Store): void {
+  invalidateDashboard(store);
+  store.setState({ adjudicate: {
+    ...store.getState().adjudicate,
+    agreement: null,
+    calibrationAgreement: null,
+    agreementOutsideCount: 0,
+  } });
+}
+
 /**
  * 除外を確定する（§4.5 / issue #181）。study scope は理由の選択が必須（study 単位の除外は
  * 影響範囲が大きいため、UI 側の確定ボタン無効化に加えてサービス側でも防御する）。
@@ -981,6 +992,7 @@ export async function confirmExclusion(store: Store, deps: DocumentsServiceDeps)
       excluding: false,
       exclusionDialog: null,
     });
+    invalidateAfterExclusion(store);
     showToast(
       dialog.scope === 'study'
         ? t('documents.toastStudyExcluded', { label: dialog.targetLabel })
@@ -1014,6 +1026,7 @@ async function restoreDocs(
     const byId = new Map(updated.map((doc) => [doc.documentId, doc]));
     const latest = store.getState().documents.records ?? [];
     patchDocuments(store, { records: latest.map((doc) => byId.get(doc.documentId) ?? doc) });
+    invalidateAfterExclusion(store);
     showToast(t('documents.toastRestored', { label }));
   } catch (err) {
     showToast(t('documents.toastRestoreFailed', { reason: toMessage(err) }));

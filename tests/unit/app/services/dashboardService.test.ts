@@ -1,3 +1,5 @@
+import { getSchemaFieldsByVersion, listSchemaVersions } from '../../../../src/features/schema/schemaRepository';
+import { decision } from '../../features/review/reviewSetFixtures';
 import { invalidateDashboard, loadDashboard } from '../../../../src/app/services/dashboardService';
 import type { VerificationDeps } from '../../../../src/app/services/verificationService';
 import {
@@ -9,6 +11,10 @@ import type { DocumentRecord } from '../../../../src/domain/document';
 import type { Evidence } from '../../../../src/domain/evidence';
 import type { SchemaField } from '../../../../src/domain/schemaField';
 import type { StudyRecord } from '../../../../src/domain/study';
+
+jest.mock('../../../../src/features/schema/schemaRepository', () => ({
+  listSchemaVersions: jest.fn(), getSchemaFieldsByVersion: jest.fn(),
+}));
 
 jest.mock('../../../../src/app/services/verifyService', () => ({
   readVerifyTargetMaterials: jest.fn(),
@@ -170,7 +176,6 @@ describe('invalidateDashboard', () => {
           rows: [],
           totals: {
             progress: { decided: 0, total: 0 },
-            accuracy: { accept: 0, edit: 0, reject: 0, notReported: 0, decided: 0 },
             anchor: { numerator: 0, denominator: 0 },
             notReported: { numerator: 0, denominator: 0 },
           },
@@ -203,7 +208,7 @@ describe('loadDashboard', () => {
     });
   });
 
-  test('AI 抽出結果なし（Evidence 0 件）の study の手入力は buildDashboard で AI 精度内訳に加算されない', async () => {
+  test('AI 抽出結果なし（Evidence 0 件）の study の手入力も進捗に含める', async () => {
     const material = makeMaterial();
     material.target.aiExtractionStatus = 'no_result';
     material.target.evidence = [];
@@ -227,13 +232,6 @@ describe('loadDashboard', () => {
     await loadDashboard(store, makeDeps());
     const { dashboard } = store.getState();
     expect(dashboard.data?.rows[0]?.progress).toEqual({ decided: 1, total: 1 });
-    expect(dashboard.data?.rows[0]?.accuracy).toEqual({
-      accept: 0,
-      edit: 0,
-      reject: 0,
-      notReported: 0,
-      decided: 0,
-    });
   });
 
   describe('要相談の一覧の範囲（issue #424）', () => {
@@ -279,11 +277,11 @@ describe('loadDashboard', () => {
     });
   });
 
-  test('readVerifyTargetMaterials の runStartedAt を buildDashboard へそのまま渡す（PR #190 レビュー対応: セル単位の AI 精度算入判定）', async () => {
+  test('表示中の抽出より前の判定も進捗に含める', async () => {
     const material = makeMaterial(); // evidence の runId は既定 'run-1'
     material.ownDecisions = [
       {
-        decidedAt: '2026-07-19T00:00:00Z', // 表示 run の started_at より前 = 未算入
+        decidedAt: '2026-07-19T00:00:00Z', // 表示 run の started_at より前
         decidedBy: 'me@example.com',
         studyId: 'study-doc-1',
         fieldId: 'f-total',
@@ -304,13 +302,6 @@ describe('loadDashboard', () => {
     await loadDashboard(store, makeDeps());
     const { dashboard } = store.getState();
     expect(dashboard.data?.rows[0]?.progress).toEqual({ decided: 1, total: 1 });
-    expect(dashboard.data?.rows[0]?.accuracy).toEqual({
-      accept: 0,
-      edit: 0,
-      reject: 0,
-      notReported: 0,
-      decided: 0,
-    });
   });
 
   test('プロジェクト未選択・読込中・読込済みはスキップし、force で再読込する', async () => {
@@ -327,7 +318,6 @@ describe('loadDashboard', () => {
           rows: [],
           totals: {
             progress: { decided: 0, total: 0 },
-            accuracy: { accept: 0, edit: 0, reject: 0, notReported: 0, decided: 0 },
             anchor: { numerator: 0, denominator: 0 },
             notReported: { numerator: 0, denominator: 0 },
           },
@@ -354,3 +344,38 @@ describe('loadDashboard', () => {
     expect(store2.getState().dashboard.loadError).toBe('壊れた応答');
   });
 });
+
+test.each(['owner', 'adjudicator', 'reviewer_with_ai'] as const)(
+  '%s の一致集計は権限を確認して最新スキーマで作り、再読込と無効化を反映する', async (role) => {
+    const store = makeStore();
+    store.setState({ role: { ...store.getState().role, role } });
+    const material = makeMaterial();
+    material.target.documents = [makeDocument({ excluded: true })];
+    const agreementSource = {
+      studies: [makeStudy()], documents: [makeDocument()], armRows: [], outcomeList: null,
+      decisions: [decision({ studyId: 'study-doc-1', fieldId: 'f-total' })], evidenceByStudy: new Map(),
+    };
+    readMaterialsMock.mockResolvedValue({ ...makeMaterialsResult([material]), agreementSource });
+    jest.mocked(listSchemaVersions).mockReset().mockResolvedValue([{
+      schemaVersion: 2, parentVersion: 1, protocolVersion: 1, createdByType: 'user_edit',
+      createdAt: 't1', createdBy: 'owner', note: null,
+    }]);
+    jest.mocked(getSchemaFieldsByVersion).mockReset().mockResolvedValue([makeField()]);
+    await loadDashboard(store, makeDeps());
+    expect(store.getState().dashboard.data?.rows[0]?.excluded).toBe(true);
+    if (role === 'reviewer_with_ai') {
+      expect(listSchemaVersions).not.toHaveBeenCalled();
+      expect(store.getState().dashboard.agreement).toBeNull();
+      return;
+    }
+    expect(getSchemaFieldsByVersion).toHaveBeenCalledWith('sheet-1', 2, expect.anything());
+    expect(store.getState().dashboard.agreement?.rows).toHaveLength(1);
+    jest.mocked(listSchemaVersions).mockResolvedValue([]);
+    readMaterialsMock.mockResolvedValue({ ...makeMaterialsResult([]), agreementSource, annotator: 'owner' });
+    await loadDashboard(store, makeDeps(), { force: true });
+    expect(store.getState().dashboard.agreement?.rows).toEqual([]);
+    expect(getSchemaFieldsByVersion).toHaveBeenCalledTimes(1);
+    invalidateDashboard(store);
+    expect(store.getState().dashboard.agreement).toBeNull();
+  },
+);

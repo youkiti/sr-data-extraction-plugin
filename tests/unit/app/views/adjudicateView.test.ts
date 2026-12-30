@@ -1198,8 +1198,9 @@ describe('renderAdjudicateView: レビュアー間一致度カード（issue #66
     const { ctx, callbacks } = makeCtx();
     const root = render(makeState({ rows: [makeRow()], agreement: makeAgreementReport() }), ctx);
     expect(root.querySelector('#agreement-summary-line')?.textContent).toBe(
-      '対象研究 1 件・全体一致率 80.0%・全体 κ 0.60',
+      '対象研究 1 件（相談前の判定で計算）・全体一致率 80.0%・全体 κ 0.60',
     );
+    expect(root.querySelector('.adjudicate__agreement-note')?.textContent).toContain('後から判定を直しても');
     const fieldRow = root.querySelector('#agreement-table tbody tr');
     expect(fieldRow?.textContent).toContain('総サンプルサイズ');
     expect(fieldRow?.textContent).toContain('10');

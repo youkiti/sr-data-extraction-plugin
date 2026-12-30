@@ -1,4 +1,5 @@
-import { rateText, renderDashboardView } from '../../../../src/app/views/dashboardView';
+import { rateText } from '../../../../src/app/views/dashboardAgreement';
+import { renderDashboardView } from '../../../../src/app/views/dashboardView';
 import { createInitialState, type AppState } from '../../../../src/app/store';
 import { setUiLanguage } from '../../../../src/lib/i18n';
 import type { DashboardViewCallbacks, ViewContext } from '../../../../src/app/views/types';
@@ -222,7 +223,6 @@ function makeData(overrides: Partial<DashboardData> = {}): DashboardData {
           { section: 'outcomes', decided: 0, total: 3, entityKey: 'arm:1' },
         ],
         progress: { decided: 1, total: 5 },
-        accuracy: { accept: 1, edit: 0, reject: 0, notReported: 0, decided: 1 },
         anchor: { numerator: 1, denominator: 4 },
         notReported: { numerator: 0, denominator: 5 },
       },
@@ -232,14 +232,12 @@ function makeData(overrides: Partial<DashboardData> = {}): DashboardData {
         warnings: { consistency: 0, outOfRange: 0, anchorFailed: 0, derivation: 0, firstCellKey: null },
         cells: [null, { section: 'outcomes', decided: 0, total: 0, entityKey: null }],
         progress: { decided: 0, total: 0 },
-        accuracy: { accept: 0, edit: 0, reject: 0, notReported: 0, decided: 0 },
         anchor: { numerator: 0, denominator: 0 },
         notReported: { numerator: 0, denominator: 0 },
       },
     ],
     totals: {
       progress: { decided: 1, total: 5 },
-      accuracy: { accept: 1, edit: 0, reject: 0, notReported: 0, decided: 1 },
       anchor: { numerator: 1, denominator: 4 },
       notReported: { numerator: 0, denominator: 5 },
     },
@@ -345,9 +343,9 @@ describe('renderDashboardView', () => {
     expect(view.querySelector('[data-preserve-scroll="ai-compare-human_with_ai"]')?.textContent).toContain('100.0%');
     expect(view.querySelector('#dashboard-ai-compare-empty')).toBeNull();
     expect(view.querySelector('#dashboard-ai-compare caption')).toBeNull();
-    expect(view.querySelector('.dashboard__compare-scroll')?.hasAttribute('style')).toBe(false);
-    expect(view.querySelector('.dashboard__compare-scroll tbody')?.textContent).not.toContain(makeField().fieldId);
-    expect(view.querySelector('.dashboard__compare-scroll tbody th')?.textContent).toBe('全体');
+    expect(view.querySelector('#dashboard-ai-compare .dashboard__compare-scroll')?.hasAttribute('style')).toBe(false);
+    expect(view.querySelector('#dashboard-ai-compare .dashboard__compare-scroll tbody')?.textContent).not.toContain(makeField().fieldId);
+    expect(view.querySelector('#dashboard-ai-compare .dashboard__compare-scroll tbody th')?.textContent).toBe('全体');
     for (const kind of ['summary', 'cells']) {
       (view.querySelector(`#dashboard-ai-compare-${kind}-csv`) as HTMLButtonElement).click();
       expect(callbacks.onDownloadComparisonCsv).toHaveBeenCalledWith(kind);
@@ -417,10 +415,8 @@ describe('renderDashboardView', () => {
     const summary = root.querySelector('#dashboard-summary');
     expect(summary?.textContent).toContain('検証進捗');
     expect(summary?.textContent).toContain('1 / 5（20%）');
-    expect(summary?.textContent).toContain('AI 採用率（人が無修正で承認）');
-    expect(summary?.textContent).toContain('1 / 1（100%）');
-    expect(summary?.textContent).toContain('AI 精度内訳');
-    expect(summary?.textContent).toContain('承認 1・修正 0・棄却 0・報告なし 0');
+    expect(summary?.querySelectorAll('dt')).toHaveLength(3);
+    expect(root.querySelector('#dashboard-agreement')).toBeNull();
     expect(summary?.textContent).toContain('anchor 失敗率');
     expect(summary?.textContent).toContain('1 / 4（25%）');
     expect(summary?.textContent).toContain('not_reported 率');
@@ -436,7 +432,6 @@ describe('renderDashboardView', () => {
       '研究',
       'methods',
       'outcomes',
-      'AI 採用率',
       'anchor 失敗率',
       'not_reported 率',
       '検証済みの人数',
@@ -451,10 +446,8 @@ describe('renderDashboardView', () => {
     expect(links[0]?.getAttribute('aria-label')).toBe(
       '1 / 2: Smith 2020 の methods を検証（判定済み）',
     );
-    // AI 採用率セル = accept / decided、内訳を title に持つ
-    const rateCells = [...row1.querySelectorAll('td.dashboard__rate')];
-    expect(rateCells[0]?.textContent).toBe('1 / 1（100%）');
-    expect(rateCells[0]?.getAttribute('title')).toBe('承認 1・修正 0・棄却 0・報告なし 0');
+    expect([...row1.querySelectorAll('td.dashboard__rate')].map((td) => td.textContent))
+      .toEqual(['1 / 4（25%）', '0 / 5（0%）']);
   });
 
   test('通常: スキーマに無い section とセル 0 件は「—」でリンクなし、率の分母 0 も「—」', () => {
@@ -463,8 +456,8 @@ describe('renderDashboardView', () => {
     const row2 = root.querySelectorAll('#dashboard-matrix tbody tr')[1] as HTMLTableRowElement;
     expect(row2.querySelectorAll('a')).toHaveLength(0);
     const cells = [...row2.querySelectorAll('td')].map((td) => td.textContent);
-    // methods / outcomes / AI 採用率 / anchor / not_reported / 検証済みの人数
-    expect(cells).toEqual(['—', '—', '—', '—', '—', '—']);
+    // methods / outcomes / anchor / not_reported / 検証済みの人数
+    expect(cells).toEqual(['—', '—', '—', '—', '—']);
     // 空白入り document_id の行見出し（リンクは無いが表示は保つ）
     expect(row2.querySelector('th')?.textContent).toBe('Jones 2021（0 / 0）');
   });
@@ -654,4 +647,61 @@ describe('警告が残っている研究', () => {
     expect([...section.querySelectorAll('tbody td')].map((td) => td.textContent))
       .toEqual(['Jones 2021', '—', '1']);
   });
+});
+
+function emptyAgreement(): NonNullable<AppState['dashboard']['agreement']> {
+  return {
+    mode: 'pair', rows: [], incompleteCount: 1, calibrationCount: 0, selectableCount: 0,
+    excludedStudies: [], withAiStudyCount: 0,
+    totals: {
+      aiBefore: { accept: 0, decided: 0, edit: 0, reject: 0, notReported: 0, ownAccept: 0, ownDecided: 0 },
+      aiAfter: { same: 0, compared: 0, different: 0, notReported: 0, unresolved: 0 },
+      humanBefore: null, humanAfter: null,
+    },
+  };
+}
+
+test('進捗が 0 件なら集計済みの研究がある場合だけ案内の後に一致を表示する', () => {
+  const agreement = emptyAgreement();
+  agreement.mode = 'single';
+  const state = makeState({ data: makeData({ rows: [], sections: [] }), reviewSetProgress: [], agreement });
+  const render = () => renderDashboardView(state, makeCtx().ctx);
+  expect(render().querySelector('#dashboard-agreement')).toBeNull();
+  agreement.rows.push({ ...agreement.totals, studyId: 's1', studyLabel: 'Smith 2020' });
+  const view = render();
+  expect(view.querySelector('#dashboard-progress')).toBeNull();
+  expect(view.querySelector('#dashboard-review-sets + #dashboard-empty + #dashboard-agreement + #dashboard-ai-compare'))
+    .not.toBeNull();
+  expect(view.querySelector('#dashboard-agreement-studies')?.textContent).toContain('Smith 2020');
+});
+
+test('進捗と一致は既定で開き、個別に閉じた状態を再描画後も保つ', () => {
+  const data = makeData();
+  data.rows[1]!.excluded = true;
+  const state = makeState({ data, reviewSetProgress: [], agreement: emptyAgreement() });
+  const render = () => renderDashboardView(state, makeCtx().ctx);
+  const view = render();
+  expect([...view.querySelectorAll(':scope > section')].map((node) => node.id)).toEqual([
+    'dashboard-progress', 'dashboard-agreement', 'dashboard-ai-compare', 'dashboard-usage',
+  ]);
+  expect(view.querySelector('#dashboard-progress[data-tour="export-data-progress"] #dashboard-review-sets + #dashboard-summary')).not.toBeNull();
+  expect(view.querySelector('#dashboard-matrix .dashboard__row--excluded th')?.textContent).toContain('除外済み・集計外');
+  expect(view.querySelectorAll('.dashboard__fold > details[open] + .help-button')).toHaveLength(2);
+  expect(view.querySelectorAll('summary a')).toHaveLength(0);
+  expect(view.querySelector('[data-help="dashboardProgress"]')?.getAttribute('href')).toContain('#dashboard-progress');
+  expect(view.querySelector('[data-help="dashboardAgreement"]')?.getAttribute('href')).toContain('#dashboard-agreement');
+  const toggle = (root: HTMLElement, id: string, open: boolean) => {
+    const details = root.querySelector<HTMLDetailsElement>('#dashboard-' + id + ' details')!;
+    details.open = open;
+    details.dispatchEvent(new Event('toggle'));
+  };
+  toggle(view, 'progress', false);
+  const next = render();
+  expect(next.querySelector('#dashboard-progress details[open]')).toBeNull();
+  expect(next.querySelector('#dashboard-agreement details[open]')).not.toBeNull();
+  toggle(next, 'agreement', false);
+  const closed = render();
+  expect(closed.querySelectorAll('.dashboard__fold details[open]')).toHaveLength(0);
+  toggle(closed, 'progress', true);
+  toggle(closed, 'agreement', true);
 });

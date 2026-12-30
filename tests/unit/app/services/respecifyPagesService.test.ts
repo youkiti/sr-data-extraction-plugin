@@ -131,7 +131,9 @@ test('最新の行から同じ試験の全文書を付け替え、担当セッ�
   const unrelated = { ...doc, documentId: 'unrelated', studyId: 'other' };
   jest.mocked(readDocuments).mockResolvedValueOnce([doc]).mockResolvedValue([latest, sibling, unrelated]);
   jest.mocked(readStudies).mockResolvedValue([{ ...old, studyLabel: '最新' }, other]);
+  store.setState({ dashboard: { ...store.getState().dashboard, loadError: '前回' } });
   await confirm();
+  expect(store.getState().dashboard.loadError).toBeNull();
   const order = [
     getFileBinary, deps.extractPdfPages, deps.loadPdf, readDocuments, ensureChildFolder, listFolderPdfs,
     uploadBinaryFile, extractTextLayer, uploadTextFile, getCurrentUserEmail, readStudies,

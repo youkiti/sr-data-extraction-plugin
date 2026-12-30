@@ -2,7 +2,7 @@ import { readAllSchemaOutcomes } from '../../features/schema/schemaOutcomeReposi
 import { buildOutcomeListContext } from '../../features/schema/outcomeListContext';
 import { readCurrentOutcomeList } from './outcomeListService';
 import { applyOutcomeAliases } from '../../features/schema/applyOutcomeAliases';
-import { isConsultAction } from '../../domain/decision';
+import { invalidateDashboard } from './dashboardService';
 import { reviewerQuoteType } from '../../features/adjudication/cellQuotes';
 import type { CellQuote } from '../../domain/quoteSet';
 import { buildQuoteSetRows } from '../../features/verification/cellQuotes';
@@ -26,8 +26,7 @@ import { withSpreadsheetWriteLock } from './verificationService';
 //   失敗は検証側（app/services/verificationService.ts）と共有する 'decisions' オフラインキューへ
 //   退避し、次回成功時に再送する（issue #63）
 // - issue #117 件2: B の素通しキー（B の確定 ArmStructures に無い arm キー）が写像先と衝突する場合の
-//   退避キー割当 + トースト警告（escapeArmKeyRemapCollisions）。件3 は collectReadyStudyInputs 側の
-//   docstring 参照（一致度レポートへの arm マッピング適用）
+//   退避キー割当 + トースト警告（escapeArmKeyRemapCollisions）。一致度には保存済みの群対応だけを使う
 import type { ConfirmedArmStructure } from '../../domain/armStructure';
 import type { DocumentRecord } from '../../domain/document';
 import { CALIBRATION_SET_ID } from '../../domain/reviewSet';
@@ -56,7 +55,7 @@ import {
   type DraftArmRow,
 } from '../../features/adjudication/armMatch';
 import { buildAdjudicationCells, type AdjudicationCell } from '../../features/adjudication/cellMatch';
-import { isBothWithAi } from '../../features/adjudication/withAiPair';
+import { collectAgreementStudies } from '../../features/adjudication/agreementStudies';
 import {
   buildBulkAcceptWrites,
   buildChoiceWrite,
@@ -643,6 +642,7 @@ export async function confirmAdjudicateArms(
       },
       deps.google,
     );
+    invalidateDashboard(store);
     const current = store.getState().adjudicate.working;
     if (current !== null && current.study.studyId === working.study.studyId) {
       patchAdjudicate(store, {
@@ -729,6 +729,7 @@ async function applyWrites(
     );
     const queuedWrites =
       result.status === 'saved' ? result.remainingCount : store.getState().adjudicate.queuedWrites + 1;
+    invalidateDashboard(store);
     const current = store.getState().adjudicate.working;
     if (current !== null && current.study.studyId === working.study.studyId) {
       const newDecisions = [...current.consensusDecisions, ...writes.map((write) => toConsensusDecision(write, params))];
@@ -847,20 +848,7 @@ export async function undoAdjudicateCell(
 // （画面入場時の自動読込はしない = Sheets 読み出しを増やさないため）。
 // ---------------------------------------------------------------------------
 
-/**
- * study 単位で ready ペア（human annotator ちょうど 2 名）を解決し、
- * features/adjudication/cellMatch.buildAdjudicationCells でセルを組み立てる。
- * openAdjudicateStudy と同じ読み出しパターン（studies / documents / StudyData /
- * ResultsData / Decisions / 最新確定 SchemaFields）を使う。
- *
- * issue #117 件3: 裁定画面（openAdjudicateStudy）は B 側 entity_key を consensus 版
- * ArmStructures の note に永続化された arm マッピングで正準キーへ書き換えてから突き合わせるが、
- * この一致度レポートは従来 B の生 entity_key をそのまま使っていたため、裁定画面で一致して見える
- * セルが統計では位置対応のまま不一致計上される食い違いがあった。ここでは**永続化済みの
- * マッピングがある場合のみ**同じ書き換えを適用して画面と統計を揃える（マッピング未確定の
- * study は consensus 群構成自体がまだ無く、裁定者の判断が入っていないため既定マッピングへの
- * フォールバックはせず、従来どおり B の生キーで比較する = 挙動維持）
- */
+/** 一致度は履歴から復元し、較正セットだけは全ペアを別に集計する。 */
 async function collectReadyStudyInputs(
   store: Store,
   deps: AdjudicationServiceDeps,
@@ -875,36 +863,16 @@ async function collectReadyStudyInputs(
   const outcomeList = await readCurrentOutcomeList(spreadsheetId, deps.google);
   const documents = await resolveDocuments(store, deps, spreadsheetId);
   const studies = await resolveStudies(store, deps, spreadsheetId);
-  const studySheet = await readStudyDataSheet(spreadsheetId, deps.google);
-  const { resultsRows, decisions } = applyOutcomeAliases({ resultsRows: await readResultsDataRows(spreadsheetId, deps.google),
-    decisions: await readAllDecisions(spreadsheetId, deps.google) }, outcomeList);
+  const { decisions } = applyOutcomeAliases({ decisions: await readAllDecisions(spreadsheetId, deps.google) }, outcomeList);
   const armRows = await readAllArmStructures(spreadsheetId, deps.google);
-  // 2 名とも検証を終えた組だけを数えるため、裁定一覧と同じゲート（computeStudyGate）で判定する
-  // （issue #381。見出しの「2 名が検証した研究」と揃える）
   const allEvidence = await readEvidenceRows(spreadsheetId, deps.google);
   const completedRuns = await readCompletedRunMetas(spreadsheetId, deps.google);
   const evidenceByStudy = composeEvidenceByStudy(allEvidence, completedRuns, outcomeList);
-  const pairComplete = (studyId: string, annotatorA: string, annotatorB: string): boolean => {
-    const studyArmRows = armRows.filter((row) => row.studyId === studyId);
-    return computeStudyGate(
-      annotatorA,
-      annotatorB,
-      fields,
-      decisions.filter((decision) => decision.studyId === studyId),
-      latestArmStructure(studyArmRows, annotatorA),
-      latestArmStructure(studyArmRows, annotatorB),
-      evidenceByStudy.get(studyId)?.evidence ?? [],
-      outcomeList,
-    ).ready;
-  };
-
-  const selection = buildStudySelection(studies, documents);
   const sets = store.getState().reviewSets.sets ?? [];
-  const active = isReviewSetsActive(
-    resolveActiveStudies(studies, documents),
-    sets,
-  );
-  const calibrationStudies = selection
+  const source = { studies, documents, fields, sets, decisions, armRows, evidenceByStudy, outcomeList };
+  const { pairs, outsideCount, incompleteCount, calibrationCount } = collectAgreementStudies(source);
+  const calibrationStudies = buildStudySelection(studies, documents)
+    .filter((item) => !item.documents.every((doc) => doc.excluded))
     .map((item) => item.study)
     .filter((study) => reviewSetForStudy(study, sets) === CALIBRATION_SET_ID);
   const armRemaps = new Map<string, CalibrationArmRemap>();
@@ -918,8 +886,8 @@ async function collectReadyStudyInputs(
     if (remap === null) continue;
     const resolved = resolveAnnotatorPair({
       studyId: study.studyId,
-      studyDataRows: studySheet.rows,
-      resultsDataRows: resultsRows,
+      studyDataRows: [],
+      resultsDataRows: [],
       decisions,
     });
     const pair =
@@ -933,68 +901,11 @@ async function collectReadyStudyInputs(
         remap,
       });
   }
-  const calibration =
-    active && calibrationStudies.length > 0
-      ? computeCalibrationAgreement({
-          studies: calibrationStudies,
-          sets,
-          armRemaps,
-          outcomeList,
-          fields,
-          studyDataRows: studySheet.rows,
-          resultsDataRows: resultsRows,
-          decisions,
-          pairComplete,
-        })
-      : null;
-  let outsideCount = 0;
-  let incompleteCount = 0;
-  const inputs: AgreementStudyInput[] = [];
-  for (const item of selection) {
-    const { study } = item;
-    if (active && reviewSetForStudy(study, sets) === CALIBRATION_SET_ID) continue;
-    const pair = resolveAnnotatorPair({
-      studyId: study.studyId,
-      assignedPair: active ? assignedPairForStudy(study, sets) : null,
-      studyDataRows: studySheet.rows,
-      resultsDataRows: resultsRows,
-      decisions,
-    });
-    const outside = new Set(pair.outside);
-    outsideCount += decisions.filter(
-      (decision) =>
-        !isConsultAction(decision.action) &&
-        decision.studyId === study.studyId &&
-        outside.has(decision.annotator) &&
-        (decision.annotatorType === 'human_with_ai' ||
-          decision.annotatorType === 'human_independent'),
-    ).length;
-    if (pair.kind !== 'ready') {
-      continue;
-    }
-    if (!pairComplete(study.studyId, pair.annotatorA, pair.annotatorB)) {
-      incompleteCount += 1;
-      continue;
-    }
-    const studyDataRowA =
-      studySheet.rows.find((r) => r.studyId === study.studyId && r.annotator === pair.annotatorA) ?? null;
-    const studyDataRowB =
-      studySheet.rows.find((r) => r.studyId === study.studyId && r.annotator === pair.annotatorB) ?? null;
-    const resultsRowsA = resultsRows.filter((r) => r.studyId === study.studyId && r.annotator === pair.annotatorA);
-    const resultsRowsB = resultsRows.filter((r) => r.studyId === study.studyId && r.annotator === pair.annotatorB);
-    const studyArmRows = armRows.filter((r) => r.studyId === study.studyId);
-    const persistedRemap = parseArmKeyRemapNote(latestArmStructureNote(studyArmRows, 'consensus'));
-    const remappedResultsRowsB =
-      persistedRemap === null
-        ? resultsRowsB
-        : resultsRowsB.map((r) => ({ ...r, entityKey: remapArmEntityKey(r.entityKey, persistedRemap) }));
-    const cells = buildAdjudicationCells(fields, studyDataRowA, studyDataRowB, resultsRowsA, remappedResultsRowsB, [], [], outcomeList);
-    inputs.push({ studyId: study.studyId, studyLabel: study.studyLabel, cells,
-      bothWithAi: isBothWithAi(
-        studySheet.rows.filter((row) => row.studyId === study.studyId),
-        [...resultsRowsA, ...resultsRowsB], pair.annotatorA, pair.annotatorB,
-      ) });
-  }
+  const calibration = calibrationCount > 0
+    ? computeCalibrationAgreement({ ...source, studies: calibrationStudies, armRemaps })
+    : null;
+  const inputs = pairs.map(({ studyId, studyLabel, before, bothWithAi }) =>
+    ({ studyId, studyLabel, cells: before, bothWithAi }));
   return { inputs, outsideCount, incompleteCount, calibration };
 }
 

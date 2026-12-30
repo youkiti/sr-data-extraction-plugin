@@ -4180,7 +4180,8 @@ describe('bootstrapApp: #/verify・#/dashboard', () => {
     dashboardLoad.mockRestore();
 
     expect(store?.getState().dashboard.data?.rows).toHaveLength(1);
-    expect(document.querySelector('#dashboard-summary')?.textContent).toContain('検証進捗');
+    expect(document.querySelector('[data-tour="export-data-progress"]')?.id).toBe('dashboard-progress');
+    expect(document.querySelector('#dashboard-summary')?.textContent).toContain('検証進捗（自分の判定）');
     const link = document.querySelector('#dashboard-matrix a');
     expect(link?.getAttribute('href')).toBe('#/verify?study=study-1&entity=-');
     expect(loadAdjudicateTargets).toHaveBeenCalledWith(store, deps);

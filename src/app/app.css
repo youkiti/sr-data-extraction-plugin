@@ -4609,3 +4609,136 @@ section.documents__tiab {
   margin-block: 0.75rem;
   overflow-wrap: anywhere;
 }
+
+/* #/dashboard（S9）の折りたたみと相談前後の一致 */
+
+.dashboard__fold {
+  position: relative;
+  margin-bottom: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 0 16px;
+  background: var(--color-surface);
+}
+
+.dashboard__fold > .help-button {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+}
+
+.dashboard__fold-summary {
+  padding: 12px 36px 12px 0;
+  cursor: pointer;
+}
+
+.dashboard__fold-title {
+  display: inline;
+}
+
+.dashboard__fold details[open] {
+  padding-bottom: 16px;
+}
+
+.dashboard__row--excluded,
+.dashboard__row--excluded .dashboard__cell-link {
+  color: var(--color-text-muted);
+}
+
+.dashboard__excluded {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 6px;
+  border: 1px solid currentcolor;
+  border-radius: 4px;
+}
+
+.dashboard__unresolved {
+  background: var(--color-warning-bg);
+  font-weight: 700;
+}
+
+.dashboard__agreement {
+  --color-same: #1b5e4a;
+  --color-corrected: #3f7fa6;
+  --color-adjudicated: #7b5ea7;
+  --color-unresolved: #b3261e;
+  --color-later: #6b7772;
+
+  width: 100%;
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+
+.dashboard__agreement th:first-child {
+  width: 18%;
+}
+
+.dashboard__agreement small {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.dashboard__metric {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 20px;
+}
+
+.dashboard__bar {
+  display: flex;
+  margin-top: 10px;
+  color: #fff;
+  font-size: 19px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.dashboard__part {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.dashboard__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+}
+
+.dashboard__part--same {
+  background: var(--color-same);
+}
+
+.dashboard__part--corrected {
+  background: var(--color-corrected);
+}
+
+.dashboard__part--adjudicated {
+  background: var(--color-adjudicated);
+}
+
+.dashboard__part--unresolved {
+  background: var(--color-unresolved);
+}
+
+.dashboard__part--later {
+  background: var(--color-later);
+}
+
+/* 「値が違った」などの短い見出しを語の途中で折り返さない（枠は横スクロールできる） */
+#dashboard-agreement-studies th {
+  word-break: keep-all;
+}

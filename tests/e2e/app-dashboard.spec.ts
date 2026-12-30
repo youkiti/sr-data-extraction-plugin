@@ -95,6 +95,11 @@ async function setupRoutes(page: Page, decisions: string[][] = []): Promise<void
         await route.fulfill({
           json: { sheets: titles.map((title) => ({ properties: { title } })) },
         });
+      } else if (url.includes('values:batchGet') && url.includes('SchemaVersions')) {
+        await route.fulfill({ json: batchValues(route.request(), {
+          SchemaVersions: [SHEET_HEADERS.SchemaVersions, ['1', '', '1', 'user_edit', 't0', 'e2e@example.com', '']],
+          SchemaFields: [SCHEMA_FIELDS_HEADERS, STUDY_FIELD_ROW, ARM_FIELD_ROW],
+        }) });
       } else if (url.includes('/values/Evidence')) {
         await route.fulfill({
           json: { values: [EVIDENCE_HEADERS, EVIDENCE_ROW_1, EVIDENCE_ROW_2, ARM_EVIDENCE_ROW] },
@@ -309,9 +314,8 @@ test('マトリクス表示 → セルクリックで #/verify?study=&entity= �
   await expect(summary).toContainText('1 / 2（50%）');
   await expect(summary).toContainText('not_reported 率');
   await expect(summary).toContainText('1 / 3（33%）');
-  // AI 採用率（人の判定から算出）。判定 0 件なので率は「—」
-  await expect(summary).toContainText('AI 採用率（人が無修正で承認）');
-  await expect(summary).toContainText('AI 精度内訳');
+  await expect(summary.locator('dt')).toHaveCount(3);
+  await expect(page.locator('#dashboard-agreement-empty')).toBeVisible();
 
   const warnings = page.locator('#dashboard-warnings');
   await expect(warnings.locator('thead th')).toHaveText(['研究', '整合性', '許容値外', '照合の失敗', '計算値の不一致']);
@@ -320,18 +324,18 @@ test('マトリクス表示 → セルクリックで #/verify?study=&entity= �
     'href', '#/verify?study=study-2&entity=%5B%22f-total%22%2C%22-%22%5D',
   );
 
-  // マトリクス: 列 = section の和集合 + AI 採用率、行 = study（行見出しに進捗）
+  // マトリクス: 列 = section の和集合、行 = study（行見出しに進捗）
   const matrix = page.locator('#dashboard-matrix');
   await expect(matrix.locator('thead th')).toHaveText([
-    '研究', 'results', 'outcomes', 'AI 採用率', 'anchor 失敗率', 'not_reported 率', '検証済みの人数',
+    '研究', 'results', 'outcomes', 'anchor 失敗率', 'not_reported 率', '検証済みの人数',
   ]);
   const row1 = matrix.locator('tbody tr').nth(0);
   await expect(row1.locator('th')).toHaveText('Smith 2020（0 / 2）');
   const row2 = matrix.locator('tbody tr').nth(1);
   // doc-2 に arm インスタンスは無い → outcomes セルは「—」でリンクなし
   await expect(row2.locator('td').nth(1)).toHaveText('—');
-  // td: results / outcomes / AI 採用率 / anchor 失敗率 / not_reported 率
-  await expect(row2.locator('td').nth(3)).toHaveText('1 / 1（100%）');
+  // td: results / outcomes / anchor 失敗率 / not_reported 率
+  await expect(row2.locator('td').nth(2)).toHaveText('1 / 1（100%）');
 
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
@@ -482,4 +486,24 @@ test('オーナーのダッシュボードに他のレビュアーの印が担�
   await page.locator('#dashboard-consults-reviewer').selectOption(other);
   await expect(list.locator('tbody tr:visible')).toHaveCount(1);
   expect((await new AxeBuilder({ page }).include('#dashboard-consults').analyze()).violations).toEqual([]);
+});
+
+test('2 人が検証を終えた研究の相談前後の一致と両区画のアクセシビリティ', async ({ page }) => {
+  const decisions = ['e2e@example.com', 'other@example.com'].flatMap((email, index) => [
+    ['t3', email, 'study-1', 'f-total', '-', email, 'human_with_ai', '1',
+      index === 0 ? 'accept' : 'edit', index === 0 ? '12' : '15', ''],
+    ['t4', email, 'study-1', 'f-arm-n', 'arm:1', email, 'human_with_ai', '1', 'not_reported', 'NR', ''],
+  ]);
+  await setupRoutes(page, decisions);
+  await initApp(page, '#/dashboard');
+  await expect(page.locator('.dashboard__fold details[open] > summary h3')).toHaveText([
+    '検証の進捗', 'AI と人、人と人の一致',
+  ]);
+  const table = page.locator('#dashboard-agreement-table');
+  await expect(table.locator('thead th')).toHaveText(['比べるもの', '相談前（最初の判定）', '相談後（最終値）']);
+  await expect(table.locator('.dashboard__metric')).toHaveText(['3 / 4（75%）', '1 / 1（100%）', '1 / 2（50%）', '未解消 1 セル']);
+  await expect(table.locator('a')).toHaveAttribute('href', '#/adjudicate?study=study-1');
+  for (const id of ['#dashboard-progress', '#dashboard-agreement']) {
+    expect((await new AxeBuilder({ page }).include(id).analyze()).violations).toEqual([]);
+  }
 });

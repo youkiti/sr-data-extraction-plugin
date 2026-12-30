@@ -1,5 +1,5 @@
 // レビュアー間一致度レポート（issue #66）。
-// 独立二重レビュー（v0.11）で human annotator 2 名の値が StudyData / ResultsData に揃うため、
+// 独立二重レビューの相談前の判定から、
 // 項目単位の一致率・Cohen's κ・不一致セル一覧を計算する。セル突き合わせ自体は
 // features/adjudication/cellMatch.ts（buildAdjudicationCells）の正準実装をそのまま入力に使い、
 // このモジュールは統計の集計 + CSV 化のみを担う（突き合わせ規則〔trim 完全一致・
@@ -11,8 +11,7 @@
 // 不一致として扱うため、そのままフィルタなしで不一致一覧に使い回せる）。
 // 両者とも空のセル（cellMatch の `bothEmpty`）は比べられないため、統計にも不一致一覧にも入れない（issue #381）。
 //
-// 【対象の研究】2 名とも検証を終えた研究だけを渡す（呼び出し元が裁定と同じゲート〔computeStudyGate〕で
-// 絞る。issue #381）。終えていない研究の件数は incompleteStudyCount として別に示す。
+// 【対象の研究】2 名の検証が一度でもそろった研究だけを渡す。
 //
 // 【Cohen's κ（Cohen, J. 1960. "A coefficient of agreement for nominal scales."
 // Educational and Psychological Measurement, 20(1), 37-46.）】
@@ -27,19 +26,16 @@
 // 【項目の集計単位】study によって human annotator ペアが異なりうるが、v1 は「2 名の評価者間一致」
 // として全 ready study をプールして fieldId ごとに集計する（study ごとの κ を出して平均する、
 // といった加重はしない素朴な集計）。
-import type { OutcomeListContext } from '../schema/outcomeListContext';
+import { comparePair, studyInput, type AgreementMaterials, type CalibrationArmRemap } from './agreementStudies';
 import { canonicalizeMultiSelectValue } from '../../domain/multiSelect';
-import { remapArmEntityKey } from './armMatch';
-import type { StudyDataRow, ResultsDataRow } from '../../domain/annotation';
-import type { Decision } from '../../domain/decision';
-import { CALIBRATION_SET_ID, type ReviewSetRow } from '../../domain/reviewSet';
-import type { StudyRecord } from '../../domain/study';
+import { CALIBRATION_SET_ID } from '../../domain/reviewSet';
 import type { SchemaField } from '../../domain/schemaField';
 import { reviewSetForStudy } from '../review/reviewSets';
 import { buildCsv } from '../export/csvEncode';
-import { buildAdjudicationCells, type AdjudicationCell } from './cellMatch';
+import type { AdjudicationCell } from './cellMatch';
 import { resolveAnnotatorPair } from './pairResolution';
-import { isBothWithAi } from './withAiPair';
+
+export type { CalibrationArmRemap } from './agreementStudies';
 
 /** 1 study ぶんの突き合わせ済みセル（cellMatch.buildAdjudicationCells の出力をそのまま渡す） */
 export interface AgreementStudyInput {
@@ -98,7 +94,7 @@ const KAPPA_DENOM_EPSILON = 1e-9;
  * cell.matches（cellMatch.ts の複数選択正準化・trim 後の一致判定）をそのまま観測一致率へ採用し、
  * κ のカテゴリ分布だけこの関数内で複数選択を正準化して trim 後の値文字列として組み直す
  */
-function computeAgreementStats(cells: readonly AdjudicationCell[]): AgreementStats {
+export function computeAgreementStats(cells: readonly AdjudicationCell[]): AgreementStats {
   const paired = cells.filter((cell) => cell.valueA !== null && cell.valueB !== null && !cell.bothEmpty);
   const pairCount = paired.length;
   if (pairCount === 0) {
@@ -242,28 +238,9 @@ export function buildAgreementDisagreementsCsv(report: AgreementReport): string 
   return buildCsv(header, rows);
 }
 
-export interface CalibrationArmRemap {
-  annotatorA: string;
-  annotatorB: string;
-  remap: ReadonlyMap<string, string>;
-}
-
-export interface CalibrationAgreementInput {
-  sets: readonly ReviewSetRow[];
+export interface CalibrationAgreementInput extends Omit<AgreementMaterials, 'documents'> {
   /** 保存された群対応は、その対応を確定したペアにだけ適用する */
   armRemaps?: ReadonlyMap<string, CalibrationArmRemap>;
-  studies: readonly StudyRecord[];
-  fields: readonly SchemaField[];
-  /** 現行のアウトカムの一覧。論文単位モードは null。 */
-  outcomeList?: OutcomeListContext | null;
-  studyDataRows: readonly StudyDataRow[];
-  resultsDataRows: readonly ResultsDataRow[];
-  decisions: readonly Decision[];
-  /**
-   * 2 名とも検証を終えた組かどうか（issue #381）。渡すと、終えていない組の study を集計から外す。
-   * 省略時は全 study を集計する
-   */
-  pairComplete?: (studyId: string, annotatorA: string, annotatorB: string) => boolean;
 }
 
 export interface CalibrationPairAgreement {
@@ -285,30 +262,15 @@ export function computeCalibrationAgreement(
   >();
   for (const study of input.studies) {
     if (reviewSetForStudy(study, input.sets) !== CALIBRATION_SET_ID) continue;
-    const human = (row: StudyDataRow | ResultsDataRow | Decision): boolean =>
-      row.studyId === study.studyId &&
-      (row.annotatorType === 'human_with_ai' || row.annotatorType === 'human_independent');
-    const studyRows = input.studyDataRows.filter(human);
-    const resultRows = input.resultsDataRows.filter(human);
-    const decisions = input.decisions.filter(human);
+    const material = studyInput(input, study.studyId);
     const resolved = resolveAnnotatorPair({
-      studyId: study.studyId,
-      studyDataRows: studyRows,
-      resultsDataRows: resultRows,
-      decisions,
+      studyId: study.studyId, studyDataRows: [], resultsDataRows: [], decisions: material.studyDecisions,
     });
     const annotators =
       resolved.kind === 'ready' ? [resolved.annotatorA, resolved.annotatorB] : resolved.annotators;
     for (let i = 0; i < annotators.length; i++) {
       const annotatorA = annotators[i] as string;
       for (const annotatorB of annotators.slice(i + 1)) {
-        if (input.pairComplete !== undefined && !input.pairComplete(study.studyId, annotatorA, annotatorB)) continue;
-        const key = JSON.stringify([annotatorA, annotatorB]);
-        let pair = pairs.get(key);
-        if (pair === undefined) {
-          pair = { annotatorA, annotatorB, studies: [] };
-          pairs.set(key, pair);
-        }
         const saved = input.armRemaps?.get(study.studyId);
         const remap =
           saved !== undefined &&
@@ -316,37 +278,16 @@ export function computeCalibrationAgreement(
           [annotatorA, annotatorB].includes(saved.annotatorB)
             ? saved
             : null;
-        const mapped = <T extends ResultsDataRow | Decision>(rows: T[], annotator: string): T[] =>
-          remap !== null && annotator === remap.annotatorB
-            ? rows.map((row) => ({
-                ...row,
-                entityKey: remapArmEntityKey(row.entityKey, remap.remap),
-              }))
-            : rows;
-        const cells = buildAdjudicationCells(
-          input.fields,
-          studyRows.filter((row) => row.annotator === annotatorA).at(-1) ?? null,
-          studyRows.filter((row) => row.annotator === annotatorB).at(-1) ?? null,
-          mapped(
-            resultRows.filter((row) => row.annotator === annotatorA),
-            annotatorA,
-          ),
-          mapped(
-            resultRows.filter((row) => row.annotator === annotatorB),
-            annotatorB,
-          ),
-          mapped(
-            decisions.filter((row) => row.annotator === annotatorA),
-            annotatorA,
-          ),
-          mapped(
-            decisions.filter((row) => row.annotator === annotatorB),
-            annotatorB,
-          ),
-          input.outcomeList,
-        );
-        pair.studies.push({ studyId: study.studyId, studyLabel: study.studyLabel, cells,
-          bothWithAi: isBothWithAi(studyRows, resultRows, annotatorA, annotatorB) });
+        const comparison = comparePair(study, material, annotatorA, annotatorB, remap);
+        if (!comparison) continue;
+        const key = JSON.stringify([annotatorA, annotatorB]);
+        let pair = pairs.get(key);
+        if (pair === undefined) {
+          pair = { annotatorA, annotatorB, studies: [] };
+          pairs.set(key, pair);
+        }
+        pair.studies.push({ studyId: study.studyId, studyLabel: study.studyLabel,
+          cells: comparison.before, bothWithAi: comparison.bothWithAi });
       }
     }
   }

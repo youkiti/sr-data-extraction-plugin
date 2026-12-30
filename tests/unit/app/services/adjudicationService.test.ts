@@ -1139,7 +1139,9 @@ describe('arm 並べ替えマッピング（issue #63）', () => {
         { armKey: 'arm:2', armName: '介入群' },
       ],
     });
+    store.setState({ dashboard: { ...store.getState().dashboard, loadError: '前回' } });
     await confirmAdjudicateArms(store, makeDeps(), store.getState().adjudicate.working?.armDraft ?? []);
+    expect(store.getState().dashboard.loadError).toBeNull();
     const input = appendArmVersionMock.mock.calls[0]?.[1] as { note: string | null };
     expect(input.note).toBe(`裁定者: ${JUDGE} / arm_mapping:{"arm:2":"arm:1","arm:1":"arm:2"}`);
   });
@@ -1490,7 +1492,9 @@ describe('セル単位の個別裁定', () => {
     const store = seedStore();
     await openReadyStudy(store);
     const cellKey = (store.getState().adjudicate.working?.cells[0] as { cellKey: string }).cellKey;
+    store.setState({ dashboard: { ...store.getState().dashboard, loadError: '前回' } });
     await adjudicateCellCustomValue(store, makeDeps(), cellKey, ' 第三 ');
+    expect(store.getState().dashboard.loadError).toBeNull();
     const [, writes] = applyConsensusWritesMock.mock.calls[0] as unknown as Parameters<typeof applyConsensusWrites>;
     expect(writes[0]?.value).toBe('第三');
   });
@@ -1555,7 +1559,7 @@ describe('loadAgreementReport（issue #66）', () => {
   test('ready ペアでも 2 名の検証が終わっていない研究は数えず、件数を別に持つ（issue #381）', async () => {
     const store = seedStore();
     setupTwoAnnotatorsReady();
-    readAllDecisionsMock.mockResolvedValue(completeDecisionsFor(A));
+    readAllDecisionsMock.mockResolvedValue([...completeDecisionsFor(A), makeDecision({ annotator: B, action: 'flag_consult' })]);
     await loadAgreementReport(store, makeDeps());
     const agreement = store.getState().adjudicate.agreement;
     expect(agreement?.studyCount).toBe(0);
@@ -1573,6 +1577,8 @@ describe('loadAgreementReport（issue #66）', () => {
     const store = seedStore();
     setupTwoAnnotatorsReady();
     await loadAgreementReport(store, makeDeps());
+    expect(readStudyDataSheetMock).not.toHaveBeenCalled();
+    expect(readResultsDataRowsMock).not.toHaveBeenCalled();
     const { agreement, agreementLoading, agreementError } = store.getState().adjudicate;
     expect(agreementLoading).toBe(false);
     expect(agreementError).toBeNull();
@@ -1635,12 +1641,12 @@ describe('loadAgreementReport（issue #66）', () => {
     expect(readStudiesMock).not.toHaveBeenCalled();
   });
 
-  test('ready ペアが ResultsData 経由でのみ解決される study は StudyData 行が無くても arm レベルのセルを組み立てる', async () => {
+  test('判定履歴だけで arm レベルのセルを組み立てる', async () => {
     const store = seedStore();
     const armField = makeField({ fieldId: 'f-arm', fieldName: 'arm_name', entityLevel: 'arm' });
     readDocumentsMock.mockResolvedValue([makeDocument()]);
     readStudiesMock.mockResolvedValue([makeStudy()]);
-    // StudyData 行は無し（studyDataRowA / studyDataRowB は ?? null のフォールバックへ）
+    // 一致度の読み込みには現在値のシートを使わない。
     readStudyDataSheetMock.mockResolvedValue({ fieldNames: [], rows: [] });
     readResultsDataRowsMock.mockResolvedValue([
       makeResultsRow({ fieldId: 'f-arm', annotator: A, entityKey: 'arm:1', value: '介入群' }),
@@ -1791,7 +1797,7 @@ describe('downloadAgreementCsv（issue #66）', () => {
       rows: [makeStudyDataRow({ annotator: A, values: { sample_size: '120' } }), makeStudyDataRow({ annotator: B, values: { sample_size: '130' } })],
     });
     readResultsDataRowsMock.mockResolvedValue([]);
-    readAllDecisionsMock.mockResolvedValue([...completeDecisionsFor(A), ...completeDecisionsFor(B)]);
+    readAllDecisionsMock.mockResolvedValue([...completeDecisionsFor(A), makeDecision({ annotator: B, value: '130' })]);
     listSchemaVersionsMock.mockResolvedValue([makeSchemaVersion()]);
     getSchemaFieldsMock.mockResolvedValue([makeField()]);
     await loadAgreementReport(store, makeDeps());
@@ -1921,7 +1927,8 @@ describe('担当ペアと calibration のサービス集計', () => {
       readAllDecisionsMock.mockResolvedValue(
         annotators.flatMap((annotator) =>
           ['arm:1', 'arm:2'].map((entityKey) =>
-            makeDecision({ annotator, decidedBy: annotator, entityKey, action: 'edit', value: 'x' }),
+            makeDecision({ annotator, decidedBy: annotator, entityKey, action: 'edit',
+              value: (annotator === B) === (entityKey === 'arm:1') ? '20' : '10' }),
           ),
         ),
       );
@@ -2024,6 +2031,17 @@ describe('担当ペアと calibration のサービス集計', () => {
       [B, C, 1, 1],
     ]);
   });
+  test('全文書が除外済みなら本体・担当外・較正のどこにも数えない', async () => {
+    const store = assignedStore();
+    readDocumentsMock.mockResolvedValue(['study-1', 'cal'].map((studyId) =>
+      makeDocument({ studyId, documentId: studyId, excluded: true })));
+    await loadAgreementReport(store, makeDeps());
+    expect(store.getState().adjudicate).toMatchObject({
+      agreement: { studyCount: 0, incompleteStudyCount: 0 },
+      agreementOutsideCount: 0, calibrationAgreement: null,
+    });
+  });
+
   test('calibration が無ければ別枠は null、担当セット無効なら従来の推定', async () => {
     const store = assignedStore();
     readStudiesMock.mockResolvedValue([makeStudy({ reviewSet: 'group-1' })]);

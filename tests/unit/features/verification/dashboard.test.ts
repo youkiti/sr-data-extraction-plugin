@@ -1,7 +1,9 @@
 import {
+  accuracyCategory,
   buildDashboard,
   type DashboardStudyInput,
 } from '../../../../src/features/verification/dashboard';
+import { buildTabModel } from '../../../../src/features/verification/cells';
 import type { Decision } from '../../../../src/domain/decision';
 import type { Evidence } from '../../../../src/domain/evidence';
 import type { SchemaField } from '../../../../src/domain/schemaField';
@@ -15,7 +17,7 @@ test('計算値は入力引用ごとに照合を数え、画像入力を除外�
     makeEvidence({ derivation, quoteSeq: 1, value: '60', anchorStatus: 'exact' }),
     makeEvidence({ derivation, quoteSeq: 2, value: '60', anchorStatus: 'failed' }),
     makeEvidence({ derivation, quoteSeq: 3, value: '60', anchorStatus: null }),
-  ] })], new Map());
+  ] })]);
   expect(result.totals.anchor).toEqual({ numerator: 1, denominator: 2 });
   expect(result.totals.notReported).toEqual({ numerator: 0, denominator: 1 });
 });
@@ -26,7 +28,7 @@ test('断片のセルは anchor で断片数、not_reported でセル数とし�
     makeEvidence({ quoteSeq: 2, quote: '46.53 (6.31)', value: '46.53', page: 5, anchorStatus: 'fuzzy' }),
     makeEvidence({ fieldId: 'other', quote: null, notReported: true, anchorStatus: null }),
   ] });
-  const result = buildDashboard([input], new Map());
+  const result = buildDashboard([input]);
   expect(result.totals.anchor).toEqual({ numerator: 0, denominator: 2 });
   expect(result.totals.notReported).toEqual({ numerator: 1, denominator: 2 });
 });
@@ -37,7 +39,7 @@ test('anchor は引用全行、not_reported は複数引用セルを 1 件とし
     makeEvidence({ quoteSeq: 2, anchorStatus: 'failed' }),
     makeEvidence({ quoteSeq: 3 }),
   ] });
-  const result = buildDashboard([input], new Map());
+  const result = buildDashboard([input]);
   expect(result.totals.anchor).toEqual({ numerator: 1, denominator: 3 });
   expect(result.totals.notReported).toEqual({ numerator: 0, denominator: 1 });
 });
@@ -47,7 +49,7 @@ test('同じセル・同じ run の再特定前後の通常行を両方とも率
     makeEvidence({ evidenceId: 'failed', anchorStatus: 'failed' }),
     makeEvidence({ evidenceId: 'relocated', relocatedFrom: 'failed', anchorStatus: 'exact' }),
   ] });
-  const result = buildDashboard([input], new Map());
+  const result = buildDashboard([input]);
   expect(result.totals.anchor).toEqual({ numerator: 1, denominator: 2 });
   expect(result.totals.notReported).toEqual({ numerator: 0, denominator: 2 });
 });
@@ -58,7 +60,7 @@ test('旧 run の引用も anchor に数え、quoteSeq が 2 以上の not_repor
     makeEvidence({ quoteSeq: 1, notReported: true, anchorStatus: null }),
     makeEvidence({ quoteSeq: 2, notReported: true, anchorStatus: null }),
   ] });
-  const result = buildDashboard([input], new Map());
+  const result = buildDashboard([input]);
   expect(result.totals.anchor).toEqual({ numerator: 1, denominator: 1 });
   expect(result.totals.notReported).toEqual({ numerator: 1, denominator: 1 });
 });
@@ -166,25 +168,20 @@ function makeInput(overrides: Partial<DashboardStudyInput> = {}): DashboardStudy
   };
 }
 
-// 既定の runStartedAt。「run_id が map に無い」フォールバック（isAiAccuracyEligible）と同じ挙動
-// になるため、run timing 自体を検証しないテストはこれを渡せば従来どおり常に算入される
-const EMPTY_RUN_STARTED_AT = new Map<string, string | null>();
-
 describe('buildDashboard', () => {
   test('空入力は空のマトリクスと 0 分母の totals を返す', () => {
-    const data = buildDashboard([], EMPTY_RUN_STARTED_AT);
+    const data = buildDashboard([]);
     expect(data.sections).toEqual([]);
     expect(data.rows).toEqual([]);
     expect(data.totals).toEqual({
       progress: { decided: 0, total: 0 },
-      accuracy: { accept: 0, edit: 0, reject: 0, notReported: 0, decided: 0 },
       anchor: { numerator: 0, denominator: 0 },
       notReported: { numerator: 0, denominator: 0 },
     });
   });
 
   test('section 列はタブ順 → field_index 順の初出順（arm タブの section は study の後）', () => {
-    const data = buildDashboard([makeInput()], EMPTY_RUN_STARTED_AT);
+    const data = buildDashboard([makeInput()]);
     expect(data.sections).toEqual(['methods', 'identification', 'outcomes']);
   });
 
@@ -198,13 +195,13 @@ describe('buildDashboard', () => {
         evidence: [makeEvidence()],
         ownDecisions: [],
       }),
-    ], EMPTY_RUN_STARTED_AT);
+    ]);
     expect(data.sections).toEqual(['methods']);
     expect(data.rows[0]?.cells[0]).toMatchObject({ section: 'methods', total: 2 });
   });
 
   test('セルは判定済み / 総セルを数え、先頭セルの entity_key をディープリンク先に持つ', () => {
-    const data = buildDashboard([makeInput()], EMPTY_RUN_STARTED_AT);
+    const data = buildDashboard([makeInput()]);
     const row = data.rows[0];
     expect(row?.studyLabel).toBe('Smith 2020');
     expect(row?.cells).toEqual([
@@ -219,14 +216,14 @@ describe('buildDashboard', () => {
     const input = makeInput({
       reviewerDecisions: [makeDecision({ fieldId: 'f-country', annotator: 'other', action: 'edit' })],
     });
-    const data = buildDashboard([input], EMPTY_RUN_STARTED_AT);
+    const data = buildDashboard([input]);
     expect(data.rows[0]?.warnings).toEqual({
       consistency: 0, outOfRange: 0, anchorFailed: 1, derivation: 0, firstCellKey: '["f-country","-"]',
     });
   });
 
   test('anchor 失敗率の分母は anchor_status 非 null、not_reported 率の分母は Evidence 総数', () => {
-    const data = buildDashboard([makeInput()], EMPTY_RUN_STARTED_AT);
+    const data = buildDashboard([makeInput()]);
     const row = data.rows[0];
     // ev-1 = exact / ev-2 = failed / ev-3 = null（アンカリング対象外）
     expect(row?.anchor).toEqual({ numerator: 1, denominator: 2 });
@@ -236,7 +233,6 @@ describe('buildDashboard', () => {
   test('arm インスタンスが無い section はセル 0 件（entity_key = null）になる', () => {
     const data = buildDashboard(
       [makeInput({ evidence: [makeEvidence()], ownDecisions: [] })],
-      EMPTY_RUN_STARTED_AT,
     );
     expect(data.rows[0]?.cells[2]).toEqual({
       section: 'outcomes',
@@ -253,7 +249,7 @@ describe('buildDashboard', () => {
         ownDecisions: [],
         armStructure: { version: 1, arms: [{ armKey: 'arm:1', armName: '介入群' }] },
       }),
-    ], EMPTY_RUN_STARTED_AT);
+    ]);
     expect(data.rows[0]?.cells[2]).toEqual({
       section: 'outcomes',
       decided: 0,
@@ -263,208 +259,9 @@ describe('buildDashboard', () => {
     expect(data.totals.progress).toEqual({ decided: 0, total: 3 });
   });
 
-  test('AI 精度は判定済みセルを人の判定種別で分類する（undo 反映後の現在状態基準）', () => {
-    const data = buildDashboard(
-      [
-        makeInput({
-          ownDecisions: [
-            makeDecision(), // f-total を accept
-            makeDecision({ fieldId: 'f-country', action: 'edit', value: 'Japan' }),
-            makeDecision({
-              fieldId: 'f-arm-n',
-              entityKey: 'arm:1',
-              action: 'not_reported',
-              value: null,
-            }),
-          ],
-        }),
-      ],
-      EMPTY_RUN_STARTED_AT,
-    );
-    // f-arm-n は AI も「報告なし」と出していたため、人の not_reported は AI と一致 = 承認に数える（issue #381）
-    expect(data.rows[0]?.accuracy).toEqual({
-      accept: 2,
-      edit: 1,
-      reject: 0,
-      notReported: 0,
-      decided: 3,
-    });
-    expect(data.totals.accuracy).toEqual({
-      accept: 2,
-      edit: 1,
-      reject: 0,
-      notReported: 0,
-      decided: 3,
-    });
-  });
-
-  test('AI が値を出していたセルの not_reported 判定だけを報告なし（過剰抽出）に数える', () => {
-    const data = buildDashboard(
-      [
-        makeInput({
-          ownDecisions: [makeDecision({ action: 'not_reported', value: null })],
-        }),
-      ],
-      EMPTY_RUN_STARTED_AT,
-    );
-    expect(data.rows[0]?.accuracy).toEqual({
-      accept: 0,
-      edit: 0,
-      reject: 0,
-      notReported: 1,
-      decided: 1,
-    });
-  });
-
-  test('AI 抽出結果なし（Evidence 0 件）の study は進捗マトリクスに含めるが、AI 精度内訳には加算しない（新ルールでも同じ結果になることの回帰確認）', () => {
-    const data = buildDashboard(
-      [
-        makeInput({
-          evidence: [], // 抽出結果なし = Evidence 0 件 → 全セルの cell.evidence が null になる
-          ownDecisions: [
-            makeDecision(), // f-total を手入力で accept 相当に確定
-            makeDecision({ fieldId: 'f-country', action: 'edit', value: 'Japan' }),
-          ],
-        }),
-      ],
-      EMPTY_RUN_STARTED_AT,
-    );
-    // 進捗マトリクス（decided/total）には通常どおり算入する（evidence が空 + armStructure 未指定
-    // のため outcomes〔arm〕セクションは 0 セル。study 項目 2 件のみが対象になる）
-    expect(data.rows[0]?.progress).toEqual({ decided: 2, total: 2 });
-    expect(data.totals.progress).toEqual({ decided: 2, total: 2 });
-    // AI 根拠が無い手入力を「AI を修正した」と数えない = AI 精度内訳は 0 のまま
-    expect(data.rows[0]?.accuracy).toEqual({
-      accept: 0,
-      edit: 0,
-      reject: 0,
-      notReported: 0,
-      decided: 0,
-    });
-    expect(data.totals.accuracy).toEqual({
-      accept: 0,
-      edit: 0,
-      reject: 0,
-      notReported: 0,
-      decided: 0,
-    });
-  });
-
-  test('undo で取り消したセルは AI 精度の母数から外れる', () => {
-    const data = buildDashboard(
-      [
-        makeInput({
-          ownDecisions: [
-            makeDecision({ decidedAt: 't1', action: 'reject', value: null }),
-            makeDecision({ decidedAt: 't2', action: 'undo', value: null }),
-          ],
-        }),
-      ],
-      EMPTY_RUN_STARTED_AT,
-    );
-    expect(data.rows[0]?.accuracy).toEqual({
-      accept: 0,
-      edit: 0,
-      reject: 0,
-      notReported: 0,
-      decided: 0,
-    });
-  });
-
-  describe('run started_at に基づくセル単位の AI 精度算入判定（PR #190 レビュー対応）', () => {
-    test('判定の decidedAt が表示 run の started_at 以前 → 進捗には数えるが AI 精度には算入しない', () => {
-      // no_result（Evidence 0 件）の間に手入力した判定を想定: decidedAt が再抽出成功後の
-      // run（started_at='2026-07-20T00:00:00Z'）より前
-      const data = buildDashboard(
-        [
-          makeInput({
-            ownDecisions: [makeDecision({ decidedAt: '2026-07-19T00:00:00Z' })],
-          }),
-        ],
-        new Map([['run-1', '2026-07-20T00:00:00Z']]),
-      );
-      expect(data.rows[0]?.progress).toEqual({ decided: 1, total: 3 });
-      expect(data.rows[0]?.accuracy).toEqual({
-        accept: 0,
-        edit: 0,
-        reject: 0,
-        notReported: 0,
-        decided: 0,
-      });
-    });
-
-    test('判定の decidedAt が表示 run の started_at より後 → AI 精度にも算入する', () => {
-      const data = buildDashboard(
-        [
-          makeInput({
-            ownDecisions: [makeDecision({ decidedAt: '2026-07-21T00:00:00Z' })],
-          }),
-        ],
-        new Map([['run-1', '2026-07-20T00:00:00Z']]),
-      );
-      expect(data.rows[0]?.accuracy).toEqual({
-        accept: 1,
-        edit: 0,
-        reject: 0,
-        notReported: 0,
-        decided: 1,
-      });
-    });
-
-    test('started_at が null の run（旧プロトコル）は「最古」扱いで常に算入する', () => {
-      const data = buildDashboard(
-        [
-          makeInput({
-            ownDecisions: [makeDecision({ decidedAt: '2000-01-01T00:00:00Z' })], // どんなに古い判定でも
-          }),
-        ],
-        new Map([['run-1', null]]),
-      );
-      expect(data.rows[0]?.accuracy).toEqual({
-        accept: 1,
-        edit: 0,
-        reject: 0,
-        notReported: 0,
-        decided: 1,
-      });
-    });
-
-    test('Evidence が無いセルへの判定（手入力）は run timing に関わらず AI 精度から除外する', () => {
-      const data = buildDashboard(
-        [
-          makeInput({
-            evidence: [], // 全セル evidence なし
-            ownDecisions: [makeDecision({ decidedAt: '2099-01-01T00:00:00Z' })], // 十分後の判定でも
-          }),
-        ],
-        new Map([['run-1', '2026-07-20T00:00:00Z']]),
-      );
-      expect(data.rows[0]?.accuracy).toEqual({
-        accept: 0,
-        edit: 0,
-        reject: 0,
-        notReported: 0,
-        decided: 0,
-      });
-    });
-
-    test('Evidence の runId が runStartedAt map に無い場合も従来どおり算入する（防御的フォールバック）', () => {
-      const data = buildDashboard(
-        [
-          makeInput({
-            ownDecisions: [makeDecision({ decidedAt: '2000-01-01T00:00:00Z' })],
-          }),
-        ],
-        new Map([['run-other', '2026-07-20T00:00:00Z']]), // 'run-1'（Evidence の runId）は map に無い
-      );
-      expect(data.rows[0]?.accuracy).toEqual({
-        accept: 1,
-        edit: 0,
-        reject: 0,
-        notReported: 0,
-        decided: 1,
-      });
-    });
+  test('AI 抽出結果がなくても手入力を進捗に含める', () => {
+    const data = buildDashboard([makeInput({ evidence: [] })]);
+    expect(data.totals.progress).toEqual({ decided: 1, total: 2 });
   });
 
   test('スキーマが異なる study 間では section の和集合を取り、無い section は null', () => {
@@ -478,7 +275,7 @@ describe('buildDashboard', () => {
       evidence: [makeEvidence({ documentId: 'doc-2', fieldId: 'f-design' })],
       ownDecisions: [],
     });
-    const data = buildDashboard([makeInput(), doc2], EMPTY_RUN_STARTED_AT);
+    const data = buildDashboard([makeInput(), doc2]);
     expect(data.sections).toEqual(['methods', 'identification', 'outcomes', 'design']);
     const row2 = data.rows[1];
     expect(row2?.cells[0]).toBeNull(); // methods は doc-2 のスキーマに無い
@@ -490,18 +287,18 @@ describe('buildDashboard', () => {
   });
 });
 
-test('要相談一覧は現在値・メモ・判定者を持ち、解除で消え、進捗と精度は変わらない', () => {
+test('要相談一覧は現在値・メモ・判定者を持ち、解除で消え、進捗は変わらない', () => {
   const value = makeDecision();
   const flag = makeDecision({ action: 'flag_consult', decidedAt: 't2', note: '相談メモ' });
-  const baseline = buildDashboard([makeInput({ ownDecisions: [value] })], new Map());
+  const baseline = buildDashboard([makeInput({ ownDecisions: [value] })]);
   const marked = buildDashboard([makeInput({ ownDecisions: [value, flag,
-    makeDecision({ action: 'flag_consult', fieldId: 'deleted', decidedAt: 't3' })] })], new Map());
+    makeDecision({ action: 'flag_consult', fieldId: 'deleted', decidedAt: 't3' })] })]);
   expect(marked.totals).toEqual(baseline.totals);
   expect(marked.rows[0]?.consults).toEqual([{ fieldLabel: '総サンプルサイズ', cellKey: '["f-total","-"]', entityKey: '-', value: '120', flag, own: true }]);
-  const cleared = buildDashboard([makeInput({ ownDecisions: [value, flag, { ...flag, action: 'unflag_consult', decidedAt: 't4' }] })], new Map());
+  const cleared = buildDashboard([makeInput({ ownDecisions: [value, flag, { ...flag, action: 'unflag_consult', decidedAt: 't4' }] })]);
   expect(cleared.rows[0]?.consults).toEqual([]);
   expect(cleared.totals).toEqual(baseline.totals);
-  const undone = buildDashboard([makeInput({ ownDecisions: [value, flag, { ...value, action: 'undo', decidedAt: 't3' }] })], new Map());
+  const undone = buildDashboard([makeInput({ ownDecisions: [value, flag, { ...value, action: 'undo', decidedAt: 't3' }] })]);
   expect(undone.rows[0]?.consults?.[0]?.value).toBeNull();
 });
 
@@ -526,7 +323,7 @@ test('オーナー・裁定者向けには全レビュアーの印を、印を�
     // 裁定（consensus）の印は対象外
     makeDecision({ annotator: 'consensus', annotatorType: 'consensus', action: 'flag_consult', decidedAt: 't2' }),
   ];
-  const data = buildDashboard([makeInput({ ownDecisions: reviewerDecisions.slice(0, 2), reviewerDecisions, self: ME })], new Map());
+  const data = buildDashboard([makeInput({ ownDecisions: reviewerDecisions.slice(0, 2), reviewerDecisions, self: ME })]);
   const consults = data.rows[0]?.consults ?? [];
   expect(consults.map((cell) => [cell.cellKey, cell.flag.annotator, cell.value, cell.flag.note, cell.own])).toEqual([
     ['["f-total","-"]', A, '120', 'A のメモ', false],
@@ -535,6 +332,42 @@ test('オーナー・裁定者向けには全レビュアーの印を、印を�
     ['["f-arm-n","arm:2"]', A, '30', null, false],
   ]);
   // 自分のメールアドレスが分からなければ、どの印も自分のものとして扱わない
-  const unknown = buildDashboard([makeInput({ reviewerDecisions })], new Map());
+  const unknown = buildDashboard([makeInput({ reviewerDecisions })]);
   expect(unknown.rows[0]?.consults?.every((cell) => !cell.own)).toBe(true);
+});
+
+test('全除外の行は残し、進捗・根拠・報告なしの合計からは外す', () => {
+  const included = makeInput();
+  const excluded = makeInput({ studyId: 'excluded', excluded: true });
+  const data = buildDashboard([included, excluded]);
+  expect(data.rows).toHaveLength(2);
+  expect(data.rows[1]?.excluded).toBe(true);
+  expect(data.totals).toEqual(buildDashboard([included]).totals);
+});
+
+describe('accuracyCategory', () => {
+  function category(decisions: Decision[], evidence: Evidence[], startedAt: string | null = null) {
+    const cell = buildTabModel('study', [makeField()], evidence, decisions, {}).cells[0]!;
+    return accuracyCategory(cell, new Map([['run-1', startedAt]]));
+  }
+
+  test('未判定・取り消し・手入力と、抽出開始以前の判定を除く', () => {
+    const decision = makeDecision();
+    const ai = [makeEvidence()];
+    expect(category([], ai)).toBeNull();
+    expect(category([decision, makeDecision({ action: 'undo', decidedAt: 't2' })], ai)).toBeNull();
+    expect(category([decision], [])).toBeNull();
+    expect(category([decision], ai, 't2')).toBeNull();
+    expect(category([decision], ai, 't1')).toBeNull();
+    expect(category([decision], ai, 't0')).toBe('accept');
+    expect(category([decision], [makeEvidence({ runId: 'unknown' })])).toBe('accept');
+  });
+
+  test('判定種別を返し、両者が報告なしなら承認に数える', () => {
+    const nr = makeDecision({ action: 'not_reported', value: null });
+    expect(category([nr], [makeEvidence({ notReported: true, value: null })])).toBe('accept');
+    expect(category([nr], [makeEvidence()])).toBe('notReported');
+    expect(category([makeDecision({ action: 'edit' })], [makeEvidence()])).toBe('edit');
+    expect(category([makeDecision({ action: 'reject' })], [makeEvidence()])).toBe('reject');
+  });
 });
