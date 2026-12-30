@@ -308,6 +308,7 @@ function makeCtx(): { ctx: ViewContext; callbacks: jest.Mocked<ExtractViewCallba
       adjudicate: {
         onSelectStudy: jest.fn(),
         onBackToList: jest.fn(),
+        onOpenEarly: jest.fn(),
         onSelectPair: jest.fn(),
         onArmMappingChange: jest.fn(),
         onRetryLoad: jest.fn(),

@@ -83,7 +83,7 @@ function humanInitial(before: HumanHumanBefore, { withAiStudyCount: n, rows }: A
 }
 
 function breakdown(counts: HumanHumanAfter): HTMLElement[] {
-  const keys = ['same', 'corrected', 'adjudicated', 'unresolved', 'later'] as const;
+  const keys = ['same', 'corrected', 'adjudicated', 'unresolved', 'opened', 'later'] as const;
   const total = keys.reduce((sum, key) => sum + counts[key], 0);
   if (total === 0) return [];
   const bar = el('div', { className: 'dashboard__bar', attributes: { role: 'img' } });
@@ -91,7 +91,7 @@ function breakdown(counts: HumanHumanAfter): HTMLElement[] {
   const labels: string[] = [];
   for (const key of keys) {
     const count = counts[key];
-    if (key === 'later' && count === 0) continue;
+    if ((key === 'later' || key === 'opened') && count === 0) continue;
     const label = t(`dashboard.${key}`) + ' ' + count;
     labels.push(label);
     const className = 'dashboard__part dashboard__part--' + key;
@@ -146,12 +146,13 @@ function overviewTable(data: AgreementOverview): HTMLElement {
   ]);
 }
 
-function notes(single: boolean): HTMLElement {
+function notes(single: boolean, opened: boolean): HTMLElement {
   const term = (label: MessageKey, body: MessageKey) => el('li', {}, [el('b', { text: t(label) }), t(body)]);
   return el('ul', { id: 'dashboard-agreement-notes' }, single ? [
     term('dashboard.initial', 'dashboard.initialNote'), term('dashboard.current', 'dashboard.currentNote'),
   ] : [
-    term('dashboard.beforeTerm', 'dashboard.beforeNote'), term('dashboard.afterTerm', 'dashboard.afterNote'),
+    el('li', {}, [el('b', { text: t('dashboard.beforeTerm') }), t('dashboard.beforeNote'),
+      opened ? t('dashboard.openedNote') : '']), term('dashboard.afterTerm', 'dashboard.afterNote'),
     el('li', { text: t('dashboard.report') }), el('li', { text: t('dashboard.units') }),
   ]);
 }
@@ -163,7 +164,9 @@ function studies(data: AgreementOverview): HTMLElement {
   if (pair) keys.push('dashboard.agreedBefore', 'dashboard.differed', 'dashboard.resolved', 'dashboard.unresolved');
   const body = el('tbody');
   for (const row of data.rows) {
-    const tr = el('tr', {}, [el('th', { text: row.studyLabel, attributes: { scope: 'row' } }),
+    const heading = el('th', { text: row.studyLabel, attributes: { scope: 'row' } });
+    if (row.opened) heading.append(el('span', { className: 'dashboard__excluded', text: t('dashboard.openedBadge') }));
+    const tr = el('tr', {}, [heading,
       ...aiRates(row).map((text) => el('td', { text }))]);
     if (pair) {
       const { differed, differedResolved, unresolved } = row.humanAfter!;
@@ -186,11 +189,21 @@ function studies(data: AgreementOverview): HTMLElement {
 }
 
 export function renderDashboardAgreement(data: AgreementOverview): HTMLElement[] {
-  const { rows, incompleteCount, selectableCount, calibrationCount, excludedStudies } = data;
+  const { rows, openedStudies, incompleteCount, selectableCount, calibrationCount, excludedStudies } = data;
   const single = data.mode === 'single';
   const children: HTMLElement[] = rows.length === 0
     ? [el('p', { id: 'dashboard-agreement-empty', text: t(single ? 'dashboard.emptySingle' : 'dashboard.emptyPair') })]
-    : [overviewTable(data), notes(single)];
+    : [overviewTable(data)];
+  if (openedStudies.length) {
+    const { aiHuman, humanHuman } = data.totals.excludedAfterOpening;
+    children.push(el('p', { id: 'dashboard-agreement-opened' }, [
+      el('strong', { text: t('dashboard.openedStudies', {
+        n: openedStudies.length, names: openedStudies.map((row) => row.studyLabel).join(t('dashboard.separator')),
+      }) }),
+      t('dashboard.openedExcluded', { x: aiHuman, y: humanHuman }),
+    ]));
+  }
+  if (rows.length) children.push(notes(single, openedStudies.length > 0));
   const excluded: string[] = [];
   if (incompleteCount) excluded.push(t(single ? 'dashboard.incompleteSingle' : 'dashboard.incompletePair', { n: incompleteCount }));
   if (selectableCount) excluded.push(t('dashboard.selectable', { n: selectableCount }));

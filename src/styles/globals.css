@@ -120,3 +120,17 @@ select {
   gap: 8px;
   margin-top: 16px;
 }
+
+.open-early__time {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.open-early__time p {
+  margin: 0;
+}
+
+.open-early__time input {
+  margin-inline: 0 8px;
+}

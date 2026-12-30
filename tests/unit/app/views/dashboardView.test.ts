@@ -185,6 +185,7 @@ function makeCtx(): { ctx: ViewContext; callbacks: jest.Mocked<DashboardViewCall
       adjudicate: {
         onSelectStudy: jest.fn(),
         onBackToList: jest.fn(),
+        onOpenEarly: jest.fn(),
         onSelectPair: jest.fn(),
         onArmMappingChange: jest.fn(),
         onRetryLoad: jest.fn(),
@@ -265,7 +266,7 @@ describe('rateText', () => {
       state.role.role = role;
       state.adjudicate.rows = [{ study: { studyId: 'study-1', studyLabel: 'S1', reviewSet: null,
         registrationId: null, createdAt: 't0', createdBy: 'me', note: null },
-        pair: { kind: 'waiting', annotators: ['me'] }, gate: null, pairOptions: null,
+        pair: { kind: 'waiting', annotators: ['me'] }, gate: null, openedAt: null, openingCounts: null, pairOptions: null,
         outsideAnnotators: [], annotatorProgress: [{ annotator: 'me', decided: 1, total: 1, complete: true }] }];
       const root = renderDashboardView(state, makeCtx().ctx);
       expect(root.textContent?.includes('検証済みの人数')).toBe(role === 'owner');
@@ -537,8 +538,8 @@ test('要相談一覧に現在値・メモ・判定者とセルへのリンク�
     studyId: 'study-1', fieldId: 'f', entityKey: '-', annotator: 'me', annotatorType: 'human_with_ai' as const,
     decidedAt: 't1', decidedBy: 'me', schemaVersion: 1, action: 'flag_consult' as const, value: 'old', note: '相談メモ',
   };
-  data.rows[0]!.consults = [{ fieldLabel: '項目', entityKey: '-', cellKey: '["f","-"]', value: '現在値', flag, own: true },
-    { fieldLabel: '空値', entityKey: '-', cellKey: '["g","-"]', value: null, flag: { ...flag, note: null }, own: true }];
+  data.rows[0]!.consults = [{ fieldLabel: '項目', entityKey: '-', cellKey: '["f","-"]', value: '現在値', flag, hidden: false, own: true },
+    { fieldLabel: '空値', entityKey: '-', cellKey: '["g","-"]', value: null, flag: { ...flag, note: null }, hidden: false, own: true }];
   const view = renderDashboardView(makeState({ data }), makeCtx().ctx);
   expect(view.querySelector('#dashboard-consults')?.textContent).toContain('現在値相談メモme');
   expect(view.querySelector('#dashboard-consults tbody a')?.getAttribute('href')).toBe('#/verify?study=study-1&entity=%5B%22f%22%2C%22-%22%5D');
@@ -555,15 +556,24 @@ describe('要相談一覧: オーナー・裁定者に出す他のレビュア�
   function makeConsultData(): DashboardData {
     const data = makeData();
     data.rows[0]!.consults = [
-      { fieldLabel: '項目', entityKey: '-', cellKey: '["f","-"]', value: 'A の値', flag: flagOf('a@example.com'), own: false },
-      { fieldLabel: '項目', entityKey: '-', cellKey: '["f","-"]', value: '自分の値', flag: flagOf('me@example.com'), own: true },
+      { fieldLabel: '項目', entityKey: '-', cellKey: '["f","-"]', value: 'A の値', flag: flagOf('a@example.com'), hidden: false, own: false },
+      { fieldLabel: '項目', entityKey: '-', cellKey: '["f","-"]', value: '自分の値', flag: flagOf('me@example.com'), hidden: false, own: true },
     ];
     data.rows[1]!.consults = [
-      { fieldLabel: '項目', entityKey: '-', cellKey: '["f","-"]', value: 'B の値', flag: flagOf('b@example.com'), own: false },
+      { fieldLabel: '項目', entityKey: '-', cellKey: '["f","-"]', value: 'B の値', flag: flagOf('b@example.com'), hidden: false, own: false },
     ];
     return data;
   }
   const rowsOf = (view: HTMLElement) => [...view.querySelectorAll<HTMLTableRowElement>('#dashboard-consults tbody tr')];
+
+  test('非表示の印では値とメモの両方を伏せる', () => {
+    const data = makeConsultData();
+    data.rows[0]!.consults![0]!.hidden = true;
+    const view = renderDashboardView(makeState({ data }), makeCtx().ctx);
+    const hidden = rowsOf(view)[0]!.querySelectorAll('.dashboard__consult-hidden');
+    expect([...hidden].map((item) => item.textContent)).toEqual(['検証が終わるまで非表示', '検証が終わるまで非表示']);
+    expect(view.textContent).not.toContain('A の値');
+  });
 
   test('他人の印はリンクにせず担当者を添え、閲覧のみの注記を出す', () => {
     const view = renderDashboardView(makeState({ data: makeConsultData() }), makeCtx().ctx);
@@ -652,8 +662,9 @@ describe('警告が残っている研究', () => {
 function emptyAgreement(): NonNullable<AppState['dashboard']['agreement']> {
   return {
     mode: 'pair', rows: [], incompleteCount: 1, calibrationCount: 0, selectableCount: 0,
-    excludedStudies: [], withAiStudyCount: 0,
+    openedStudies: [], excludedStudies: [], withAiStudyCount: 0,
     totals: {
+      excludedAfterOpening: { aiHuman: 0, humanHuman: 0 },
       aiBefore: { accept: 0, decided: 0, edit: 0, reject: 0, notReported: 0, ownAccept: 0, ownDecided: 0 },
       aiAfter: { same: 0, compared: 0, different: 0, notReported: 0, unresolved: 0 },
       humanBefore: null, humanAfter: null,
@@ -667,7 +678,7 @@ test('進捗が 0 件なら集計済みの研究がある場合だけ案内の�
   const state = makeState({ data: makeData({ rows: [], sections: [] }), reviewSetProgress: [], agreement });
   const render = () => renderDashboardView(state, makeCtx().ctx);
   expect(render().querySelector('#dashboard-agreement')).toBeNull();
-  agreement.rows.push({ ...agreement.totals, studyId: 's1', studyLabel: 'Smith 2020' });
+  agreement.rows.push({ ...agreement.totals, opened: false, studyId: 's1', studyLabel: 'Smith 2020' });
   const view = render();
   expect(view.querySelector('#dashboard-progress')).toBeNull();
   expect(view.querySelector('#dashboard-review-sets + #dashboard-empty + #dashboard-agreement + #dashboard-ai-compare'))

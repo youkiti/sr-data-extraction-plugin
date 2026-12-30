@@ -1,3 +1,5 @@
+import { buildDiscussionOpening } from '../../../../src/features/adjudication/discussionOpening';
+import { buildStudyWideCsv } from '../../../../src/features/export/buildStudyWideCsv';
 import type { Decision } from '../../../../src/domain/decision';
 import type { StudyRecord } from '../../../../src/domain/study';
 import type { Evidence } from '../../../../src/domain/evidence';
@@ -627,4 +629,18 @@ test.each(['0.33.0', null])('旧判定の版は空欄、抽出版は既存列か
   expect(row).toHaveLength(AUDIT_HEADER.length);
   expect(row[23]).toBe('accept');
   expect(row[10]).toBe('e1');
+});
+
+test('相談開始の記録は監査と研究別 CSV の内容にも警告件数にも影響しない', () => {
+  const studies = [study('d1', '研究')];
+  const fields = [field('f1', 'total', 1)];
+  const openedAt = '2026-12-30T01:00:00.000Z';
+  const opening = buildDiscussionOpening({ studyId: 'd1', decidedBy: 'judge', schemaVersion: 1,
+    openedAt, decidedAt: openedAt });
+  const rows = [decision('d1', 'f1', '-', 'accept', 't1')];
+  const audit = (items: Decision[]) => buildAuditCsv(studies, items, [], [], fields);
+  const wide = (items: Decision[]) => buildStudyWideCsv(studies, [{ studyId: 'd1', annotator: 'consensus',
+    annotatorType: 'consensus', runId: null, schemaVersion: 1, updatedAt: 't1', values: { total: '10' } }], fields, items);
+  expect(audit([...rows, opening])).toEqual(audit(rows));
+  expect(wide([...rows, opening])).toEqual(wide(rows));
 });

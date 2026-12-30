@@ -189,6 +189,7 @@ function makeCtx(): { ctx: ViewContext; callbacks: jest.Mocked<VerifyViewCallbac
       adjudicate: {
         onSelectStudy: jest.fn(),
         onBackToList: jest.fn(),
+        onOpenEarly: jest.fn(),
         onSelectPair: jest.fn(),
         onArmMappingChange: jest.fn(),
         onRetryLoad: jest.fn(),
@@ -451,7 +452,7 @@ describe('renderVerifyView', () => {
     const state = makeState({ targets: [makeTarget({ progress: { decided: 1, total: 1, byTab: [] } })],
       selectedStudyId: 'study-1', verification: makeCompletedVerification() }, { role: 'owner' });
     state.adjudicate.rows = [{ study: makeStudy(), pair: { kind: 'waiting', annotators: [] },
-      gate: null, pairOptions: null, outsideAnnotators: [], annotatorProgress: [
+      gate: null, openedAt: null, openingCounts: null, pairOptions: null, outsideAnnotators: [], annotatorProgress: [
         { annotator: 'me@example.com', decided: 1, total: 1, complete: true },
         { annotator: 'other@example.com', decided: others, total: 1, complete: others === 1 },
       ] }];
@@ -465,7 +466,7 @@ describe('renderVerifyView', () => {
       const state = makeState({ targets: [makeTarget({ progress: { decided: 1, total: 1, byTab: [] } })],
         selectedStudyId: 'study-1', verification: makeCompletedVerification() }, { role: 'owner' });
       state.adjudicate.rows = [{ study: makeStudy(), pair: { kind: 'waiting', annotators: [] },
-        gate: null, pairOptions: null, outsideAnnotators: [], annotatorProgress: [] }];
+        gate: null, openedAt: null, openingCounts: null, pairOptions: null, outsideAnnotators: [], annotatorProgress: [] }];
       if (condition === 'loading') state.adjudicate.loading = true;
       if (condition === 'error') state.adjudicate.loadError = '失敗';
       if (condition === 'missing') state.adjudicate.rows = [];

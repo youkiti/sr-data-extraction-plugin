@@ -2,12 +2,15 @@
 // 検証対象の素材（verifyService.readVerifyTargetMaterials）を読み込み、
 // study × section の進捗マトリクスと anchor 失敗率・not_reported 率へ畳み込む
 import { buildAgreementOverview } from '../../features/adjudication/agreementOverview';
+import { studyInput, type AgreementMaterials } from '../../features/adjudication/agreementStudies';
+import { isStudyRevealed } from '../../features/adjudication/preDiscussion';
 import { buildDashboard } from '../../features/verification/dashboard';
 import type { DashboardState, Store } from '../store';
 import type { VerificationDeps } from './verificationService';
 import { readVerifyTargetMaterials } from './verifyService';
 
 import {
+  assignedPairForStudy,
   isReviewSetsActive,
   reviewSetForStudy,
   reviewerSetProgress,
@@ -148,9 +151,26 @@ export async function loadDashboard(
     // レビュアーは従来どおり自分の印だけ（reviewerDecisions を渡さない）
     const role = store.getState().role.role ?? 'owner';
     const seesAllConsults = role === 'owner' || role === 'adjudicator';
+    let progress = null;
+    let sets = store.getState().reviewSets.sets ?? [];
+    const revealed = new Set<string>();
+    let agreement: DashboardState['agreement'] = null;
+    if (agreementSource !== undefined && seesAllConsults) {
+      const [latest] = await listSchemaVersions(project.spreadsheetId, deps.google);
+      const fields = latest === undefined ? [] :
+        await getSchemaFieldsByVersion(project.spreadsheetId, latest.schemaVersion, deps.google);
+      const source: AgreementMaterials = { ...agreementSource, fields, sets };
+      agreement = buildAgreementOverview(source, runStartedAt, annotator ?? '');
+      const active = isReviewSetsActive(resolveActiveStudies(source.studies, source.documents), sets);
+      for (const { target: { study } } of materials) {
+        const pair = active ? assignedPairForStudy(study, sets) : null;
+        if (isStudyRevealed(studyInput(source, study.studyId), pair)) revealed.add(study.studyId);
+      }
+    }
     // 表示ラベルは target.study（Studies 由来。v0.10）
     const data = buildDashboard(
       materials.map((material) => ({
+        revealOthers: revealed.has(material.target.study.studyId),
         excluded: material.target.documents.every((doc) => doc.excluded),
         studyId: material.target.study.studyId,
         studyLabel: material.target.study.studyLabel,
@@ -164,15 +184,6 @@ export async function loadDashboard(
           : {}),
       })),
     );
-    let progress = null;
-    let sets = store.getState().reviewSets.sets ?? [];
-    let agreement: DashboardState['agreement'] = null;
-    if (agreementSource !== undefined && seesAllConsults) {
-      const [latest] = await listSchemaVersions(project.spreadsheetId, deps.google);
-      const fields = latest === undefined ? [] :
-        await getSchemaFieldsByVersion(project.spreadsheetId, latest.schemaVersion, deps.google);
-      agreement = buildAgreementOverview({ ...agreementSource, fields, sets }, runStartedAt, annotator ?? '');
-    }
     if (sets.length > 0) {
       const material = await readReviewSetProgressMaterials(store, deps, options);
       if (isReviewSetsActive(material.activeStudies, sets)) {

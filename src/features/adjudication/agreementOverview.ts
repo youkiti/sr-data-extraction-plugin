@@ -32,6 +32,7 @@ export interface HumanHumanAfter {
   corrected: number;
   adjudicated: number;
   unresolved: number;
+  opened: number;
   later: number;
   differed: number;
   differedResolved: number;
@@ -44,12 +45,14 @@ export interface HumanHumanBefore {
 }
 
 interface Counts {
+  excludedAfterOpening: { aiHuman: number; humanHuman: number };
   aiBefore: AiHumanBefore;
   aiAfter: AiFinalAfter;
   humanBefore: HumanHumanBefore | null;
   humanAfter: HumanHumanAfter | null;
 }
 export interface AgreementOverviewRow extends Counts {
+  opened: boolean;
   studyId: string;
   studyLabel: string;
 }
@@ -61,6 +64,7 @@ export interface AgreementOverview {
   incompleteCount: number;
   selectableCount: number;
   calibrationCount: number;
+  openedStudies: { studyId: string; studyLabel: string }[];
   excludedStudies: { studyId: string; studyLabel: string }[];
 }
 
@@ -71,20 +75,23 @@ function emptyAfter(): AiFinalAfter {
   return { same: 0, different: 0, notReported: 0, compared: 0, unresolved: 0 };
 }
 function emptyHumanAfter(): HumanHumanAfter {
-  return { same: 0, corrected: 0, adjudicated: 0, unresolved: 0, later: 0, differed: 0, differedResolved: 0 };
+  return { same: 0, corrected: 0, adjudicated: 0, unresolved: 0, later: 0, opened: 0, differed: 0, differedResolved: 0 };
 }
 
 function aiBefore(
   input: PreDiscussionInput, decisions: ReadonlyMap<string, Decision[]>,
   runStartedAt: ReadonlyMap<string, string | null>, self: string,
+  omit?: ReadonlyMap<string, Decision[]>,
 ): AiHumanBefore {
   const counts = emptyBefore();
   const { fields, evidence, outcomeList } = input;
   for (const [annotator, own] of decisions) {
+    const previous = omit && decidedStates(omit.get(annotator)!);
     const armStructure = input.armStructureOf(annotator);
     for (const tab of availableTabs(fields)) {
       const model = buildTabModel(tab, fields, evidence, own, { armStructure, outcomeList });
       for (const cell of model.cells) {
+        if (previous?.has(cell.cellKey)) continue;
         if (cell.state.stack.at(-1)?.annotatorType !== 'human_with_ai') continue;
         const category = accuracyCategory(cell, runStartedAt);
         if (category === null) continue;
@@ -158,7 +165,8 @@ function afterDiscussion(pair: PairComparison, input: PreDiscussionInput) {
     } else if (old?.matches) {
       humanAfter.same++;
     } else if (!empty) {
-      humanAfter.later++;
+      if (pair.opened && !old) humanAfter.opened++;
+      else humanAfter.later++;
     }
   }
   return { aiAfter, humanAfter };
@@ -202,33 +210,44 @@ export function buildAgreementOverview(
     const started = new Set(human.map((row) => row.studyId));
     for (const { study: { studyId, studyLabel } } of included) {
       if (!started.has(studyId)) continue;
-      const input = studyInput(source, studyId);
+      const input = { ...studyInput(source, studyId), openedAt: null };
       const snapshot = preDiscussionDecisions(input, [annotator]);
       if (!snapshot) {
         incompleteCount++;
         continue;
       }
-      rows.push({ studyId, studyLabel, aiBefore: aiBefore(input, snapshot.byAnnotator, runStartedAt, self),
+      rows.push({ studyId, studyLabel, opened: false, excludedAfterOpening: { aiHuman: 0, humanHuman: 0 },
+        aiBefore: aiBefore(input, snapshot.byAnnotator, runStartedAt, self),
         aiAfter: singleAfter(input, annotator), humanBefore: null, humanAfter: null });
     }
   } else {
     for (const pair of pairs) {
       const input = studyInput(source, pair.studyId);
-      rows.push({ studyId: pair.studyId, studyLabel: pair.studyLabel,
+      let aiHuman = 0;
+      if (pair.opened) {
+        const current = new Map([pair.annotatorA, pair.annotatorB].map((annotator) =>
+          [annotator, input.studyDecisions.filter((row) => row.annotator === annotator)] as const));
+        aiHuman = aiBefore(input, current, runStartedAt, self, pair.beforeDecisions).decided;
+      }
+      rows.push({ studyId: pair.studyId, studyLabel: pair.studyLabel, opened: pair.opened,
+        excludedAfterOpening: { aiHuman, humanHuman: pair.afterOpening },
         aiBefore: aiBefore(input, pair.beforeDecisions, runStartedAt, self),
         humanBefore: humanBefore(pair.before), ...afterDiscussion(pair, input) });
     }
   }
   const totals: Counts = {
+    excludedAfterOpening: { aiHuman: 0, humanHuman: 0 },
     aiBefore: emptyBefore(), aiAfter: emptyAfter(),
     humanBefore: single ? null : humanBefore(pairs.flatMap((pair) => pair.before)),
     humanAfter: single ? null : emptyHumanAfter(),
   };
   for (const row of rows) {
+    add(totals.excludedAfterOpening, row.excludedAfterOpening);
     add(totals.aiBefore, row.aiBefore);
     add(totals.aiAfter, row.aiAfter);
     if (totals.humanAfter && row.humanAfter) add(totals.humanAfter, row.humanAfter);
   }
   return { mode: single ? 'single' : 'pair', rows, totals, withAiStudyCount: pairs.filter((pair) => pair.bothWithAi).length,
+    openedStudies: rows.filter((row) => row.opened).map(({ studyId, studyLabel }) => ({ studyId, studyLabel })),
     incompleteCount, selectableCount, calibrationCount, excludedStudies };
 }

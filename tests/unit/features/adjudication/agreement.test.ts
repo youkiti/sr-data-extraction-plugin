@@ -4,6 +4,7 @@ import {
   buildAgreementDisagreementsCsv,
   buildAgreementReport,
   buildAgreementSummaryCsv,
+  computeCalibrationAgreement,
   type AgreementReport,
   type AgreementStudyInput,
 } from '../../../../src/features/adjudication/agreement';
@@ -12,7 +13,7 @@ import { CSV_BOM } from '../../../../src/features/export/csvEncode';
 import { STUDY_ENTITY_KEY } from '../../../../src/utils/entityKey';
 import { isBothWithAi } from '../../../../src/features/adjudication/withAiPair';
 
-import { decision } from '../review/reviewSetFixtures';
+import { decision, field as reviewField, reviewSet, study as reviewStudy } from '../review/reviewSetFixtures';
 
 test('相談前の両者に AI を見た判定があり、独立入力がないときだけ数える', () => {
   const a = decision();
@@ -246,6 +247,7 @@ describe('buildAgreementReport', () => {
     const report = buildAgreementReport([], []);
     expect(report).toEqual({
       withAiStudyCount: 0, studyCount: 0,
+      openedStudyCount: 0, afterOpeningCount: 0,
       incompleteStudyCount: 0,
       fields: [],
       overall: { withAiPairCount: 0, pairCount: 0, agreementCount: 0, agreementRate: null, kappa: null },
@@ -293,6 +295,7 @@ describe('buildAgreementSummaryCsv', () => {
   function makeReport(overrides: Partial<AgreementReport> = {}): AgreementReport {
     return {
       withAiStudyCount: 0, studyCount: 1,
+      openedStudyCount: 0, afterOpeningCount: 0,
       incompleteStudyCount: 0,
       fields: [
         {
@@ -385,6 +388,7 @@ describe('buildAgreementDisagreementsCsv', () => {
   test('ヘッダ + 不一致セル行を出力する（未入力は空セル）', () => {
     const report: AgreementReport = {
       withAiStudyCount: 0, studyCount: 1,
+      openedStudyCount: 0, afterOpeningCount: 0,
       incompleteStudyCount: 0,
       fields: [],
       overall: { withAiPairCount: 0, pairCount: 0, agreementCount: 0, agreementRate: null, kappa: null },
@@ -419,6 +423,7 @@ describe('buildAgreementDisagreementsCsv', () => {
   test('カンマ・引用符を含む値はエスケープされる', () => {
     const report: AgreementReport = {
       withAiStudyCount: 0, studyCount: 1,
+      openedStudyCount: 0, afterOpeningCount: 0,
       incompleteStudyCount: 0,
       fields: [],
       overall: { withAiPairCount: 0, pairCount: 0, agreementCount: 0, agreementRate: null, kappa: null },
@@ -468,4 +473,20 @@ test('複数選択の不一致一覧と CSV は保存された順序を保持す
   ] })]);
   expect(report.disagreements[0]).toEqual(expect.objectContaining({ valueA: 'B|A', valueB: 'C' }));
   expect(buildAgreementDisagreementsCsv(report)).toContain('B|A,C');
+});
+
+test('較正と通常の一致度で途中で開いた研究と外したセルを合算する', () => {
+  const openedAt = '2026-12-30T01:00:00.000Z';
+  const studies = [reviewStudy(), reviewStudy({ studyId: 's2' })];
+  const decisions = studies.flatMap(({ studyId }) => [
+    decision({ studyId, annotator: 'a', decidedAt: openedAt }),
+    decision({ studyId, annotator: 'b', decidedAt: '2026-12-30T02:00:00.000Z', value: '米国' }),
+    decision({ studyId, annotator: 'consensus', annotatorType: 'consensus', action: 'flag_consult',
+      fieldId: '__discussion_opened__', value: openedAt }),
+  ]);
+  const [pair] = computeCalibrationAgreement({ studies, fields: [reviewField()], decisions, armRows: [],
+    evidenceByStudy: new Map(), outcomeList: null, sets: [reviewSet({ setId: 'calibration', studyIds: ['s1', 's2'] })] });
+  expect(pair?.report).toMatchObject({ openedStudyCount: 2, afterOpeningCount: 2, disagreements: [],
+    overall: { pairCount: 0, kappa: null } });
+  expect(buildAgreementDisagreementsCsv(pair!.report)).toEqual(buildAgreementDisagreementsCsv(buildAgreementReport([], [])));
 });

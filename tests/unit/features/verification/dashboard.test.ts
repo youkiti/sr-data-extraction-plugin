@@ -294,7 +294,7 @@ test('要相談一覧は現在値・メモ・判定者を持ち、解除で消�
   const marked = buildDashboard([makeInput({ ownDecisions: [value, flag,
     makeDecision({ action: 'flag_consult', fieldId: 'deleted', decidedAt: 't3' })] })]);
   expect(marked.totals).toEqual(baseline.totals);
-  expect(marked.rows[0]?.consults).toEqual([{ fieldLabel: '総サンプルサイズ', cellKey: '["f-total","-"]', entityKey: '-', value: '120', flag, own: true }]);
+  expect(marked.rows[0]?.consults).toEqual([{ fieldLabel: '総サンプルサイズ', cellKey: '["f-total","-"]', entityKey: '-', value: '120', flag, hidden: false, own: true }]);
   const cleared = buildDashboard([makeInput({ ownDecisions: [value, flag, { ...flag, action: 'unflag_consult', decidedAt: 't4' }] })]);
   expect(cleared.rows[0]?.consults).toEqual([]);
   expect(cleared.totals).toEqual(baseline.totals);
@@ -323,7 +323,7 @@ test('オーナー・裁定者向けには全レビュアーの印を、印を�
     // 裁定（consensus）の印は対象外
     makeDecision({ annotator: 'consensus', annotatorType: 'consensus', action: 'flag_consult', decidedAt: 't2' }),
   ];
-  const data = buildDashboard([makeInput({ ownDecisions: reviewerDecisions.slice(0, 2), reviewerDecisions, self: ME })]);
+  const data = buildDashboard([makeInput({ ownDecisions: reviewerDecisions.slice(0, 2), reviewerDecisions, revealOthers: true, self: ME })]);
   const consults = data.rows[0]?.consults ?? [];
   expect(consults.map((cell) => [cell.cellKey, cell.flag.annotator, cell.value, cell.flag.note, cell.own])).toEqual([
     ['["f-total","-"]', A, '120', 'A のメモ', false],
@@ -332,6 +332,10 @@ test('オーナー・裁定者向けには全レビュアーの印を、印を�
     ['["f-arm-n","arm:2"]', A, '30', null, false],
   ]);
   // 自分のメールアドレスが分からなければ、どの印も自分のものとして扱わない
+  const masked = buildDashboard([makeInput({ reviewerDecisions, self: ME })]).rows[0]!.consults!;
+  expect(masked[0]).toMatchObject({ hidden: true, value: null, flag: { note: null, value: null } });
+  expect(masked[1]).toMatchObject({ hidden: false, value: '999', flag: { note: '自分のメモ' } });
+  expect(reviewerDecisions[3]?.note).toBe('A のメモ');
   const unknown = buildDashboard([makeInput({ reviewerDecisions })]);
   expect(unknown.rows[0]?.consults?.every((cell) => !cell.own)).toBe(true);
 });
