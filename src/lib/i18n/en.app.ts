@@ -1411,6 +1411,7 @@ export const enApp: Record<keyof typeof jaApp, string> = {
   'dashboard.consultReviewer': 'Reviewer',
   'dashboard.consultReviewerFilter': 'Filter by reviewer',
   'dashboard.consultReviewerAll': 'All',
+  'dashboard.consultHidden': 'Hidden until verification is complete',
   'dashboard.consultAssignee': 'Assigned to: {email}',
   'dashboard.consultOthersNote': 'Marks by other reviewers are view-only. Only the assigned reviewer can change their values.',
   'dashboard.warningsHeading': 'Studies with remaining warnings',

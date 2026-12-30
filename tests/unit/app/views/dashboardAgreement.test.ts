@@ -4,13 +4,14 @@ import { setUiLanguage } from '../../../../src/lib/i18n';
 
 function sample(): AgreementOverview {
   const totals = {
+    excludedAfterOpening: { aiHuman: 0, humanHuman: 0 },
     aiBefore: { accept: 6, decided: 10, edit: 1, reject: 2, notReported: 1, ownAccept: 2, ownDecided: 5 },
     aiAfter: { compared: 5, same: 3, different: 1, notReported: 1, unresolved: 1 },
     humanBefore: { pairCount: 22, agreementCount: 18, kappa: 0.617, oneSided: 1 },
-    humanAfter: { same: 18, corrected: 2, adjudicated: 2, unresolved: 1, later: 2, differed: 5, differedResolved: 4 },
+    humanAfter: { same: 18, corrected: 2, opened: 0, adjudicated: 2, unresolved: 1, later: 2, differed: 5, differedResolved: 4 },
   };
   return {
-    mode: 'pair', totals, rows: [{ studyId: 'a b', studyLabel: 'Smith', ...totals }],
+    mode: 'pair', openedStudies: [], totals, rows: [{ opened: false, studyId: 'a b', studyLabel: 'Smith', ...totals }],
     withAiStudyCount: 1, incompleteCount: 2, selectableCount: 3, calibrationCount: 4,
     excludedStudies: [{ studyId: 'x', studyLabel: 'X' }, { studyId: 'y', studyLabel: 'Y' }],
   };
@@ -84,7 +85,7 @@ test('比較セルがないときは棒・凡例を出さず、対象外がな�
   const data = sample();
   data.incompleteCount = data.selectableCount = data.calibrationCount = data.withAiStudyCount = 0;
   data.excludedStudies = [];
-  data.totals.humanAfter = { same: 0, corrected: 0, adjudicated: 0, later: 0, unresolved: 0, differed: 0, differedResolved: 0 };
+  data.totals.humanAfter = { same: 0, corrected: 0, opened: 0, adjudicated: 0, later: 0, unresolved: 0, differed: 0, differedResolved: 0 };
   data.totals.humanBefore = { pairCount: 0, agreementCount: 0, kappa: null, oneSided: 0 };
   const root = render(data);
   expect(root.querySelector('.dashboard__bar, .dashboard__legend, #dashboard-agreement-excluded')).toBeNull();

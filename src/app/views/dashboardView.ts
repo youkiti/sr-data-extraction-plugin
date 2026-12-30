@@ -174,11 +174,14 @@ function renderConsults(data: DashboardData): HTMLElement {
           text: ` ${t('dashboard.consultAssignee', { email: cell.flag.annotator })}`,
         }),
       ]);
+    const detail = (value: string | null) => cell.hidden
+      ? el('td', { className: 'dashboard__consult-hidden', text: t('dashboard.consultHidden') })
+      : el('td', { text: value ?? '' });
     const tr = el('tr', {}, [
       study,
       el('td', { text: `${cell.fieldLabel} (${cell.entityKey})` }),
-      el('td', { text: cell.value ?? '' }),
-      el('td', { text: cell.flag.note ?? '' }),
+      detail(cell.value),
+      detail(cell.flag.note),
       el('td', { text: cell.flag.decidedBy }),
     ]);
     tr.dataset['reviewer'] = cell.flag.annotator;

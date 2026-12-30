@@ -472,6 +472,8 @@ test('オーナーのダッシュボードに他のレビュアーの印が担�
     ['t2', 'e2e@example.com', 'study-1', 'f-total', '-', 'e2e@example.com', 'human_with_ai', '1', 'flag_consult', '12', '自分の相談'],
     ['t1', other, 'study-1', 'f-total', '-', other, 'human_with_ai', '1', 'edit', '15', ''],
     ['t2', other, 'study-1', 'f-total', '-', other, 'human_with_ai', '1', 'flag_consult', '15', '表と本文で迷う'],
+    ['t3', 'e2e@example.com', 'study-1', 'f-arm-n', 'arm:1', 'e2e@example.com', 'human_with_ai', '1', 'not_reported', 'NR', ''],
+    ['t3', other, 'study-1', 'f-arm-n', 'arm:1', other, 'human_with_ai', '1', 'not_reported', 'NR', ''],
   ];
   await setupRoutes(page, decisions);
   await initApp(page, '#/dashboard');

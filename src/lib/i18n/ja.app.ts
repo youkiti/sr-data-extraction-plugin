@@ -1395,6 +1395,7 @@ export const jaApp = {
   'dashboard.consultReviewer': '判定者',
   'dashboard.consultReviewerFilter': '判定者で絞り込み',
   'dashboard.consultReviewerAll': 'すべて',
+  'dashboard.consultHidden': '検証が終わるまで非表示',
   'dashboard.consultAssignee': '担当: {email}',
   'dashboard.consultOthersNote': '他のレビュアーの印は閲覧のみです。値を直すのは担当者です。',
   'dashboard.warningsHeading': '警告が残っている研究',

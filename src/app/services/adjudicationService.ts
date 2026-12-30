@@ -55,7 +55,8 @@ import {
   type DraftArmRow,
 } from '../../features/adjudication/armMatch';
 import { buildAdjudicationCells, type AdjudicationCell } from '../../features/adjudication/cellMatch';
-import { collectAgreementStudies } from '../../features/adjudication/agreementStudies';
+import { buildDiscussionOpening, discussionOpenedAt } from '../../features/adjudication/discussionOpening';
+import { collectAgreementStudies, openingCounts } from '../../features/adjudication/agreementStudies';
 import {
   buildBulkAcceptWrites,
   buildChoiceWrite,
@@ -89,7 +90,7 @@ import {
 import { needsArmConfirmation } from '../../features/verification/armDraft';
 import { deriveCellStates, emptyCellState, type CellState } from '../../features/verification/cellState';
 import { withChatAssistMarker } from '../../features/verification/chatAssist';
-import { readAllDecisions } from '../../features/verification/decisionRepository';
+import { appendDecisionRows, readAllDecisions } from '../../features/verification/decisionRepository';
 import { createPdfViewCache } from '../../features/verification/pdfViewCache';
 import { getCurrentUserEmail, type ProfileDeps } from '../../lib/google/identity';
 import type { GoogleApiDeps } from '../../lib/google/types';
@@ -214,6 +215,8 @@ export async function loadAdjudicateTargets(
         resultsDataRows: resultsRows,
         decisions,
       });
+      const openedAt = discussionOpenedAt(studyDecisions);
+      let counts: AdjudicateStudyRow['openingCounts'] = null;
       let gate: StudyGate | null = null;
       let pairOptions: AdjudicatePairOption[] | null = null;
       const studyArmRows = armRows.filter((row) => row.studyId === study.studyId);
@@ -221,6 +224,12 @@ export async function loadAdjudicateTargets(
         const armStructureA = latestArmStructure(studyArmRows, pair.annotatorA);
         const armStructureB = latestArmStructure(studyArmRows, pair.annotatorB);
         gate = computeStudyGate(pair.annotatorA, pair.annotatorB, fields, studyDecisions, armStructureA, armStructureB, aiEvidence, outcomeList);
+        if (!gate.ready && openedAt === null) {
+          counts = (at) => openingCounts(study, {
+            fields, studyDecisions, openedAt, evidence: aiEvidence, outcomeList,
+            armStructureOf: (annotator) => latestArmStructure(studyArmRows, annotator),
+          }, pair.annotatorA, pair.annotatorB, at);
+        }
       } else if (pair.kind === 'selectable') {
         // issue #63: 3 名以上は全 2 名組合せ（email 昇順ペア）のゲートを事前計算する
         pairOptions = [];
@@ -254,11 +263,44 @@ export async function loadAdjudicateTargets(
       const annotatorProgress = [...annotators].map((email) =>
         computeAnnotatorProgress(email, fields, studyDecisions, latestArmStructure(studyArmRows, email), aiEvidence, outcomeList),
       );
-      rows.push({ study, pair, gate, pairOptions, outsideAnnotators, annotatorProgress });
+      rows.push({ study, pair, gate, openedAt, openingCounts: counts, pairOptions, outsideAnnotators, annotatorProgress });
     }
     patchAdjudicate(store, { loading: false, rows, outcomeList });
   } catch (err) {
     patchAdjudicate(store, { loading: false, rows: null, loadError: toMessage(err) });
+  }
+}
+
+/** 相談開始は追記の成功を確認してから反映し、オフライン再送には回さない。 */
+export async function openStudyForDiscussion(
+  store: Store, deps: AdjudicationServiceDeps, studyId: string, openedAt: string | null,
+): Promise<boolean> {
+  const { currentProject, role, adjudicate } = store.getState();
+  const actor = role.role ?? 'owner';
+  if (!currentProject || adjudicate.saving || (actor !== 'owner' && actor !== 'adjudicator')) return false;
+  const row = adjudicate.rows?.find((item) => item.study.studyId === studyId);
+  if (!row?.openingCounts) return false;
+  const decidedAt = (deps.now ?? nowIso8601)();
+  const at = openedAt ?? decidedAt;
+  if (!(Date.parse(at) <= Date.parse(decidedAt))) return false;
+  const { spreadsheetId } = currentProject;
+  patchAdjudicate(store, { saving: true });
+  try {
+    const decidedBy = await getCurrentUserEmail(deps.profile);
+    if (!decidedBy) throw new Error(t('reviewSets.emailRequired'));
+    const [latest] = await listSchemaVersions(spreadsheetId, deps.google);
+    if (!latest) throw new Error(t('adjudicate.svcNoSchema'));
+    const decision = buildDiscussionOpening({ studyId, openedAt: at, decidedAt, decidedBy,
+      schemaVersion: latest.schemaVersion });
+    await withSpreadsheetWriteLock(spreadsheetId, () => appendDecisionRows(spreadsheetId, [decision], deps.google));
+    patchAdjudicate(store, { saving: false, rows: null, agreement: null, calibrationAgreement: null, agreementOutsideCount: 0 });
+    invalidateDashboard(store);
+    await loadAdjudicateTargets(store, deps, { force: true });
+    return true;
+  } catch (err) {
+    patchAdjudicate(store, { saving: false });
+    showToast(t('adjudicate.toastSaveFailed', { reason: toMessage(err) }));
+    return false;
   }
 }
 
@@ -311,7 +353,7 @@ function unavailableMessage(
 }
 
 /**
- * 指定 study の裁定作業データを組み立てて開く。対象外（ペア未確定 / ゲート未達）は
+ * 指定 study の裁定作業データを組み立てて開く。対象外（ペア未確定 / ゲート未達で相談開始前）は
  * workingError に案内文言を入れて一覧表示へ留まる
  */
 export async function openAdjudicateStudy(
@@ -327,7 +369,7 @@ export async function openAdjudicateStudy(
   }
   const row = rows.find((candidate) => candidate.study.studyId === studyId);
   const effectivePair = row === undefined ? null : resolveEffectivePair(row, state.adjudicate.pairSelections);
-  if (row === undefined || effectivePair === null || !effectivePair.gate.ready) {
+  if (row === undefined || effectivePair === null || (!effectivePair.gate.ready && row.openedAt === null)) {
     await state.adjudicate.working?.disposePdf();
     patchAdjudicate(store, {
       selectedStudyId: studyId,
@@ -904,8 +946,8 @@ async function collectReadyStudyInputs(
   const calibration = calibrationCount > 0
     ? computeCalibrationAgreement({ ...source, studies: calibrationStudies, armRemaps })
     : null;
-  const inputs = pairs.map(({ studyId, studyLabel, before, bothWithAi }) =>
-    ({ studyId, studyLabel, cells: before, bothWithAi }));
+  const inputs = pairs.map(({ studyId, studyLabel, before, bothWithAi, opened, afterOpening }) =>
+    ({ studyId, studyLabel, cells: before, bothWithAi, opened, afterOpening }));
   return { inputs, outsideCount, incompleteCount, calibration };
 }
 

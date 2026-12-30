@@ -22,6 +22,7 @@ import {
   confirmAdjudicateArms,
   downloadAgreementCsv,
   loadAdjudicateTargets,
+  openStudyForDiscussion,
   loadAgreementReport,
   openAdjudicateStudy,
   removeAdjudicateArmDraftRow,
@@ -55,7 +56,7 @@ import {
   appendArmStructureVersion,
   readAllArmStructures,
 } from '../../../../src/features/verification/armStructureRepository';
-import { readAllDecisions } from '../../../../src/features/verification/decisionRepository';
+import { appendDecisionRows, readAllDecisions } from '../../../../src/features/verification/decisionRepository';
 import { createPdfViewCache } from '../../../../src/features/verification/pdfViewCache';
 import { getCurrentUserEmail } from '../../../../src/lib/google/identity';
 import type { OfflineQueue } from '../../../../src/lib/storage/offlineQueue';
@@ -85,7 +86,7 @@ jest.mock('../../../../src/features/verification/armStructureRepository', () => 
   readAllArmStructures: jest.fn(),
   appendArmStructureVersion: jest.fn(),
 }));
-jest.mock('../../../../src/features/verification/decisionRepository', () => ({ readAllDecisions: jest.fn() }));
+jest.mock('../../../../src/features/verification/decisionRepository', () => ({ readAllDecisions: jest.fn(), appendDecisionRows: jest.fn() }));
 jest.mock('../../../../src/features/verification/pdfViewCache', () => ({ createPdfViewCache: jest.fn() }));
 jest.mock('../../../../src/lib/google/identity', () => ({ getCurrentUserEmail: jest.fn() }));
 jest.mock('../../../../src/features/adjudication/consensusRepository', () => ({ applyConsensusWrites: jest.fn() }));
@@ -501,6 +502,7 @@ describe('loadAdjudicateTargets', () => {
         study: makeStudy(),
         pair: { kind: 'waiting', annotators: [] },
         gate: null,
+        openedAt: null, openingCounts: null,
         pairOptions: null,
       },
     ]);
@@ -1606,6 +1608,7 @@ describe('loadAgreementReport（issue #66）', () => {
     expect(store.getState().adjudicate.agreement).toEqual({
       withAiStudyCount: 0,
       studyCount: 0,
+      openedStudyCount: 0, afterOpeningCount: 0,
       incompleteStudyCount: 0,
       fields: [],
       overall: { withAiPairCount: 0, pairCount: 0, agreementCount: 0, agreementRate: null, kappa: null },
@@ -2415,4 +2418,82 @@ test('裁定で A・B・consensus の引用を同じ人の別名セルの採用�
   expect(store.getState().adjudicate.working?.quoteSetRows)
     .toEqual(quotes.map((row) => ({ ...row, entityKey: canonical })));
   expect(quotes[0]!.entityKey).toBe(entityKey);
+});
+
+describe('途中で相談を開始する', () => {
+  const now = '2026-12-30T02:00:00.000Z';
+  const past = '2026-12-30T01:00:00.000Z';
+  const deps = makeDeps({ now: () => now });
+  const append = jest.mocked(appendDecisionRows);
+
+  async function pending() {
+    const store = seedStore();
+    setupTwoAnnotatorsReady();
+    readAllDecisionsMock.mockResolvedValue([makeDecision({ decidedAt: past }),
+      makeDecision({ annotator: B, action: 'flag_consult', decidedAt: past })]);
+    await loadAdjudicateTargets(store, deps);
+    return store;
+  }
+
+  test.each([null, past])('開始時刻 %s を保存し、集計を破棄して未完了でも裁定できる', async (at) => {
+    const store = await pending();
+    const state = store.getState();
+    expect(state.adjudicate.rows?.[0]?.openingCounts?.(now)).toEqual({ usable: 0, rest: 1 });
+    store.setState({
+      role: { ...state.role, role: at ? 'adjudicator' : null },
+      dashboard: { ...state.dashboard, loadError: '以前のエラー' },
+    });
+    await loadAgreementReport(store, deps);
+    expect(store.getState().adjudicate.agreement).not.toBeNull();
+    const old = store.getState().adjudicate;
+    store.setState({ adjudicate: { ...old, agreementOutsideCount: 2, calibrationAgreement: [] } });
+    listSchemaVersionsMock.mockResolvedValueOnce([makeSchemaVersion({ schemaVersion: 3 })]);
+    append.mockImplementationOnce(async (_id, rows) => {
+      readAllDecisionsMock.mockResolvedValue([makeDecision({ decidedAt: past }),
+        makeDecision({ annotator: B, action: 'flag_consult', decidedAt: past }), ...rows]);
+    });
+    const first = openStudyForDiscussion(store, deps, 'study-1', at);
+    expect(store.getState().adjudicate.saving).toBe(true);
+    expect(await openStudyForDiscussion(store, deps, 'study-1', at)).toBe(false);
+    expect(await first).toBe(true);
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(append).toHaveBeenCalledWith('sheet-1', [{
+      decidedBy: JUDGE, decidedAt: now, studyId: 'study-1', schemaVersion: 3, entityKey: '-',
+      annotator: 'consensus', annotatorType: 'consensus', fieldId: '__discussion_opened__',
+      action: 'flag_consult', value: at ?? now, note: 'discussion_opened',
+    }], deps.google);
+    expect(store.getState().adjudicate).toMatchObject({ saving: false, agreement: null, calibrationAgreement: null,
+      agreementOutsideCount: 0, rows: [{ openedAt: at ?? now, openingCounts: null, gate: { ready: false } }] });
+    expect(store.getState().dashboard.loadError).toBeNull();
+    expect(await openStudyForDiscussion(store, deps, 'study-1', null)).toBe(false);
+    await openAdjudicateStudy(store, deps, 'study-1');
+    expect(store.getState().adjudicate.working).not.toBeNull();
+    await loadAgreementReport(store, deps);
+    expect(store.getState().adjudicate.agreement).toMatchObject({ openedStudyCount: 1, afterOpeningCount: 1 });
+  });
+
+  test('対象外、未来、日時不正、権限不足では保存しない', async () => {
+    const store = await pending();
+    expect(await openStudyForDiscussion(store, deps, 'missing', null)).toBe(false);
+    expect(await openStudyForDiscussion(store, deps, 'study-1', '2027-01-01')).toBe(false);
+    expect(await openStudyForDiscussion(store, { ...deps, now: undefined }, 'study-1', 'invalid')).toBe(false);
+    store.setState({ role: { ...store.getState().role, role: 'reviewer_with_ai' } });
+    expect(await openStudyForDiscussion(store, deps, 'study-1', null)).toBe(false);
+    expect(append).not.toHaveBeenCalled();
+  });
+
+  test('記録者と版が必要で、書き込み失敗は通知して再送しない', async () => {
+    const store = await pending();
+    getCurrentUserEmailMock.mockResolvedValueOnce(null);
+    expect(await openStudyForDiscussion(store, deps, 'study-1', null)).toBe(false);
+    listSchemaVersionsMock.mockResolvedValueOnce([]);
+    expect(await openStudyForDiscussion(store, deps, 'study-1', null)).toBe(false);
+    append.mockRejectedValueOnce(new Error('書き込み不可'));
+    expect(await openStudyForDiscussion(store, deps, 'study-1', null)).toBe(false);
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain('書き込み不可');
+    expect(deps.decisionQueue!.enqueue).not.toHaveBeenCalled();
+    expect(store.getState().adjudicate.saving).toBe(false);
+    expect(store.getState().adjudicate.rows?.[0]?.openedAt).toBeNull();
+  });
 });

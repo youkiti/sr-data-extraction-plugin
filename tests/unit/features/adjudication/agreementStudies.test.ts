@@ -1,4 +1,4 @@
-import { collectAgreementStudies, type AgreementMaterials } from '../../../../src/features/adjudication/agreementStudies';
+import { comparePair, openingCounts, studyInput, collectAgreementStudies, type AgreementMaterials } from '../../../../src/features/adjudication/agreementStudies';
 import { decision, field, outcomeEvidence, reviewSet, study } from '../review/reviewSetFixtures';
 
 function materials(ids: string[]): AgreementMaterials {
@@ -65,4 +65,25 @@ test('保存した対応先と同名の群を退避し、別の群の取り消�
   expect(pair?.current).toMatchObject([
     { entityKey: 'arm:1', valueB: null }, { entityKey: 'arm:4', valueB: '20' },
   ]);
+});
+
+test('途中で開く前の見積もりは群を対応づけず、比較時は対応後の棄却も判定済みにする', () => {
+  const a = decision({ annotator: 'a', entityKey: 'arm:1', action: 'reject', value: null });
+  const b = { ...a, annotator: 'b', entityKey: 'arm:2' };
+  const source = { ...materials(['s1']), fields: [field({ entityLevel: 'arm' }),
+    field({ entityLevel: 'arm', fieldName: 'second', fieldId: 'f2' })],
+    decisions: [a, b, { ...a, fieldId: 'f2', value: '10', action: 'edit' as const, decidedAt: 't2' }] };
+  const input = { ...studyInput(source, 's1'), openedAt: 't1' };
+  expect(openingCounts(study(), input, 'a', 'b', 't1')).toEqual({ usable: 0, rest: 4 });
+  expect(openingCounts(study(), { ...input, fields: [] }, 'a', 'b', 't1')).toEqual({ usable: 0, rest: 0 });
+  const pair = comparePair(study(), input, 'a', 'b',
+    { annotatorA: 'a', annotatorB: 'b', remap: new Map([['arm:2', 'arm:1']]) });
+  expect(pair).toMatchObject({ opened: true, afterOpening: 1, before: [{ bothEmpty: true, entityKey: 'arm:1' }] });
+});
+
+test('指定した時刻で両者の判定が残るセルを数える', () => {
+  const input = studyInput({ ...materials(['s1']), decisions: [decision({ annotator: 'a' }),
+    decision({ annotator: 'b', decidedAt: 't1' }), decision({ annotator: 'b', action: 'undo', decidedAt: 't2' })] }, 's1');
+  expect(openingCounts(study(), input, 'a', 'b', 't1')).toEqual({ usable: 1, rest: 0 });
+  expect(openingCounts(study(), input, 'a', 'b', 't2')).toEqual({ usable: 0, rest: 1 });
 });

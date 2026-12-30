@@ -4571,6 +4571,7 @@ describe('bootstrapApp: #/adjudicate', () => {
               progressB: { annotator: 'b@example.com', decided: 1, total: 1, complete: true },
               ready: true,
             },
+            openedAt: null, openingCounts: null,
             pairOptions: null,
           },
         ],
@@ -4715,6 +4716,7 @@ describe('bootstrapApp: #/adjudicate', () => {
         agreement: {
           withAiStudyCount: 0,
           studyCount: 1,
+          openedStudyCount: 0, afterOpeningCount: 0,
           incompleteStudyCount: 0,
           fields: [
             {
@@ -4841,6 +4843,7 @@ describe('bootstrapApp: #/adjudicate', () => {
               annotators: ['a@example.com', 'b@example.com', 'c@example.com'],
             },
             gate: null,
+            openedAt: null, openingCounts: null,
             pairOptions: [{ annotatorA: 'a@example.com', annotatorB: 'b@example.com', gate }],
           },
         ],

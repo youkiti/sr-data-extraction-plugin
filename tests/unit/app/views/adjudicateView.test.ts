@@ -354,6 +354,7 @@ function makeRow(overrides: Partial<AdjudicateStudyRow> = {}): AdjudicateStudyRo
       progressB: { annotator: 'b@example.com', decided: 4, total: 4, complete: true },
       ready: true,
     },
+    openedAt: null, openingCounts: null,
     pairOptions: null,
     ...overrides,
   };
@@ -372,6 +373,7 @@ function makeSelectableRow(overrides: Partial<AdjudicateStudyRow> = {}): Adjudic
     study: makeStudy(),
     pair: { kind: 'selectable', annotators: ['a@example.com', 'b@example.com', 'c@example.com'] },
     gate: null,
+    openedAt: null, openingCounts: null,
     pairOptions: [
       { annotatorA: 'a@example.com', annotatorB: 'b@example.com', gate: gateReady('a@example.com', 'b@example.com') },
       { annotatorA: 'a@example.com', annotatorB: 'c@example.com', gate: gateReady('a@example.com', 'c@example.com') },
@@ -423,6 +425,7 @@ function makeAgreementReport(overrides: Partial<AgreementReport> = {}): Agreemen
   return {
     withAiStudyCount: 0,
     studyCount: 1,
+    openedStudyCount: 0, afterOpeningCount: 0,
     incompleteStudyCount: 0,
     fields: [
       {

@@ -1,5 +1,6 @@
 import type { Decision } from '../../../../src/domain/decision';
 import { buildAgreementReport } from '../../../../src/features/adjudication/agreement';
+import { buildDiscussionOpening } from '../../../../src/features/adjudication/discussionOpening';
 import { buildAgreementOverview } from '../../../../src/features/adjudication/agreementOverview';
 import { collectAgreementStudies, type AgreementMaterials } from '../../../../src/features/adjudication/agreementStudies';
 import { decision, field, outcomeEvidence, reviewSet, study } from '../review/reviewSetFixtures';
@@ -63,7 +64,7 @@ test('完了後の片側 undo は未解消、両側 undo は元の一致・訂�
   expect(result.rows).toHaveLength(1);
   expect(result.incompleteCount).toBe(0);
   expect(result.totals.humanAfter).toEqual({
-    same: 1, corrected: 1, adjudicated: 0, unresolved: 1, later: 0, differed: 1, differedResolved: 1,
+    same: 1, corrected: 1, adjudicated: 0, unresolved: 1, opened: 0, later: 0, differed: 1, differedResolved: 1,
   });
   expect(result.totals.aiAfter).toMatchObject({ unresolved: 1, compared: 0 });
 });
@@ -82,7 +83,7 @@ test('片側入力・訂正・裁定・後からの入力を重複なく分類�
   const result = overview(source(values.map(([id]) => id), rows));
   expect(result.totals.humanBefore?.oneSided).toBe(1);
   const counts = result.totals.humanAfter!;
-  expect(counts).toEqual({ same: 1, corrected: 1, adjudicated: 3, unresolved: 1, later: 1, differed: 5, differedResolved: 4 });
+  expect(counts).toEqual({ same: 1, corrected: 1, adjudicated: 3, unresolved: 1, opened: 0, later: 1, differed: 5, differedResolved: 4 });
   expect(counts.same + counts.corrected + counts.adjudicated + counts.unresolved + counts.later).toBe(7);
   expect(result.totals.aiAfter).toEqual({ same: 4, different: 0, notReported: 1, compared: 5, unresolved: 1 });
 });
@@ -157,4 +158,49 @@ test('群の裁定後に両者が判定を取り消しても裁定値を AI と�
       ...rows.map((row) => ({ ...row, action: 'undo' as const, decidedAt: 't2' }))],
   });
   expect(result.totals.aiAfter).toMatchObject({ compared: 1, same: 1, unresolved: 0 });
+});
+
+test('途中で開いた時点で片側だけの判定は AI 比較だけに残し、以後の訂正は除外数に足さない', () => {
+  const openedAt = '2026-12-30T01:00:00.000Z';
+  const later = { decidedAt: '2026-12-30T02:00:00.000Z' };
+  const opening = buildDiscussionOpening({ studyId: 's1', decidedBy: 'judge', schemaVersion: 1,
+    openedAt, decidedAt: later.decidedAt });
+  const fields = ['both', 'one', 'neither', 'judge', 'empty'];
+  const initial = [opening, vote('a', 'both', 'X', { decidedAt: openedAt }),
+    vote('b', 'both', 'Y', { decidedAt: openedAt }), vote('a', 'one', 'X', { decidedAt: openedAt })];
+  const current = [...initial, vote('a', 'both', 'Y', later), vote('b', 'one', 'X', later),
+    vote('a', 'neither', 'X', later), vote('b', 'neither', 'Z', later),
+    vote('consensus', 'judge', 'X', later)];
+  const result = overview(source(fields, current));
+  expect(result.openedStudies).toEqual([{ studyId: 's1', studyLabel: '研究1' }]);
+  expect(result.rows[0]).toMatchObject({ opened: true, excludedAfterOpening: { aiHuman: 3, humanHuman: 3 } });
+  expect(result.totals).toMatchObject({
+    aiBefore: { decided: 3, ownDecided: 2 }, humanBefore: { pairCount: 1, agreementCount: 0, oneSided: 0 },
+    humanAfter: { opened: 2, corrected: 1, later: 0, unresolved: 1 },
+    excludedAfterOpening: { aiHuman: 3, humanHuman: 3 },
+  });
+  const card = report(source(fields, current));
+  expect(card).toMatchObject({ openedStudyCount: 1, afterOpeningCount: 3,
+    disagreements: [{ fieldId: 'both', valueA: 'X', valueB: 'Y' }] });
+  const finished = source(fields, [...current, vote('consensus', 'neither', 'Z', later),
+    ...['judge', 'empty'].flatMap((id) => ['a', 'b'].map((who) => vote(who, id, 'X', later)))]);
+  expect(overview(finished).totals.aiBefore).toEqual(result.totals.aiBefore);
+  expect(report(finished).overall).toEqual(card.overall);
+  expect(overview(finished).totals.humanAfter).toMatchObject({ opened: 4, unresolved: 0 });
+  const single = overview(source(fields, [opening, vote('a', 'one', 'X', later)]));
+  expect(single).toMatchObject({ mode: 'single', incompleteCount: 1, openedStudies: [], rows: [],
+    totals: { excludedAfterOpening: { aiHuman: 0, humanHuman: 0 } } });
+});
+
+test('開いた時点で両者が棄却済みのセルに値が付いたら、後から足したセルに数える', () => {
+  const openedAt = '2026-12-30T01:00:00.000Z';
+  const opening = buildDiscussionOpening({ studyId: 's1', decidedBy: 'judge', schemaVersion: 1,
+    openedAt, decidedAt: openedAt });
+  const result = overview(source(['rejected', 'waiting'], [opening,
+    ...['a', 'b'].flatMap((who) => [
+      vote(who, 'rejected', null, { action: 'reject', decidedAt: openedAt }),
+      vote(who, 'rejected', 'X', { decidedAt: '2026-12-30T02:00:00.000Z' }),
+    ])]));
+  expect(result.totals).toMatchObject({ humanAfter: { later: 1, opened: 0 },
+    excludedAfterOpening: { aiHuman: 0, humanHuman: 0 } });
 });

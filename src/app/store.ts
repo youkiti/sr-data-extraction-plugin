@@ -705,6 +705,10 @@ export interface AdjudicatePairOption {
 
 /** `#/adjudicate`（S12。docs/design-independent-dual-review.md §6）一覧 1 study ぶんの行 */
 export interface AdjudicateStudyRow {
+  /** 途中で開いた時刻（UTC ISO）。開いていなければ null */
+  openedAt: string | null;
+  /** 指定時刻に開いたときの、2 人とも判定済みのセル数と残り。途中で開けない研究は null */
+  openingCounts: ((openedAt: string) => { usable: number; rest: number }) | null;
   annotatorProgress: AnnotatorProgressSummary[];
   outsideAnnotators: string[];
   study: StudyRecord;
