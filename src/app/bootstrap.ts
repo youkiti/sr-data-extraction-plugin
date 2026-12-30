@@ -1509,7 +1509,9 @@ export async function bootstrapApp(
         win.location.hash = '#/home';
       }
     }
-    if (block === null && pressGate.defer()) return;
+    // 保存の競合を検出したら、押下中でも次の判定が保存される前に読み取り専用へ切り替える
+    const conflicted = state.verify.conflictMessage !== null || state.pilot.conflictMessage !== null;
+    if (block === null && !conflicted && pressGate.defer()) return;
     renderAll();
   });
 

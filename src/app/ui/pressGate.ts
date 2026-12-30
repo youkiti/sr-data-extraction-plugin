@@ -7,8 +7,9 @@ export function createPressGate(doc: Document, render: () => void): { defer(): b
   let pending = false;
 
   doc.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || !(event.target instanceof Element) || !event.target.closest(PRESS_TARGET)) return;
-    pressed = true;
+    if (event.button !== 0 || !(event.target instanceof Element)) return;
+    // label に包まれた select も対象から外す
+    if (event.target.closest(PRESS_TARGET) && !event.target.closest('select')) pressed = true;
   }, true);
 
   const finish = (): void => {
@@ -30,9 +31,10 @@ export function createPressGate(doc: Document, render: () => void): { defer(): b
 
   return {
     defer() {
-      // 押下で前の入力欄に change が起きたときなど、イベント処理中の更新は遅らせない。
+      // 押下で前の入力欄に change が起きたときなど、画面の要素のイベント処理中の更新は遅らせない。
       // 遅らせると、古い画面のハンドラが古い値で click を処理しうる。
-      pending = pressed && window.event === undefined;
+      // 保存の応答は IndexedDB のイベントの中から届くため、イベントの有無だけでは見分けられない。
+      pending = pressed && !(window.event?.target instanceof Node);
       return pending;
     },
   };

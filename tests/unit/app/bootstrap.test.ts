@@ -2148,6 +2148,15 @@ describe('bootstrapApp', () => {
     expect(document.getElementById('app-status')?.textContent).toContain('最新の名前');
   });
 
+  test.each(['verify', 'pilot'] as const)('押下中でも %s の保存の競合は即座に描画する', async (slice) => {
+    const store = (await bootstrapApp(asWindow(createWindowStub())))!;
+    const link = document.querySelector('#app-nav a')!;
+    link.dispatchEvent(new MouseEvent('pointerdown'));
+    store.setState({ [slice]: { ...store.getState()[slice], conflictMessage: '競合' } });
+    expect(link.isConnected).toBe(false);
+    document.dispatchEvent(new MouseEvent('pointerup'));
+  });
+
   test('押下中でもロール確認中に変われば即座に画面を遮断する', async () => {
     const store = (await bootstrapApp(asWindow(createWindowStub())))!;
     document.querySelector('#app-nav a')!.dispatchEvent(new MouseEvent('pointerdown'));

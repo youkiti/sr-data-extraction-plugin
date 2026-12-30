@@ -54,8 +54,11 @@ test('右ボタンと対象外の要素、Element 以外の押下では保留し
   button.dispatchEvent(new MouseEvent('pointerdown', { button: 2 }));
   const select = doc.createElement('select');
   const div = doc.createElement('div');
-  doc.body.append(select, div);
-  for (const target of [doc, select, div]) {
+  const label = doc.createElement('label');
+  const labelledSelect = doc.createElement('select');
+  label.append(labelledSelect);
+  doc.body.append(select, div, label);
+  for (const target of [doc, select, div, labelledSelect]) {
     target.dispatchEvent(new MouseEvent('pointerdown'));
   }
   jest.runAllTimers();
@@ -75,6 +78,20 @@ test('押下中でも、イベント処理中の同期更新は遅らせず保�
   up();
   jest.runAllTimers();
   expect(render).not.toHaveBeenCalled();
+});
+
+test('IndexedDB のように画面の要素でないイベントの処理中に届いた更新は遅らせる', () => {
+  const { gate, down } = setup(document);
+  const events: unknown[] = [];
+  const deferred: boolean[] = [];
+  window.addEventListener('success', () => {
+    events.push(window.event?.type);
+    deferred.push(gate.defer());
+  }, { once: true });
+  down();
+  window.dispatchEvent(new Event('success'));
+  expect(events).toEqual(['success']);
+  expect(deferred).toEqual([true]);
 });
 
 test('離すと押下が残らず、保留がなければ描画しない', () => {
