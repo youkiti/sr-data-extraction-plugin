@@ -7,10 +7,12 @@ import type { QuoteEditState } from '../../../../src/app/views/verificationCellC
 // ラッパー（mermaidPreview.ts）経由の実コードパスを通す
 import {
   renderCell,
+  renderConsultNote,
   type CellCardHandlers,
   type CellCardModel,
 } from '../../../../src/app/views/verificationCellCard';
 import { NOT_REPORTED_TOKEN } from '../../../../src/domain/annotation';
+import type { Decision } from '../../../../src/domain/decision';
 import type { Evidence } from '../../../../src/domain/evidence';
 import type { SchemaField } from '../../../../src/domain/schemaField';
 import type { VerificationCell } from '../../../../src/features/verification/cells';
@@ -18,6 +20,51 @@ import { cellKeyOf, emptyCellState } from '../../../../src/features/verification
 import { quoteKeyOf } from '../../../../src/features/verification/evidenceBundles';
 import { setUiLanguage } from '../../../../src/lib/i18n';
 import { SQ_TRANSLATIONS_JA } from '../../../../src/lib/rob/sqTranslationsJa';
+
+describe('要相談のメモの保存ボタン', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+    document.body.replaceChildren();
+  });
+
+  test.each(['pointerup', 'pointercancel'])('ボタンの外で %s した押下を、後の操作に持ち越さない', (type) => {
+    jest.useFakeTimers();
+    const cell = makeCell();
+    const onConsultNote = jest.fn();
+    const root = renderConsultNote(cell,
+      { consultFlags: new Map([[cell.cellKey, { note: null } as Decision]]) }, { onConsultNote })!;
+    document.body.append(root);
+    root.querySelector('input')!.value = '相談内容';
+    const save = root.querySelector('button')!;
+    save.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }));
+    document.body.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    save.dispatchEvent(new MouseEvent('pointerup', { button: 0, bubbles: true }));
+    jest.runOnlyPendingTimers();
+    expect(onConsultNote).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['click が届かなくても保存する', 0, false, 1],
+    ['click が届けば二重に保存しない', 0, true, 1],
+    ['主ボタン以外では保存しない', 2, false, 0],
+    ['pointerup だけでは保存しない', null, false, 0],
+  ] as const)('%s', (_, button, click, count) => {
+    jest.useFakeTimers();
+    const cell = makeCell();
+    const onConsultNote = jest.fn();
+    const consultFlags = new Map([[cell.cellKey, { note: null } as Decision]]);
+    const root = renderConsultNote(cell, { consultFlags }, { onConsultNote })!;
+    document.body.append(root);
+    root.querySelector('input')!.value = '相談内容';
+    const save = root.querySelector('button')!;
+    if (button !== null) save.dispatchEvent(new MouseEvent('pointerdown', { button, bubbles: true }));
+    save.dispatchEvent(new MouseEvent('pointerup', { button: button ?? 0, bubbles: true }));
+    expect(onConsultNote).not.toHaveBeenCalled();
+    if (click) save.click();
+    jest.runOnlyPendingTimers();
+    expect(onConsultNote).toHaveBeenCalledTimes(count);
+  });
+});
 
 test.each([
   ['integer', 'v1/2', '1', 'mismatch'], ['float', 'v1/2', '1.2', 'match'],

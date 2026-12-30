@@ -143,20 +143,19 @@ function armCommitGuarantee(node: TextEditableElement, originalValue: string): v
   node.addEventListener('blur', handleBlur, { once: true });
 }
 
-/**
- * 再描画後に呼ぶ: 復元先ノードが見つかり、かつ退避時と別インスタンス（= 作り直された）の
- * ときだけ、値・キャレット位置・フォーカスを復元する（ボタンはフォーカスのみ）。同一インスタンスがそのまま
- * 再接続された場合は何もしない（preserveScroll の isConnected 判定と同じ考え方）
- */
+/** 再接続でフォーカスだけが失われても、同じラベルの別の入力欄に復元しない。 */
 export function restoreFocusState(doc: Document, snapshot: FocusSnapshot | null): void {
   if (snapshot === null) {
     return;
   }
-  const target = findRestoreTarget(doc, snapshot);
-  if (target === null) {
+  if (snapshot.element.isConnected) {
+    if (snapshot.kind !== 'button' && doc.activeElement !== snapshot.element) {
+      restoreTextFocus(snapshot.element as TextEditableElement, snapshot);
+    }
     return;
   }
-  if (target === snapshot.element) {
+  const target = findRestoreTarget(doc, snapshot);
+  if (target === null) {
     return;
   }
   if (snapshot.kind === 'button') {
@@ -171,6 +170,10 @@ export function restoreFocusState(doc: Document, snapshot: FocusSnapshot | null)
     node.value = snapshot.value;
     armCommitGuarantee(node, originalValue);
   }
+  restoreTextFocus(node, snapshot);
+}
+
+function restoreTextFocus(node: TextEditableElement, snapshot: TextFocusSnapshot): void {
   // selection API 非対応の input type（email 等）では selectionStart が null で退避されている。
   // その型は毎回 setSelectionRange が InvalidStateError を throw するだけなので、
   // キャレット復元は諦めて値とフォーカスの復元だけ行う（issue #235）
