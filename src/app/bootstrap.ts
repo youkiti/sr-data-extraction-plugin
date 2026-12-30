@@ -19,6 +19,7 @@ import { showToast } from './ui/toast';
 import { createChromeAiDataConsentGate } from './ui/aiDataConsentDialog';
 import { captureScrollPositions, restoreScrollPositions } from './ui/preserveScroll';
 import { captureFocusState, restoreFocusState } from './ui/preserveFocus';
+import { createPressGate } from './ui/pressGate';
 import { nowIso8601 } from '../utils/iso8601';
 import { openEarlyDialog } from './ui/openEarlyDialog';
 import type { ViewContext } from './views/types';
@@ -1493,6 +1494,7 @@ export async function bootstrapApp(
       event.returnValue = 'saving';
     }
   });
+  const pressGate = createPressGate(doc, renderAll);
   store.subscribe((state) => {
     // 防御の多重化（盲検のフェイルクローズ）: ロールが確定・変化したタイミングで現在ルートを
     // 再ガードし、不許可になっていたら描画前に #/home へ退避する（セッション中のロール変化への備え）
@@ -1507,6 +1509,12 @@ export async function bootstrapApp(
         win.location.hash = '#/home';
       }
     }
+    if (block === null && pressGate.defer()) return;
+    renderAll();
+  });
+
+  function renderAll(): void {
+    const state = store.getState();
     // ストア更新の再描画は route 全体を replaceChildren で作り直すため、ページ全体
     // （documentElement）のスクロール位置が一旦 0 へクランプされる。ナビゲーション
     // （hashchange）と違い同一画面の部分更新なので、退避して復元する（例: パイロットの
@@ -1527,7 +1535,7 @@ export async function bootstrapApp(
     doc.documentElement.scrollTop = scrollTop;
     doc.documentElement.scrollLeft = scrollLeft;
     restoreScrollPositions(innerScrolls);
-  });
+  }
 
   renderHeader(store.getState());
   // 盲検のフェイルクローズ: プロジェクト選択済みの実セッションでは、ロールを解決し終える

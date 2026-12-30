@@ -932,33 +932,7 @@ export function renderConsultNote(
     text: t('verify.consultNoteSave'),
     attributes: { type: 'button' },
   });
-  // 押下中にボタンが付け直されると click だけが届かないことがある。
-  // ボタンの外で離した・取り消された押下を後の操作へ持ち越さないよう、押すたびに離す側まで見届ける
-  let pressed = false;
-  saveButton.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) return;
-    pressed = true;
-    const doc = saveButton.ownerDocument;
-    const finish = (end: Event): void => {
-      doc.removeEventListener('pointerup', finish, true);
-      doc.removeEventListener('pointercancel', finish, true);
-      if (end.type !== 'pointerup' || end.target !== saveButton) {
-        pressed = false;
-        return;
-      }
-      setTimeout(() => {
-        if (!pressed) return;
-        pressed = false;
-        save();
-      }, 0);
-    };
-    doc.addEventListener('pointerup', finish, true);
-    doc.addEventListener('pointercancel', finish, true);
-  });
-  saveButton.addEventListener('click', () => {
-    pressed = false;
-    save();
-  });
+  saveButton.addEventListener('click', save);
   return el('div', { className: 'verify__consult' }, [note, saveButton]);
 }
 

@@ -2130,6 +2130,34 @@ describe('bootstrapApp', () => {
     expect(document.getElementById('app-content')?.textContent).toContain('追加プロジェクト');
   });
 
+  test('押下中に届いた更新はリンクを付け直さず、離した後に最新の状態で描画する', async () => {
+    const store = (await bootstrapApp(asWindow(createWindowStub())))!;
+    const link = document.querySelector('#app-nav a')!;
+    link.dispatchEvent(new MouseEvent('pointerdown'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    store.setState({
+      currentProject: PROJECT,
+      role: { ...store.getState().role, role: 'owner' },
+    });
+    store.setState({ currentProject: { ...PROJECT, name: '最新の名前' } });
+    link.dispatchEvent(new MouseEvent('pointerup'));
+    expect(document.querySelector('#app-nav a')).toBe(link);
+    expect(document.getElementById('app-status')?.textContent).not.toContain('最新の名前');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(link.isConnected).toBe(false);
+    expect(document.getElementById('app-status')?.textContent).toContain('最新の名前');
+  });
+
+  test('押下中でもロール確認中に変われば即座に画面を遮断する', async () => {
+    const store = (await bootstrapApp(asWindow(createWindowStub())))!;
+    document.querySelector('#app-nav a')!.dispatchEvent(new MouseEvent('pointerdown'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    store.setState({ currentProject: PROJECT });
+    expect(document.getElementById('app-role-resolving')).not.toBeNull();
+    expect(document.querySelectorAll('#app-nav a')).toHaveLength(0);
+    document.dispatchEvent(new MouseEvent('pointerup'));
+  });
+
   test('プロジェクトが選択されたのにロール未解決の間はブロック画面になる（盲検のフェイルクローズ）', async () => {
     const stub = createWindowStub();
     const store = await bootstrapApp(asWindow(stub));
