@@ -36,6 +36,7 @@ This list covers bugs affecting extracted values, decisions, persistence, agreem
 | KI-017 | The same column name appears twice in the R set tab1.csv header | v0.2.0 (estimated) to v0.36.1 | v0.36.2 |
 | KI-018 | study_label appears twice in the study_wide.csv header | v0.1.0 (estimated) to v0.36.1 | v0.36.2 |
 | KI-019 | Line breaks inside paragraphs are lost in Word protocols, joining adjacent words | v0.1.0 (estimated) to v0.40.0 | v0.41.0 |
+| KI-020 | Correcting decisions after discussion raises the agreement rate and κ | v0.2.0 (estimated) to v0.42.0 | v0.43.0 |
 
 ## Checks and remedies
 
@@ -192,6 +193,14 @@ This list covers bugs affecting extracted values, decisions, persistence, agreem
 - Check: for rows with `Protocol.source_type` = `docx`, compare `raw_text_preview` and `raw_text_inline` (or the file that `raw_text_ref` points to, for long text) with the original Word file, and look for joined words where a line break was.
 - Remedy: updating does not change saved protocols. Import the Word file again on v0.41.0 or later. If joined words appear in outcomes or eligibility criteria, review the table design, extract again if needed, and check the values against the source.
 - Related: [PR #643](https://github.com/youkiti/sr-data-extraction-plugin/pull/643).
+
+### KI-020 Correcting decisions after discussion raises the agreement rate and κ
+
+- Symptom: agreement was calculated from current values. If the two reviewers aligned their values after discussion, the agreement rate and κ could be higher than before the discussion, and the corresponding cells could disappear from the list of disagreements.
+- Affected versions: v0.2.0 (estimated, when agreement was introduced) to v0.42.0. Fixed in v0.43.0.
+- Check: if decisions were corrected after both reviewers finished verification, compare previously saved agreement results and disagreement CSV files with results recalculated on the fixed version.
+- Remedy: recalculate agreement on the adjudication screen of the fixed version, and update the CSV files and the values reported in your paper if needed. Decisions made before discussion are restored from the decision history, so you do not need to edit the sheet.
+- Related: [PR #668](https://github.com/youkiti/sr-data-extraction-plugin/pull/668).
 
 ## Version evidence
 
