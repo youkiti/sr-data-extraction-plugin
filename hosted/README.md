@@ -177,6 +177,7 @@ npm run help:shots -- verify    # 名前を指定したシーンだけ撮り直�
 | `verify` | `verify` | `help-08-verify.png` |
 | `dashboard` | `dashboard` | `help-09-dashboard.png` |
 | `dual-review` | `dual-review` | `help-10-dual-review.png` |
+| `dual-review` | `open-early` | `help-10-open-early.png` |
 | `export` | `export` | `help-11-export.png` |
 | `options` | `options` | `help-12-options.png` |
 

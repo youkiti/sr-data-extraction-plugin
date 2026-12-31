@@ -81,6 +81,13 @@ npm run video:assemble
 xvfb-run -a -s "-screen 0 1920x1080x24" node video/scripts/record.mjs 00-smoke
 ```
 
+`--headless` を付けると、ブラウザーの画面を表示せずに収録できます。
+「途中で開いて相談する」の無音シーンは一括収録の対象外です。デモビルドを用意して個別に収録します。
+
+```bash
+node video/scripts/record.mjs 00-open-early --headless
+```
+
 ### 収録対象の拡張ディレクトリ（`EXT_DIST_DIR`）
 
 `scripts/config.mjs` の `resolveExtensionDir()` が、以下の優先順位で収録対象ディレクトリを

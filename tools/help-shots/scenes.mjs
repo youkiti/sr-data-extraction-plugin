@@ -198,6 +198,20 @@ export const scenes = [
         },
     },
     {
+        name: 'open-early',
+        file: 'help-10-open-early.png',
+        section: 'dual-review',
+        title: '途中で開いて相談する',
+        async run(shot) {
+            await shot.open('app/app.html?demoState=open-early#/adjudicate');
+            const button = shot.page.locator('.adjudicate__open-early');
+            await button.waitFor({ state: 'visible', timeout: 20000 });
+            await settle(shot.page);
+            await button.scrollIntoViewIfNeeded();
+            await shot.snap();
+        },
+    },
+    {
         name: 'export',
         file: 'help-11-export.png',
         section: 'export',

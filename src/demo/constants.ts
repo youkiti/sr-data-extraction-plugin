@@ -64,6 +64,8 @@ export const DEMO_TIMESTAMPS = {
   extractionFinishedAt3: '2026-07-20T03:02:00.000Z',
   armConfirmedAtOwner3: '2026-07-20T03:10:00.000Z',
   decidedAtOwner3: '2026-07-20T03:30:00.000Z',
+  armConfirmedAtReviewerA3: '2026-07-20T03:35:00.000Z',
+  decidedAtReviewerA3: '2026-07-20T03:45:00.000Z',
 } as const;
 
 /** SchemaVersions / StudyData / ResultsData 等が参照する確定スキーマ版・プロトコル版（3 論文共通） */

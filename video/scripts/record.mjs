@@ -4,12 +4,12 @@
 // 使い方:
 //   node video/scripts/record.mjs                 # video/scenes/ 配下の全シーンを収録
 //   node video/scripts/record.mjs 00-smoke 03-documents  # 指定シーンのみ収録
+//   node video/scripts/record.mjs 00-open-early --headless  # 画面を表示せずに収録
 //   (引数は "NN-slug" のフルネームでも "NN" の数字部分だけでも一致させられる)
 //
 // 前提: 収録対象の拡張機能ビルド（config.mjs の resolveExtensionDir() が解決するディレクトリ。
 // 既定では `npm run dev` で生成される dist/）が存在すること。
-// Chrome 拡張機能の録画には仮想ディスプレイが必要なため、Linux では以下のように
-// xvfb 経由で実行する。
+// Linux で画面がなく --headless を使わない場合は xvfb 経由で実行する。
 //   xvfb-run -a -s "-screen 0 1920x1080x24" node video/scripts/record.mjs
 //
 // ==========================================================================
@@ -81,6 +81,7 @@
 
 import { mkdirSync, mkdtempSync, rmSync, existsSync, writeFileSync, renameSync, copyFileSync, unlinkSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import os from 'node:os';
 import { chromium } from 'playwright';
 import {
@@ -195,9 +196,9 @@ function filterSceneFiles(allFiles, args) {
  * @param {string} sceneFile video/scenes/ 配下のファイル名（例: '00-smoke.mjs'）
  * @param {string} extensionDir 収録対象の拡張機能ビルドディレクトリ（config.mjs の resolveExtensionDir() が解決した値）
  */
-async function recordScene(sceneFile, extensionDir) {
+async function recordScene(sceneFile, extensionDir, headless) {
     const scenePath = path.join(SCENES_DIR, sceneFile);
-    const mod = await import(`${scenePath}?t=${Date.now()}`); // キャッシュ回避
+    const mod = await import(`${pathToFileURL(scenePath)}?t=${Date.now()}`); // キャッシュ回避
     const scene = mod.default;
     if (!scene || typeof scene.run !== 'function') {
         throw new Error(`シーンモジュールの形式が不正です（default export に run() が必要）: ${sceneFile}`);
@@ -210,7 +211,7 @@ async function recordScene(sceneFile, extensionDir) {
 
     const executablePath = resolveChromiumExecutable();
     const launchOptions = {
-        headless: false,
+        headless,
         viewport: { width: VIDEO_WIDTH, height: VIDEO_HEIGHT },
         locale: 'ja',
         args: [
@@ -223,6 +224,9 @@ async function recordScene(sceneFile, extensionDir) {
     };
     if (executablePath) {
         launchOptions.executablePath = executablePath;
+    } else if (headless) {
+        // headless shell では拡張機能を読み込めない。
+        launchOptions.channel = 'chromium';
     }
 
     const browserContext = await chromium.launchPersistentContext(profileDir, launchOptions);
@@ -334,7 +338,13 @@ async function recordScene(sceneFile, extensionDir) {
 }
 
 async function main() {
-    const args = process.argv.slice(2);
+    const args = [];
+    let headless = false;
+    for (const arg of process.argv.slice(2)) {
+        if (arg === '--headless') headless = true;
+        else if (arg.startsWith('--')) throw new Error(`不明なオプションです: ${arg}`);
+        else args.push(arg);
+    }
     const extensionDir = resolveExtensionDir();
     console.log(`収録対象の拡張機能ビルド: ${extensionDir}`);
     const allFiles = listSceneFiles();
@@ -360,7 +370,7 @@ async function main() {
         let succeeded = false;
         for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_SCENE; attempt += 1) {
             try {
-                await recordScene(sceneFile, extensionDir);
+                await recordScene(sceneFile, extensionDir, headless);
                 succeeded = true;
                 break;
             } catch (err) {
