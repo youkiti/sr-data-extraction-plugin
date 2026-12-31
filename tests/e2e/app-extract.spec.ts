@@ -627,6 +627,10 @@ test.describe('予算超過の警告', () => {
         await route.fulfill({ json: { values: [] } });
       }
     });
+    // 確認カードは本文の下調べ（Drive の読み取り）が終わってから開く。stub しないと実際の Google の応答を待つ
+    await page.route('https://www.googleapis.com/drive/v3/files/txt-1?alt=media', async (route) => {
+      await route.fulfill({ contentType: 'text/plain', body: 'Mortality was 12 percent' });
+    });
     await initApp(page, { documents: [DOC_OK], apiKey: 'test-key' });
     await page.locator('#extract-model').fill('gemini-2.0-flash');
     await page.locator('#extract-model').press('Enter');
