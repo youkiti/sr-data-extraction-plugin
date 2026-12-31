@@ -13,6 +13,10 @@ This is the public changelog of this extension. Any change that can alter AI out
 
 ## 未リリース / Unreleased
 
+（まだありません / Nothing yet）
+
+## v0.43.0（2026-12-31）
+
 ### AI の結果に影響する変更 / Changes that affect AI output
 
 - 検証の途中で研究を開いて相談できるようにしました。途中で開いた研究では、開いた後の判定を一致率・κ・不一致セル一覧から外します（2026-12-30、PR #669）。<br>
