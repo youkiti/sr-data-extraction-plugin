@@ -59,7 +59,8 @@ export async function seedDemoState(): Promise<void> {
     await saveAiDataConsent({ version: AI_DATA_CONSENT_VERSION, acceptedAt: '2026-07-01T00:00:00.000Z' });
     // 録画でサインインの告知の小窓を出さないようにする。
     await saveSignInDataConsent({ version: SIGN_IN_DATA_CONSENT_VERSION, acceptedAt: '2026-07-01T00:00:00.000Z' });
-    await seedDemoData(new URLSearchParams(window.location.search).get('demoState') === 'empty');
+    const state = new URLSearchParams(window.location.search).get('demoState');
+    await seedDemoData(state === 'empty' || state === 'open-early' ? state : 'default');
   } finally {
     setDemoDelaysEnabled(true);
   }

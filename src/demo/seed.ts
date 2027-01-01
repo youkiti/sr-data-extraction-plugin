@@ -457,7 +457,9 @@ const PAPER3_OWNER_DECISION_SPECS: readonly OwnerPartialDecisionSpec[] = [
 // シード本体
 // ---------------------------------------------------------------------------
 
-export async function seedDemoData(empty = false): Promise<void> {
+type DemoState = 'default' | 'empty' | 'open-early';
+
+export async function seedDemoData(state: DemoState = 'default'): Promise<void> {
   resetDemoStore(DEMO_PROJECT_TITLE, buildEmptySheets());
   const deps = demoDeps();
 
@@ -489,7 +491,7 @@ export async function seedDemoData(empty = false): Promise<void> {
   );
 
   // 空のデモはヘッダとオーナー情報だけを持ち、以降は画面操作でデータを作る。
-  if (empty) return;
+  if (state === 'empty') return;
 
   // --- Protocol ---
   // features/protocol/saveProtocol.ts の実装に合わせる: 手入力（sourceType='manual'）は
@@ -851,7 +853,7 @@ export async function seedDemoData(empty = false): Promise<void> {
     deps,
   );
 
-  // --- ArmStructures（owner 単独で確定。独立二重レビューを行わないためレビュアーの確定行は無い） ---
+  // --- ArmStructures（既定では owner 単独で確定） ---
   const paper3Arms = PAPER3.arms.map((a) => ({ armKey: a.key, armName: a.name }));
   await appendArmStructureVersion(
     DEMO_SPREADSHEET_ID,
@@ -868,17 +870,47 @@ export async function seedDemoData(empty = false): Promise<void> {
   // --- 判定（owner 単独。24 セル中 14 セルだけ判定し、残りは未検証のまま残す） ---
   // PAPER3_OWNER_DECISION_SPECS 冒頭コメント参照。accept 8 / edit 3 / reject 1 /
   // not_reported 2 に散らし、複数の判定種別を実演できるようにする
-  const ownerPlan = buildOwnerPartialPlan(PAPER3_OWNER_DECISION_SPECS);
-  const {
-    decisions: ownerDecisions,
-    studyRow: ownerStudyRow,
-    resultsRows: ownerResultsRows,
-  } = materializePlan(study3Id, paper3.fieldInstances, ownerPlan);
-  if (ownerStudyRow !== null) {
-    await upsertStudyDataRows(DEMO_SPREADSHEET_ID, [ownerStudyRow], deps);
+  const plans = [buildOwnerPartialPlan(PAPER3_OWNER_DECISION_SPECS)];
+  // finalAnnotator.ts は人間が 2 人で consensus 行のない研究を除外するため、
+  // エクスポートの実演で論文 3 が消えないよう、相談の撮影時だけ 2 人目を加える。
+  if (state === 'open-early') {
+    await appendArmStructureVersion(
+      DEMO_SPREADSHEET_ID,
+      {
+        studyId: study3Id,
+        arms: paper3Arms,
+        annotator: DEMO_REVIEWER_A_EMAIL,
+        annotatorType: 'human_independent',
+        confirmedAt: DEMO_TIMESTAMPS.armConfirmedAtReviewerA3,
+      },
+      deps,
+    );
+    // owner が承認した 8 セルのうち、第 1 群の人数だけを不一致にする。
+    const entries: AnnotatorDecisionPlan['entries'] = new Map();
+    for (const { fieldId, entityKey, action, value } of PAPER3_OWNER_DECISION_SPECS) {
+      if (action !== 'accept') continue;
+      const differs = fieldId === 'f_arm_n' && entityKey === 'arm:1';
+      entries.set(planKey(fieldId, entityKey), {
+        action,
+        value: differs ? String(Number(value) + 1) : value,
+        note: null,
+      });
+    }
+    plans.push({
+      annotator: DEMO_REVIEWER_A_EMAIL,
+      annotatorType: 'human_independent',
+      decidedAt: DEMO_TIMESTAMPS.decidedAtReviewerA3,
+      entries,
+    });
   }
-  if (ownerResultsRows.length > 0) {
-    await upsertResultsDataRows(DEMO_SPREADSHEET_ID, ownerResultsRows, deps);
+  for (const plan of plans) {
+    const { decisions, studyRow, resultsRows } = materializePlan(study3Id, paper3.fieldInstances, plan);
+    if (studyRow !== null) {
+      await upsertStudyDataRows(DEMO_SPREADSHEET_ID, [studyRow], deps);
+    }
+    if (resultsRows.length > 0) {
+      await upsertResultsDataRows(DEMO_SPREADSHEET_ID, resultsRows, deps);
+    }
+    await appendDecisionRows(DEMO_SPREADSHEET_ID, decisions, deps);
   }
-  await appendDecisionRows(DEMO_SPREADSHEET_ID, ownerDecisions, deps);
 }
